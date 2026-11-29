@@ -22,6 +22,7 @@
     "allow": [
       "Bash(flow-baseline --status:*)",
       "Bash(flow-check-blocking-findings:*)",
+      "Bash(flow-check-hotfix-version:*)",
       "Bash(flow-check-milestone-scope-drift:*)",
       "Bash(flow-check-plan-state:*)",
       "Bash(flow-check-required-checks:*)",

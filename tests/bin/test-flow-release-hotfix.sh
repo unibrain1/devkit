@@ -283,6 +283,7 @@ add_release v1.4.0
 git -C "$WORK" push -q origin main:refs/heads/milestone/v1.4.1
 merge_hotfix
 expect_stop "milestone/v1.4.1 on origin -> exit 1, no tag" 1 "milestone/v1.4.1 exists on origin"
+expect_stop "milestone/v1.4.1 on origin -> remedy line" 1 "names a milestone or a branch, change its version"
 
 # --- The tag exists on origin at another commit -> exit 1 ----------------
 setup_case othertag
@@ -456,7 +457,7 @@ add_release v1.4.0
 merge_hotfix
 echo '[{"title":"v1.5.0: Later"},{"title":"v1.4.1: Something"}]' > "$STATE/milestones.json"
 expect_stop "open milestone 'v1.4.1: Something' -> exit 1, no tag" 1 "the open milestone 'v1.4.1: Something' has the version v1.4.1"
-if grep -qxF "api repos/$REPO_NAME/milestones?state=open&per_page=100 --jq .[].title" "$STATE/calls"; then
+if grep -qxF "api repos/$REPO_NAME/milestones?state=open&per_page=100 --paginate --jq .[].title" "$STATE/calls"; then
     pass "open milestone check -> gh api call as expected"
 else
     fail "open milestone check -> gh api call as expected" "calls: [$(cat "$STATE/calls")]"
