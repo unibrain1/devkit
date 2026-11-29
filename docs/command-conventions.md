@@ -125,9 +125,9 @@ Plain text is correct only for three cases:
    question. An instruction that is not a question says "tell the user",
    not "ask".
 
-`tests/commands/test-ask-gates.sh` scans each paragraph that asks the user
-something, in each command. Each one must name AskUserQuestion or say
-`as plain text`.
+`tests/commands/test-ask-gates.sh` scans each paragraph of each command
+for the ask phrases in `ASK_WORDS`, and checks each section in its `GATES`
+list. Each match must name AskUserQuestion or say `as plain text`.
 
 ## Style
 

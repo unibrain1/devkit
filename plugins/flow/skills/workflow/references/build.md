@@ -15,8 +15,8 @@ Before planning, `/flow:start-issue` checks the issue. The issue needs three mar
 | Missing | Action |
 | --- | --- |
 | Milestone | Stop. Name `/flow:plan-milestone <version>`. |
-| `status:ready`, but the issue is in a release milestone | Ask the user. Stop and run `/flow:start-milestone <milestone>`, or write the criteria at the plan gate. |
-| Only the section | Ask the user. Write the criteria at the plan gate, or stop and add the section to the issue body. |
+| `status:ready`, but the issue is in a release milestone | Ask with AskUserQuestion. Stop and run `/flow:start-milestone <milestone>`, or write the criteria at the plan gate. |
+| Only the section | Ask with AskUserQuestion. Write the criteria at the plan gate, or stop and add the section to the issue body. |
 
 A hotfix skips this check.
 

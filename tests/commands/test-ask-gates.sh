@@ -36,8 +36,9 @@ REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 COMMANDS_DIR="${COMMANDS_DIR:-$REAL_REPO/plugins/flow/commands}"
 CONVENTIONS_FILE="${CONVENTIONS_FILE:-$REAL_REPO/docs/command-conventions.md}"
 
-# One gate on each line: <file>|<heading>. The scan finds most gates. This
-# list keeps the gates that ask with words the scan does not match.
+# One gate on each line: <file>|<heading>. The scan finds some of these
+# gates. This list also pins each gate by section, so the check holds when
+# a gate uses words the scan does not match.
 GATES='start-issue.md|### Step 2.5: Resume an Existing Plan
 start-issue.md|### Step 3: Verify the Base Branch and Determine Issue Branch Name
 start-issue.md|### Step 5.5: Triage Pre-Existing Issues Found During Exploration
