@@ -9,7 +9,8 @@
 # Usage: flow-check-hotfix-version <last-tag>
 #
 # <last-tag>: the newest release tag, vX.Y.Z (digits only). The caller
-#   finds it. The script reads only origin and the GitHub milestones.
+#   finds it. The script reads only origin, the GitHub milestones, and the
+#   repo name from flow-repo.
 #
 # Steps:
 #   1. The next tag is vX.Y.(Z+1).

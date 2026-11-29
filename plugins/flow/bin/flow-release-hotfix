@@ -38,7 +38,7 @@
 # Resume: run the script again with the same PR number after it stops.
 #   - When an annotated tag vX.Y.Z with the subject "Hotfix vX.Y.Z" is on
 #     the merge commit, an earlier run made it. The script uses that tag and
-#     does not count a new one. It skips the step 5 checks.
+#     does not count a new one. It skips the checks in steps 4 and 5.
 #   - A vX.Y.Z tag on the merge commit with a different message (for
 #     example a milestone release tag) stops the run. The PR is not a
 #     hotfix merge.
