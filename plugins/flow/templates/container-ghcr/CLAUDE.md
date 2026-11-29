@@ -23,6 +23,7 @@ hadolint and builds the image. The tags come from the event:
 | A PR | None. CI builds the image and does not push it. |
 | A push to `main` | `edge` and `sha-<7 hex>`. |
 | A tag `vX.Y.Z` | `X.Y.Z`, `X.Y`, and `latest`. |
+| A tag `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` only. A pre-release does not move `latest` or `X.Y`. |
 
 The host pulls `latest` or a version tag. It never pulls `edge`, a `sha-`
 tag, or `main`. Thus only a release changes what the host runs.

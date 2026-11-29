@@ -708,14 +708,14 @@ jobs:
 ## `container-image.yml`
 
 Lints the Dockerfile of a repo that builds a container image, then builds
-the image for each platform. On a push to `main` or a release tag, the job
-pushes the image to GHCR. A pull request builds the image, but the job does
-not push it.
+the image for each platform. On a push to `main`, a release tag, or a
+pre-release tag, the job pushes the image to GHCR. A pull request builds
+the image, but the job does not push it.
 
 | Job ID | Does |
 | --- | --- |
 | `hadolint` | hadolint on `dockerfile`. The check name is `<caller job> / Lint (Dockerfile)`. |
-| `build` | Runs after `hadolint`. The `Tags` step finds the push flag and the tags from the event and the ref. Buildx then builds `platforms`, with the GitHub Actions cache. The check name is `<caller job> / Build`. |
+| `build` | Runs after `hadolint`. The `Tags` step finds the push flag, the tags, and the labels from the event, the ref, and the SHA. Buildx then builds `platforms`, with the GitHub Actions cache. The check name is `<caller job> / Build`. |
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
@@ -723,25 +723,47 @@ not push it.
 | `context` | string | `.` | The build context folder. |
 | `dockerfile` | string | `Dockerfile` | The path to the Dockerfile, from the repo root. |
 | `platforms` | string | `linux/amd64,linux/arm64` | The target platforms, with a comma between each two. |
+| `build-args` | string | `""` | The build args, one `NAME=value` on each line. Empty gives no build args. |
+
+The image history shows each build arg. Do not put a secret in
+`build-args`. The caller can use an expression in a value, for example
+`APP_VERSION=${{ github.ref_name }}`. On a pull request, `github.ref_name`
+is `<PR number>/merge`. Do not pass event text that a person writes, for
+example a PR title or a branch name, as a build arg. A `RUN` step that
+gives the value to `eval` or `sh -c` runs it as shell text.
 
 No secret. The job logs in to GHCR with `GITHUB_TOKEN`. The `build` job
 asks for `packages: write`, so the caller job must grant `contents: read`
 and `packages: write`. Without the block, the run does not start.
 
-The `Tags` step reads the event and the ref through `env` only:
+The `Tags` step reads its values through `env` only:
 
 | Event | Push | Tags |
 | --- | --- | --- |
 | `pull_request` | No | None |
 | `push` to `main` | Yes | `edge`, `sha-<first 7 of the SHA>` |
 | `push` of tag `vX.Y.Z` | Yes | `X.Y.Z`, `X.Y`, `latest` |
+| `push` of tag `vX.Y.Z-rc.N` | Yes | `X.Y.Z-rc.N` |
 | Other event or ref | No | None. The job fails. |
 
-A release tag has three numbers and no leading zero. The step stops the
-job on each other tag, for example `v1.2.3-rc.1`, `v1.2`, `v1.2.3.4`, or
-`v01.2.3`. It also stops the job on a branch other than `main`, on a
-`workflow_dispatch` run, and on a ref with a line break. The job then
-pushes no image.
+A release tag has three numbers and no leading zero. A pre-release tag is
+a release tag, then `-rc.` and one more number with no leading zero. A
+pre-release tag never moves `latest` or `X.Y`. The step stops the job on
+each other tag, for example `v1.2.3-rc1`, `v1.2.3-beta.1`, `v1.2`,
+`v1.2.3.4`, or `v01.2.3`. It also stops the job on a branch other than
+`main`, on a `workflow_dispatch` run, on a commit SHA that is not 40 hex
+characters, and on a ref with a line break. The job then pushes no image.
+
+Each pushed image gets two OCI labels. A pull request build gets the
+revision label only:
+
+| Label | Pull request | `main` | `vX.Y.Z` | `vX.Y.Z-rc.N` |
+| --- | --- | --- | --- | --- |
+| `org.opencontainers.image.version` | None | `edge` | `X.Y.Z` | `X.Y.Z-rc.N` |
+| `org.opencontainers.image.revision` | The full SHA | The full SHA | The full SHA | The full SHA |
+
+The version label has no `v`, so it is the same text as the image tag. On
+a pull request, the SHA is the SHA of the merge commit.
 
 ```yaml
 # .github/workflows/container-image.yml
@@ -750,7 +772,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]
 concurrency:
   group: ${{ github.workflow }}-${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -764,22 +786,25 @@ jobs:
     uses: unibrain1/devkit/.github/workflows/container-image.yml@main
 ```
 
-The tag filter `v[0-9]+.[0-9]+.[0-9]+` must match the full tag name, so
-`v1.2.3-rc1` does not start a run. A tag that passes the filter but not
-the rule of the `Tags` step, for example `v01.2.3`, fails the run on
-purpose.
+Each tag filter must match the full tag name. `v[0-9]+.[0-9]+.[0-9]+`
+matches a release tag. `v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+` matches a
+pre-release tag. Thus `v1.2.3-rc1` does not start a run. A tag that passes
+a filter but not the rule of the `Tags` step, for example `v01.2.3` or
+`v1.2.3-rc.01`, fails the run on purpose.
 
 One run goes at a time in each `concurrency` group. A newer pending run
 replaces an older pending run. Each branch and each PR has its own group.
 All tag runs share the group `release`, so two tag runs cannot race for
-`latest`. Thus
-an older run cannot move `edge` or `latest` after a newer run. The block
+`latest`. A pre-release tag run is in this group too. Thus an older run
+cannot move `edge` or `latest` after a newer run. The block
 cancels a run in progress only on a PR, so no push stops part-way.
 
 A pending run that a newer run replaces does not push. For a tag, the
 image then has no `X.Y.Z` tag for the older version. Do not run the
-canceled tag run again after the newer tag run. It moves `latest` back to
-the older image.
+canceled release tag run again after a newer release tag run. It moves
+`latest` back to the older image. When the newer run is a pre-release tag
+run, run the canceled release tag run again. A pre-release does not move
+`latest`, so the release image must push it.
 
 ### Host pull tag
 

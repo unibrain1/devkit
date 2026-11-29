@@ -14,7 +14,8 @@
 # devkit pin rule, flow-project-check and the keys of project.md,
 # settings.json against templates/settings.json, CLAUDE.md, placeholders,
 # project facts, the .gitignore effect (git check-ignore), the .dockerignore
-# rules, whitespace, and the container-ghcr manual steps.
+# rules, whitespace, the Family B summary in docs/families.md, and the
+# container-ghcr manual steps.
 #
 # Override check: it is semantic, as in test-family-w.sh. Every entry of the
 # baseline file must be present, equal, in the parsed override, and the
@@ -313,10 +314,10 @@ EOF
     got="$(printf '%s' "$capj" | jq -c '(.on // {}) | [
         (if type == "object" and has("pull_request") and (.pull_request == null or .pull_request == {}) then "pr" else empty end),
         (.push.branches? // null), (.push.tags? // null), (keys? // [])]')"
-    if [ "$got" = '["pr",["main"],["v[0-9]+.[0-9]+.[0-9]+"],["pull_request","push"]]' ]; then
-        pass "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z tag"
+    if [ "$got" = '["pr",["main"],["v[0-9]+.[0-9]+.[0-9]+","v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"],["pull_request","push"]]' ]; then
+        pass "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag"
     else
-        fail "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z tag" "got: $got"
+        fail "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" "got: $got"
     fi
     got="$(printf '%s' "$capj" | jq -c '[.concurrency.group, .concurrency["cancel-in-progress"]]')"
     if [ "$got" = "[\"\${{ github.workflow }}-\${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}\",\"\${{ github.event_name == 'pull_request' }}\"]" ]; then
@@ -329,6 +330,11 @@ EOF
         pass "container-ghcr: the caller has no with:, and a comment shows it"
     else
         fail "container-ghcr: the caller has no with:, and a comment shows it" "with in a job: $got"
+    fi
+    if grep -Eq '^[[:space:]]*#[[:space:]]+build-args:[[:space:]]*\|$' "$CONTAINER/.github/workflows/container-image.yml" 2>/dev/null; then
+        pass "container-ghcr: the with: comment shows build-args"
+    else
+        fail "container-ghcr: the with: comment shows build-args"
     fi
 
     # 7. ci.yml
@@ -579,6 +585,21 @@ EOF
     fi
     check_whitespace container-ghcr "$CONTAINER" "$files"
 
+    # 14b. the Family B summary names the pre-release tag, the labels, and
+    # build-args
+    got="$(awk '/^## Family B: container images$/{p=1; next} p && /^### /{exit} p{print}' "$FAMILIES_DOC" 2>/dev/null | tr '\n' ' ')"
+    rel=""
+    for f in '`vX.Y.Z-rc.N`' '`X.Y.Z-rc.N` only' '`org.opencontainers.image.version`' \
+        '`org.opencontainers.image.revision`' '`build-args`'; do
+        printf '%s' "$got" | grep -qF -- "$f" || rel="$rel [$f]"
+    done
+    if [ -n "$got" ] && [ -z "$rel" ]; then
+        pass "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args"
+    else
+        fail "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
+            "missing:${rel:- (no Family B section)}"
+    fi
+
     # 15. the container-ghcr manual steps
     got="$(awk '/^For `container-ghcr`:$/{p=1; next} p && (/^For / || /^## /){exit} p{print}' "$FAMILIES_DOC" 2>/dev/null | tr '\n' ' ')"
     rel=""
@@ -717,22 +738,32 @@ if [ "${FAMILY_B_NO_CONTROLS:-}" != "1" ]; then
         'sub "$CG/.github/workflows/container-image.yml" "s/^  image:$/  build:/"'
     control caller-no-packages "container-ghcr: the image job permissions are contents: read and packages: write" \
         'sub "$CG/.github/workflows/container-image.yml" "/^      packages: write$/d"'
-    control caller-no-tags "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z tag" \
+    control caller-no-tags "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
         'sub "$CG/.github/workflows/container-image.yml" "/^    tags:/d"'
-    control caller-no-pr "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z tag" \
+    control caller-no-pr "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
         'sub "$CG/.github/workflows/container-image.yml" "/^  pull_request:$/d"'
-    control caller-branches "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z tag" \
+    control caller-branches "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
         'sub "$CG/.github/workflows/container-image.yml" "s/branches: \[main\]/branches: [main, \"milestone\/**\"]/"'
-    control caller-extra-trigger "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z tag" \
+    control caller-extra-trigger "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^  pull_request:$/  pull_request:\n  workflow_dispatch:/"'
     control caller-group-per-ref "container-ghcr: the caller puts all tag runs in one concurrency group, and cancels only a PR run" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^  group: .*/  group: \${{ github.workflow }}-\${{ github.ref }}/"'
     control caller-cancel-always "container-ghcr: the caller puts all tag runs in one concurrency group, and cancels only a PR run" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^  cancel-in-progress: .*/  cancel-in-progress: true/"'
-    control caller-loose-tag-filter "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z tag" \
+    control caller-loose-tag-filter "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
         'sub "$CG/.github/workflows/container-image.yml" "s/tags: \[.*\]$/tags: [\"v*.*.*\"]/"'
     control caller-with "container-ghcr: the caller has no with:, and a comment shows it" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^    # with:$/    with:\n      platforms: linux\/amd64/"'
+    control caller-no-rc-filter "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
+        'sub "$CG/.github/workflows/container-image.yml" "s/, \"[^\"]*-rc[^\"]*\"\]$/]/"'
+    control families-no-rc "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
+        'sub "$D" "s/pushes \`X\.Y\.Z-rc\.N\` only\. Each pushed/pushes it. Each pushed/"'
+    control families-no-labels "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
+        'sub "$D" "s/^\`org\.opencontainers\.image\.version\` and /the version label and /"'
+    control families-no-build-args "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
+        'sub "$D" "s/^The optional \`build-args\` input/The optional input/"'
+    control caller-no-build-args-comment "container-ghcr: the with: comment shows build-args" \
+        'sub "$CG/.github/workflows/container-image.yml" "/^    #   build-args: |$/d"'
     # 7. ci.yml
     control ci-no-pull-request "container-ghcr: ci.yml runs on each pull_request, with no filter" \
         'sub "$CG/.github/workflows/ci.yml" "/^  pull_request:$/d"'
