@@ -100,8 +100,9 @@ message, check out the branch, and run `/flow:review-pr` again.
 If this branch went through `/flow:execute-plan`, its `issue_checks` run should
 have already caught and resolved this — treat any hit here as that step being
 skipped or a change made outside the plan-file workflow, and handle it the
-same way: fix if the flagged lines were touched, or confirm with the user
-before carrying pre-existing debt forward.
+same way: fix if the flagged lines were touched. Otherwise ask the user
+with AskUserQuestion before you carry pre-existing debt forward. The
+options are `Fix it now` and `Carry it forward`.
 
 The suite runs unconditionally. There is no path-based escalation and no
 opt-in. If the project has a test tier that no other automated step runs, this

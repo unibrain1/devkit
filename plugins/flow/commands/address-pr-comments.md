@@ -202,8 +202,10 @@ proceeding (same pattern as Step 5). Then re-run the local review to confirm
 clean.
 
 **If the local review finds Advisory/Recommendation items**: present them to
-the user with a one-line summary each and ask which (if any) to address before
-committing. Wait for the user's response. For each item the user wants to
+the user with a one-line summary each. Ask which (if any) to address before
+committing, with AskUserQuestion. Put one item in each question, and at
+most 4 questions in one call. The options are `Fix it now` and `Skip it`. Act
+only after the last call. For each item the user wants to
 address, fix it, then re-run the local review. Record each item the user
 declines as a review decision with `Skipped: <reason>` (see "PR body
 records").

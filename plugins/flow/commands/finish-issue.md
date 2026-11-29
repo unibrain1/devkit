@@ -59,7 +59,8 @@ branch name or from the user.
   ```
 
   The branch must match `issue/<number>-*`, `bug/<number>-*`, or
-  `feature/<number>-*`. If it does not, ask the user for the issue number.
+  `feature/<number>-*`. If it does not, ask the user as plain text for the
+  issue number.
 
 Find the open PR for this issue. Match on the branch name, not on the
 current branch, so this works after `/clear` from any branch:
@@ -74,7 +75,9 @@ gh pr list --repo <repo> --state open --limit 200 \
 `--jq` filter runs after that limit.
 
 - **One PR** — use it. `<issue-branch>` is its `headRefName`.
-- **More than one** — stop and ask the user which one.
+- **More than one** — stop and ask the user which one, with AskUserQuestion. Put
+  each PR in an option. Use at most 4 options. The user types another one in
+  `Other`.
 - **None** — check whether the merge already happened (a second run after a
   later step failed):
 
@@ -211,7 +214,8 @@ gh pr checks <pr-number>
 
 Wait 30 seconds between polls. Maximum 20 attempts (10 minutes). If checks
 are still pending after 10 minutes, report status and ask the user whether to
-keep waiting.
+keep waiting, with AskUserQuestion. The options are `Keep waiting` and
+`Stop`.
 
 **Expected CI checks:** every check that `gh pr checks` lists. This
 includes the CI review check, if the repo has one. A check that the repo

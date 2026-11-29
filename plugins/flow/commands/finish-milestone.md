@@ -117,8 +117,10 @@ fi
     --jq '.[] | select(.title | test("^$ARGUMENTS([: ]|$)")) | .number'
   ```
 
-  Exactly one number → record it as `MILESTONE_NUM`. Zero or more than one →
-  stop and ask the user. Steps 2 and 5.5 use it.
+  Exactly one number → record it as `MILESTONE_NUM`. Zero → stop, and tell the
+  user that no open milestone has the version. More than one → ask the user
+  which to use with AskUserQuestion. Put each milestone in an option. Use at
+  most 4 options. The user types another one in `Other`. Steps 2 and 5.5 use it.
 
 ### Step 2: Check for open issues still in the milestone
 
@@ -131,8 +133,9 @@ gh api "repos/$REPO/issues?milestone=<MILESTONE_NUM>&state=open&per_page=100" \
   --paginate --jq '.[] | {number, title}'
 ```
 
-- If open issues remain, warn user and list them. Ask, for each issue,
-  whether to finish it first or leave it out of this release.
+- If open issues remain, warn user and list them. Ask about each issue
+  with AskUserQuestion, one issue in each question and at most 4 questions
+  in one call. The options are `Finish it first` and `Leave it out`.
 - If the user wants to finish any issue first, stop now. Do not remove
   anything yet: the next run asks again about each issue that is still
   open. End with plain text: for each issue to finish, run `/clear`, then
@@ -158,7 +161,7 @@ Check for uncommitted changes first:
 git status --porcelain
 ```
 
-If it prints anything, stop. Show the list and ask the user to commit or
+If it prints anything, stop. Show the list and tell the user to commit or
 stash the changes. A checkout carries them onto the milestone branch.
 
 ```bash
@@ -198,11 +201,12 @@ find "$(flow-project-fact plans)" -maxdepth 2 \( -name 'issue-*.md' \
   -o -path '*/issues/issue-*.md' \)
 ```
 
-**If any files are found:** present them to the user and ask whether to
-delete them now (if the corresponding issue is confirmed closed and merged)
-or investigate first (if it's unclear whether that issue's work actually
-completed). Do not silently delete — a plan file could also mean genuinely
-unfinished work that never went through `/flow:finish-issue` at all.
+**If any files are found:** present them to the user. Ask about each file
+with AskUserQuestion, one file in each question and at most 4 questions in
+one call. The options are `Delete it` and `Investigate first`. Recommend
+`Delete it` only when the issue is closed and its PR is merged. Do not
+delete a file with no answer. A plan file can mean unfinished work that
+never went through `/flow:finish-issue`.
 
 **If none found:** proceed silently — this is the expected state.
 
@@ -318,8 +322,9 @@ all take the release notes' existing content as ground truth.
        here either.** This is the same drift as the first bullet, one hop
        removed. Do not guess how to resolve it — present it to the user with
        the full chain (this issue → superseded by #X → #X's actual
-       milestone) and ask: move this issue to match #X's milestone, list it
-       here with a "no code shipped" note, or something else.
+       milestone). Ask with AskUserQuestion. The options are
+       `Move to #X's milestone` and `List with "no code shipped" note`.
+       The user types another answer in `Other`.
      - No such comment: genuine gap. Draft an accurate "Issues Resolved"
        entry (and a changelog bullet, if it represents real shipped
        behavior rather than a purely operational/verification action — e.g.
@@ -614,7 +619,7 @@ for exactly that class of bug, not as a general smoke test.
 
 Find the project's install and build commands in its CLAUDE.md or in the
 procedure that the `deploy` key names. If you find none, ask the user for
-the commands. Do not guess them.
+the commands as plain text. Do not guess them.
 
 Use a scratch worktree, not your working checkout. It must show what a
 fresh clone or deploy sees, with nothing left over on disk. Run from the
@@ -631,8 +636,9 @@ fi
 git worktree add --detach /tmp/milestone-smoke-$ARGUMENTS milestone/$ARGUMENTS
 ```
 
-If `git worktree remove` fails, the path is not a worktree. Stop and ask
-the user before you delete it.
+If `git worktree remove` fails, the path is not a worktree. Stop. Ask with
+AskUserQuestion before you delete it. The options are `Delete it` and
+`Stop`.
 
 Run the install and build commands in a subshell, so the session stays in
 the repo root:

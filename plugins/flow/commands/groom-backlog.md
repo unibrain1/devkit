@@ -308,7 +308,12 @@ An issue in the age-out table must not also be in the closures or milestone
 removals tables. Pick one row for it.
 
 Ask the user to approve, adjust, or reject each section — one round, not
-per-item. Wait for approval before Step 5.
+per-item. Ask with AskUserQuestion. Put one section in each question, and at
+most 4 questions in one call. Send the next call directly after you get the
+answers. The options are `Approve`, `Adjust` and `Reject`. For `Adjust`,
+the user types the change in the note of the option or in `Other`. If an
+`Adjust` answer has no change text, ask for the change as plain text.
+Wait for the answers before Step 5.
 
 ## Step 5: Execute
 

@@ -26,10 +26,10 @@ In this file, `<plans>` is the value of the `plans` key.
 
 > **1. PLAN APPROVAL IS REQUIRED before this command ends.**
 > Write the plan to its plan file (Step 9) and present that file's content
-> for approval. Do not mark the plan approved until you receive a clear
-> "yes / proceed / looks good" or equivalent. If the user changes the
-> subject or gives partial feedback, ask again: "Should I proceed with the
-> plan as written?"
+> for approval. Ask for approval with AskUserQuestion (Step 9). Do not mark
+> the plan approved until the answer is `Approve`. If the user changes the
+> subject or gives partial feedback, that is not approval. Ask again with
+> AskUserQuestion.
 >
 > **2. THIS COMMAND NEVER IMPLEMENTS, COMMITS, PUSHES, OR CREATES PRs.**
 > `/flow:start-issue` stops once the plan file is approved. Implementation is
@@ -267,8 +267,9 @@ git ls-remote --heads origin '*/ISSUE_NUMBER-*'
   the plan has the line ``**PR base:** `main` ``. Then go to Step 9 with the
   existing plan.
 
-If more than one plan file or more than one branch matches, list them and
-ask the user which to use.
+If more than one plan file or more than one branch matches, ask the user which
+to use with AskUserQuestion. Put each match in an option. Use at most 4 options.
+The user types another one in `Other`.
 
 Never overwrite an existing plan file without the user's answer.
 
@@ -344,7 +345,8 @@ In milestone mode, the user must already be on a `milestone/*` branch
      directly. A local-only check can miss a branch that exists on `origin`,
      for example in a setup where several clones share one `origin`. If you
      don't yet know `<version>`, ask the user which milestone this issue
-     belongs to first.
+     belongs to first. Ask with AskUserQuestion. If the issue has a
+     milestone from Step 2, put it first, with `(Recommended)` in its label.
 
      ```bash
      flow-find-milestone-branch vX.Y.Z
@@ -364,7 +366,8 @@ In milestone mode, the user must already be on a `milestone/*` branch
        user: "No milestone branch found. Run `/flow:start-milestone` first
        to create one, then type `/flow:start-issue ISSUE_NUMBER` again."
      - **Exit 2** — usage error (no version given). Ask the user which
-       milestone this issue belongs to, then retry.
+       milestone this issue belongs to, with AskUserQuestion as above. Then
+       retry.
    - **If multiple exist locally for different versions**, stop and tell the
      user: "Multiple milestone branches found: [list them]. Check out the
      one you want to work on, then type `/flow:start-issue ISSUE_NUMBER`
@@ -378,8 +381,10 @@ In milestone mode, the user must already be on a `milestone/*` branch
    Use the derived name without asking for confirmation — state it, don't
    propose it: "Creating branch `PREFIX/ISSUE_NUMBER-short-description` from
    `milestone/vX.Y.Z`" (or "from `origin/main`" in hotfix mode). The user
-   always takes the default; only stop and ask if the derived name collides
-   with an existing local or remote branch.
+   always takes the default. If the derived name collides with an existing
+   local or remote branch, ask the user with AskUserQuestion. The options
+   are `Add a -2 suffix` (Recommended) and `Stop`. The user can type
+   another name in `Other`.
 
 ### Step 4: Create Issue Branch
 
@@ -464,9 +469,12 @@ operator can see) to the cleanup ledger, defer a defect as a new issue
 regardless of how small it looks, and route a genuine out-of-scope emergency
 to the hotfix track rather than into this milestone.
 
-Wait for the user's confirmation on the classification, then act — create the
-issue, add the item to the `ledger` file (the format is in the
-`flow:workflow` skill, `references/plans-and-ledger.md`, "Cleanup ledger"),
+Ask the user to confirm each classification with AskUserQuestion. Put one
+find in each question, and at most 4 questions in one call. Put your
+classification first, with `(Recommended)` in its label. Act only after
+the last call. Then create the issue, add the item to the `ledger` file
+(the format is in the `flow:workflow` skill,
+`references/plans-and-ledger.md`, "Cleanup ledger"),
 or note it in the plan under **Found in passing** (Step 9 template) —
 before continuing. If the `ledger` key is absent, tell the user that the
 cleanup find is not recorded. A cleanup find that `/flow:found` drops also
@@ -486,10 +494,10 @@ Skip it when the issue is already well-defined.
 
 When you do launch the PM agent, provide: issue details, Explore results, and specific
 concerns. Ask it to evaluate: completeness, acceptance criteria gaps, decomposition needs,
-and questions to ask the user.
+and questions for the user.
 
 If an Explore agent reports a wrong claim in the acceptance criteria, ask
-the user about each one in the first round.
+the user about each one in the first round, with AskUserQuestion.
 
 After any PM input, interview the user with the **round method** below. Step 7
 uses the same method.
@@ -863,10 +871,10 @@ criteria that the plan must meet:
 - `## Acceptance criteria` has at least one `- [ ]` line. If it is empty or
   missing, the plan is not ready. Write the section as above. Never mark a
   plan approved without acceptance criteria.
-- `## Not doing` has at least one item line. If it is empty or missing, the
-  plan is not ready. Add the refused edge cases and nearby work from the
-  Step 6 and Step 7 decisions. If you cannot name one, ask the user in a
-  round. Never mark a plan approved with an empty `## Not doing`.
+- `## Not doing` has at least one item line. If it is empty or missing, the plan
+  is not ready. Add the refused edge cases and nearby work from the Step 6 and
+  Step 7 decisions. If you cannot name one, ask the user in a round with
+  AskUserQuestion. Never mark a plan approved with an empty `## Not doing`.
 - If the change adds a classification, `## Classification values` lists
   each value and the action for it.
 - The `**Risk flag:**` line exists and is `yes` or `no`, by the rule above.
@@ -881,22 +889,28 @@ criteria that the plan must meet:
   but only when another test checks the same criterion with no skip. A
   skip-only check is a blocking review finding.
 
-After writing the file, present it for approval:
+After you write the file, present it for approval:
 
-"I've written the implementation plan for issue #ISSUE_NUMBER to
-`<plans>/issues/issue-<NUMBER>-<slug>.md`. Please review and let me know if
-you'd like any changes before I mark it approved."
+1. Show the plan file's path and its content. ExitPlanMode in Step 8 is
+   not the approval.
+2. Ask with AskUserQuestion: "Do you approve the plan for #ISSUE_NUMBER as
+   written in `<plans>/issues/issue-<NUMBER>-<slug>.md`?" The options are
+   `Approve` (the plan file is correct) and `Change it` (the user says
+   what to change). Do not ask in plain text. A plain-text question ends
+   the turn as done, not as waiting for the user, so a session monitor
+   does not show it.
 
 **STOP. Do not mark the plan approved, and do not end this command's turn
-implying readiness for `/flow:execute-plan`, until the user explicitly approves.**
+implying readiness for `/flow:execute-plan`, until the answer is `Approve`.**
 A response that changes the subject, asks a follow-up question, or provides
-partial feedback is NOT approval. If in doubt, ask: "Should I proceed with
-the plan as written?"
+partial feedback is NOT approval.
 
-If the user requests changes, edit the plan file directly and re-present it
-— do not describe the changes in chat without updating the file. The file is
-the artifact of record; chat-only revisions that never make it into the file
-are exactly the drift this plan-file workflow exists to prevent.
+On `Change it`, or a change request in `Other`, edit the plan file
+directly and show the change. After any answer that is not `Approve`,
+ask again with AskUserQuestion, with the same options. Do not describe
+the changes in chat without updating the file. The file is the artifact
+of record. Chat-only revisions that never make it into the file are
+exactly the drift this plan-file workflow exists to prevent.
 
 Once approved, update the file's status line to `**Status:** Approved —
 ready for /execute-plan`. Write this text exactly: `flow-check-plan-state`

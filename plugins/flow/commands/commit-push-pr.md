@@ -227,8 +227,10 @@ prose.
      stderr to the user. Tell the user to fix the cause, then type
      `/flow:commit-push-pr` again. The script is safe to run again: it
      reuses a PR that already exists.
-   - `3` — the base branch could not be resolved. Stop and ask the user
-     which branch to use, then run the script again with `--base <ref>`.
+   - `3` — the base branch could not be resolved. Stop and ask the user which
+     branch to use, with AskUserQuestion. Put each `milestone/*` branch and
+     `main` in an option. Use at most 4 options. The user types another one in
+     `Other`. Then run the script again with `--base <ref>`.
 
 Do not run `git add`, `git commit`, `git push`, or `gh pr create` directly.
 The script owns those steps, including which files it stages, so it can

@@ -98,6 +98,37 @@ Write "Skipped steps: none" when no step skipped. Then state the next
 command and the hand-off rule from the `flow:workflow` skill, "Hand-offs
 between commands".
 
+## Questions
+
+A decision gate asks with AskUserQuestion. A decision gate is a question
+with a fixed set of answers: approve or stop, pick one item from a list,
+or a classification.
+
+- When one option is better, put it first, with `(Recommended)` in its
+  label.
+- For a pick-one-from-a-list gate, put each match in an option.
+  AskUserQuestion holds at most 4 options. The user types another one in
+  `Other`.
+- Do not ask a decision in plain text. A plain-text question ends the
+  turn as done, not as waiting for the user. A session monitor shows only
+  a turn that waits for the user.
+
+Plain text is correct only for three cases:
+
+1. Free-text input that has no options, for example the issue number, a
+   title, or the deploy procedure. The paragraph of that ask says
+   `as plain text`.
+2. A pick or a ranking from a list of more than 4 items, for example
+   "which six theme issues take priority". The paragraph of that ask says
+   `as plain text`.
+3. Next-step advice, for example "run `/clear`, then type …". It is not a
+   question. An instruction that is not a question says "tell the user",
+   not "ask".
+
+`tests/commands/test-ask-gates.sh` scans each paragraph of each command
+for the ask phrases in `ASK_WORDS`, and checks each section in its `GATES`
+list. Each match must name AskUserQuestion or say `as plain text`.
+
 ## Style
 
 The commands are instructions for an agent. Use ASD-STE100 Strict: active

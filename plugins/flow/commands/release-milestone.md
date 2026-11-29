@@ -85,10 +85,12 @@ gh pr list --base main --state open \
 
 - Filter for PRs where `headRefName` starts with `milestone/`
 - If `$ARGUMENTS` is given, match against `milestone/$ARGUMENTS`
-- Exactly one match → use it. Multiple → stop and ask the user.
+- Exactly one match → use it. Multiple → stop. Ask with AskUserQuestion. Put
+  each PR in an option. Use at most 4 options. The user types another one in
+  `Other`.
 - Zero matches → an earlier run may have merged the PR and then stopped.
-  Without `$ARGUMENTS`, stop and ask the user for the version. With it,
-  look for the merged PR:
+  Without `$ARGUMENTS`, stop. Ask the user as plain text for the version.
+  With it, look for the merged PR:
 
   ```bash
   gh pr list --base main --head milestone/<version> --state merged \
@@ -98,7 +100,8 @@ gh pr list --base main --state open \
   One merged PR → this is a **resume after the merge**. Use that PR. In the
   milestone lookup below, use `state=all` instead of `state=open` (the
   milestone can already be closed). Then follow "Resume after the merge"
-  below. No merged PR → stop and ask the user.
+  below. No merged PR → stop. Tell the user that no open or merged
+  milestone PR exists.
 - Extract the version from the branch name (e.g., `milestone/v2.17.0` →
   `v2.17.0`) and the milestone number from the PR's milestone field.
 - The milestone PR often has no milestone set (`milestone: null`). If so,
@@ -110,8 +113,10 @@ gh pr list --base main --state open \
     --jq '.[] | select(.title | test("^<version>([: ]|$)")) | .number'
   ```
 
-  Exactly one number → use it. Zero or more than one → stop and ask the
-  user. Steps 2 and 6 use this `<milestone-number>`.
+  Exactly one number → use it. Zero → stop. Tell the user that no open milestone
+  matches. More than one → stop. Ask with AskUserQuestion. Put each number in an
+  option. Use at most 4 options. The user types another one in `Other`. Steps 2
+  and 6 use this `<milestone-number>`.
 
 Replace `{version}` in the `release_notes` value with the version. Call the
 result `NOTES_PATH`.
@@ -122,7 +127,7 @@ The milestone branch is deleted and its release notes are gone, so the
 checks in Steps 2–4 cannot run. The script checked them before the merge.
 
 1. The working tree must be clean (`git status --porcelain` prints
-   nothing). If it is not, stop and ask the user to commit or stash.
+   nothing). If it is not, stop and tell the user to commit or stash.
 2. Run `gh pr view <number> --json headRefOid --jq .headRefOid`. Record
    the result as `<reviewed-sha>`. Step 6 needs it. The PR is merged, so
    the script does not compare it with the PR head. A script in the work
@@ -130,7 +135,7 @@ checks in Steps 2–4 cannot run. The script checked them before the merge.
 3. Skip Steps 2, 3, 4 and 4.5.
 4. In Step 5, show the PR, the version, and the steps that remain: tag the
    merge commit, push the tag, create the release, close the
-   milestone. Ask the user to confirm.
+   milestone. Ask with AskUserQuestion: `Stop` or `Merge and release`.
 5. Go to Step 6. The script skips the steps that are already done.
 
 ### Step 2: Verify preconditions
@@ -204,10 +209,12 @@ the check against a stale or wrong checkout.
   `/flow:review-milestone` Step 1 stops on it. Stop and tell the user to type
   `/flow:finish-milestone <version>`.
 
-  For each other line, ask the user whether the mismatch is intended. If the
-  user confirms every line, go to Step 3. Otherwise stop. Do not fix the
-  release notes here, and do not tell the user to fix them by hand and
-  push. A hand push skips the verification, and the review marker's
+  For each other line, ask the user whether the mismatch is intended, with
+  AskUserQuestion. Put one line in each question, and at most 4 questions
+  in one call. The options are `Intended` and `Not intended`. If the
+  answer for every line is `Intended`, go to Step 3. Otherwise stop. Do
+  not fix the release notes here, and do not tell the user to fix them by
+  hand and push. A hand push skips the verification, and the review marker's
   `sha:` line no longer matches the branch, so `/flow:review-milestone` Step
   1 stops. End with plain text: list the lines to fix in the "Issues
   Resolved" section of `NOTES_PATH`. Then tell the user to run `/clear` and
@@ -254,16 +261,17 @@ to `v2.30.5`). The script also reads an older four-part tag (for example
 `v2.30.4.1`) as the last tag.
 
 - **Exit 0** — newer than the last tag. Proceed.
-- **Exit 1** — not newer. Stop. Show the version and the last tag, and ask
-  the user. A wrong version needs a fix to the milestone branch name and
-  the release notes. A tag `<version>` on an open PR needs investigation.
+- **Exit 1** — not newer. Stop. Show the version and the last tag. Tell
+  the user that the version is not newer than the last tag. A wrong
+  version needs a fix to the milestone branch name and the release notes.
+  A tag `<version>` on an open PR needs investigation.
   After the fix, tell the user to type `/flow:release-milestone <version>`.
 - **Exit 2** — the script could not read a version. Recover in this order:
   1. If stderr says `git describe` failed, the tags are probably not
      fetched. Run `git fetch origin '+refs/tags/v*:refs/tags/v*'`, then
      run the script again.
   2. If stderr says it could not parse the candidate version, the version
-     from Step 1 is wrong. Stop and ask the user.
+     from Step 1 is wrong. Stop and tell the user.
   3. If stderr says it could not parse the last tag, find the newest
      release tag and pass it as the second argument:
 
@@ -274,7 +282,7 @@ to `v2.30.5`). The script also reads an older four-part tag (for example
 
      Use the newest tag in the form `vX.Y.Z` or `vX.Y.Z.N`. Show the user
      which tag you used. Exit 0 or 1 from this run applies as above. If no
-     tag has that form, stop and ask the user.
+     tag has that form, stop and tell the user.
 
 ### Step 4: Run the release checks
 
@@ -345,9 +353,12 @@ Display:
   - Deployment is a separate manual step: the project's deploy procedure
     (`deploy` key).
 
-**Ask the user to confirm before proceeding. This is the point of no
+**Ask with AskUserQuestion before you continue. This is the point of no
 return** — everything after this step is `flow-release-milestone` running
 the merge, which cannot be undone by re-running the command.
+
+The options are `Stop` and `Merge and release`, in that order. Do not mark
+an option `(Recommended)`. On `Stop`, stop.
 
 ### Step 6: Run the release script
 
@@ -470,9 +481,9 @@ wrong commit), the
 allowed.
 
 If the script exits non-zero, report its exact output and stop. Do not
-do the remaining steps by hand. Find the cause from the output, and ask the
-user before you change anything to fix it. Then run the same script
-command again. If the session ended, the user types
+do the remaining steps by hand. Find the cause from the output. Ask the
+user as plain text before you change anything to fix it. Then run the
+same script command again. If the session ended, the user types
 `/flow:release-milestone <version>`: Step 1 finds the open or merged PR.
 The script can resume: it skips each step whose work is already done (notes
 already removed, PR already merged, tag already on the merge commit, release
@@ -514,7 +525,8 @@ after the merge)`.
 
 Tell the user that the project's deploy procedure (`deploy` key) deploys the
 tag, never the current `main`. If the `deploy` key is present, name its
-value. Otherwise, ask the user for the deploy procedure. Do not run it here.
+value. Otherwise, ask the user as plain text for the deploy procedure. Do
+not run it here.
 
 **Publishing the release** applies only to the **draft** case (`release:
 draft`). This command does not publish it. After the user deploys the tag,

@@ -38,6 +38,8 @@ path in place of `~/.claude`.
 4. Never use `--force` or `--no-verify`.
 5. If a step fails and this text gives no other instruction, show the
    output and stop.
+6. Ask each approval in this command with AskUserQuestion. The options
+   are `Approve` and `Stop`. Do not ask in plain text.
 
 ## Step 1: Check the folder
 
@@ -235,7 +237,8 @@ For a workspace, use `-workspace "<App>.xcworkspace"` in place of
 2. Show the two commands from item 1 to the user.
 3. Tell the user that `gh repo create` makes the repo on GitHub and adds
    the `origin` remote. It does not push.
-4. Ask for approval. If the user does not approve, stop.
+4. Ask for approval with AskUserQuestion. If the user does not approve,
+   stop.
 5. If the user approves, run the commands from item 1, in that order.
    Use the exact commands that item 2 showed.
 6. If a command fails, show the output. Stop.
@@ -284,7 +287,8 @@ For a workspace, use `-workspace "<App>.xcworkspace"` in place of
 4. For `other`, also show the content of `.claude/project.md`. Read the
    template at `${CLAUDE_PLUGIN_ROOT}/templates/project.md`. Replace
    `{{test}}` and `{{lint}}` with the answers.
-5. Ask for approval. If the user does not approve, stop.
+5. Ask for approval with AskUserQuestion. If the user does not approve,
+   stop.
 6. If the user approves, run the command.
    - Exit 0: done.
    - Exit 1: the script refused and wrote no file. Show its output. Stop.
@@ -303,9 +307,10 @@ exists and has no commit.
 
 ## Step 8: Make the family edits
 
-Do this step only for `web-app`, `container-ghcr`, and `ios-app`. Show each
-edit as a diff. Ask for approval. If the user approves, make the edits with
-the Edit tool. In a YAML or JSON string, put `\` before each `\` and `"`.
+Do this step only for `web-app`, `container-ghcr`, and `ios-app`. Show each edit
+as a diff. Ask for approval with AskUserQuestion. If the user approves, make the
+edits with the Edit tool. In a YAML or JSON string, put `\` before each `\` and
+`"`.
 
 For `web-app`:
 
@@ -365,9 +370,9 @@ For `ios-app`:
 
 ## Step 9: Apply the setup answers
 
-Collect the changes for these answers. Show each change. Ask for approval.
-If the user approves, make the changes. If the user does not approve a
-change, skip it and add it to the skipped list.
+Collect the changes for these answers. Show each change. Ask for approval with
+AskUserQuestion. If the user approves, make the changes. If the user does not
+approve a change, skip it and add it to the skipped list.
 
 1. Private repo: add a `required_checks` line to the end of the list in
    `.claude/project.md`. Use the check names of the family:
@@ -422,32 +427,32 @@ Do this step only for `static-site-cloudflare` and `static-site-host`.
 1. Show the command `npm install`. Tell the user that it makes
    `package-lock.json`. The first commit must hold that file. Without it,
    `npm ci` in CI fails.
-2. Ask for approval. If the user approves, run `npm install`. If not,
-   skip this step and add it to the skipped list.
+2. Ask for approval with AskUserQuestion. If the user approves, run
+   `npm install`. If not, skip this step and add it to the skipped list.
 3. If `npm install` fails, show the output. Add it to the skipped list.
 
 ## Step 11: Check for placeholders
 
 1. Run `flow-template --leftover`. It must exit 0.
 2. If it exits 1, show each line. Fix each placeholder with the user. Show
-   each fix as a diff and ask for approval. Run `flow-template --leftover`
-   again.
+   each fix as a diff. Ask for approval with AskUserQuestion. Run
+   `flow-template --leftover` again.
 3. If it exits 1 after the fixes, or exits 2, show the output. Stop.
 
 ## Step 12: Add the flow block and the labels
 
 1. Run `flow-claude-block --status`. If it prints `current`, go to item 3.
-2. Run `flow-claude-block --diff`. Show the diff. Ask for approval. If the
-   user approves, run `flow-claude-block --apply`. If not, add the block
-   to the skipped list.
+2. Run `flow-claude-block --diff`. Show the diff. Ask for approval with
+   AskUserQuestion. If the user approves, run `flow-claude-block --apply`. If
+   not, add the block to the skipped list.
 3. Run `flow-labels --missing`.
    - Exit 0: no label is missing. Go to Step 13.
    - Exit 1: one or more labels are missing. Do item 4.
    - Exit 2, or any other exit code: show its stderr. Add the labels to
      the skipped list. Go to Step 13.
-4. Show the missing labels as a table: name, color, description. Ask for
-   approval. If the user approves, run `flow-labels --create`. If not, add
-   the labels to the skipped list.
+4. Show the missing labels as a table: name, color, description.
+   Ask for approval with AskUserQuestion. If the user approves, run
+   `flow-labels --create`. If not, add the labels to the skipped list.
 5. If `flow-labels --create` fails, show the output. Add the labels to the
    skipped list.
 
@@ -474,7 +479,8 @@ Do this step only for `static-site-cloudflare` and `static-site-host`.
 
 1. Run `command -v pre-commit`. If it fails, add `pre-commit install` to
    the skipped list. Go to Step 15.
-2. Show the command `pre-commit install`. Ask for approval.
+2. Show the command `pre-commit install`. Ask for approval with
+   AskUserQuestion.
 3. If the user approves, run `pre-commit install`. If not, add it to the
    skipped list.
 4. If `pre-commit install` fails, show the output. Add it to the skipped
@@ -483,11 +489,11 @@ Do this step only for `static-site-cloudflare` and `static-site-host`.
 ## Step 15: Commit and push
 
 1. Run `git status --short`. Show the full file list.
-2. Do this item only if `.DS_Store` exists in the repo root and the family
-   is not `ios-app`. Only the `ios-app` `.gitignore` ignores `.DS_Store`.
-   Without this item, `git add -A` adds the file to the commit. Show the
-   command `rm .DS_Store`. Ask for approval. If the user approves, run
-   `rm .DS_Store`. If not, tell the user that the commit holds the file.
+2. Do this item only if `.DS_Store` exists in the repo root and the family is
+   not `ios-app`. Only the `ios-app` `.gitignore` ignores `.DS_Store`. Without
+   this item, `git add -A` adds the file to the commit. Show the command
+   `rm .DS_Store`. Ask for approval with AskUserQuestion. If the user approves,
+   run `rm .DS_Store`. If not, tell the user that the commit holds the file.
 3. Show the commands:
 
    ```text
@@ -496,8 +502,8 @@ Do this step only for `static-site-cloudflare` and `static-site-host`.
    git push -u origin main
    ```
 
-4. Ask for approval. If the user does not approve, tell the user to commit
-   and push. Go to Step 16.
+4. Ask for approval with AskUserQuestion. If the user does not approve,
+   tell the user to commit and push. Go to Step 16.
 5. If the user approves, run the commands in this order. Run `git push`
    only if `git commit` succeeds:
 
