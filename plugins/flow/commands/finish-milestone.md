@@ -117,10 +117,10 @@ fi
     --jq '.[] | select(.title | test("^$ARGUMENTS([: ]|$)")) | .number'
   ```
 
-  Exactly one number → record it as `MILESTONE_NUM`. Zero → stop, and tell
-  the user that no open milestone has the version. More than one → ask the
-  user which to use with AskUserQuestion. Put each milestone in an option.
-  Steps 2 and 5.5 use it.
+  Exactly one number → record it as `MILESTONE_NUM`. Zero → stop, and tell the
+  user that no open milestone has the version. More than one → ask the user
+  which to use with AskUserQuestion. Put each milestone in an option. Use at
+  most 4 options. The user types another one in `Other`. Steps 2 and 5.5 use it.
 
 ### Step 2: Check for open issues still in the milestone
 

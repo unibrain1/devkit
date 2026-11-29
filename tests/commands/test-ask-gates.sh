@@ -263,7 +263,7 @@ expect_fail "start-issue.md with the old plain-text question fails" 'plain-text 
 dir=$(mutate hc1 start-issue.md 's/^> AskUserQuestion\.$/> "Should I proceed?"/; s/^> for approval\. Ask for approval with AskUserQuestion (Step 9)\. Do not mark$/> for approval. Do not mark/')
 expect_fail "start-issue.md Hard Constraint 1 with no AskUserQuestion fails" 'Hard Constraint 1: does not ask again' "$dir"
 
-dir=$(mutate gate review-milestone.md 's/^  AskUserQuestion\. Put each PR in an option\.$/  me./')
+dir=$(mutate gate review-milestone.md 's/^  AskUserQuestion\. Put each PR in an option\. Use at most 4 options\. The user$/  me. Use at most 4 options. The user/')
 expect_fail "review-milestone.md Step 3 with no AskUserQuestion fails" "review-milestone.md .*no AskUserQuestion" "$dir"
 
 dir=$(mutate np new-project.md '/^## Hard constraints$/,/^## Step 1/s/AskUserQuestion/a question/g')

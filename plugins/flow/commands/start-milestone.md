@@ -344,12 +344,13 @@ If consolidation candidates exist, ask second. Ask with AskUserQuestion, with
 `multiSelect` on. Put one group in each option. The user types more groups in
 `Other`. Merge the selected groups. Keep all other issues separate.
 
-For each accepted group: pick the primary issue (more complete scope, or
-lower number if unclear). If the primary is not obvious, ask with
-AskUserQuestion and put each issue of the group in an option. Fold the
-secondary issue's scope into the primary issue's body. Then remove the milestone from the secondary,
-and close it as a duplicate of the primary, with a linking comment. If the
-milestone edit fails, do not close the issue. Report the failure:
+For each accepted group: pick the primary issue (more complete scope, or lower
+number if unclear). If the primary is not obvious, ask with AskUserQuestion and
+put each issue of the group in an option. Use at most 4 options. The user types
+another one in `Other`. Fold the secondary issue's scope into the primary
+issue's body. Then remove the milestone from the secondary, and close it as a
+duplicate of the primary, with a linking comment. If the milestone edit fails,
+do not close the issue. Report the failure:
 
 ```bash
 gh issue edit NNN --repo $REPO --remove-milestone

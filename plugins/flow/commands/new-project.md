@@ -307,9 +307,10 @@ exists and has no commit.
 
 ## Step 8: Make the family edits
 
-Do this step only for `web-app`, `container-ghcr`, and `ios-app`. Show each
-edit as a diff. Ask for approval with AskUserQuestion. If the user approves,
-make the edits with the Edit tool. In a YAML or JSON string, put `\` before each `\` and `"`.
+Do this step only for `web-app`, `container-ghcr`, and `ios-app`. Show each edit
+as a diff. Ask for approval with AskUserQuestion. If the user approves, make the
+edits with the Edit tool. In a YAML or JSON string, put `\` before each `\` and
+`"`.
 
 For `web-app`:
 
@@ -369,9 +370,9 @@ For `ios-app`:
 
 ## Step 9: Apply the setup answers
 
-Collect the changes for these answers. Show each change. Ask for approval
-with AskUserQuestion. If the user approves, make the changes. If the user does not approve a
-change, skip it and add it to the skipped list.
+Collect the changes for these answers. Show each change. Ask for approval with
+AskUserQuestion. If the user approves, make the changes. If the user does not
+approve a change, skip it and add it to the skipped list.
 
 1. Private repo: add a `required_checks` line to the end of the list in
    `.claude/project.md`. Use the check names of the family:
@@ -442,8 +443,8 @@ Do this step only for `static-site-cloudflare` and `static-site-host`.
 
 1. Run `flow-claude-block --status`. If it prints `current`, go to item 3.
 2. Run `flow-claude-block --diff`. Show the diff. Ask for approval with
-   AskUserQuestion. If the user approves, run `flow-claude-block --apply`. If not, add the block
-   to the skipped list.
+   AskUserQuestion. If the user approves, run `flow-claude-block --apply`. If
+   not, add the block to the skipped list.
 3. Run `flow-labels --missing`.
    - Exit 0: no label is missing. Go to Step 13.
    - Exit 1: one or more labels are missing. Do item 4.
@@ -488,11 +489,11 @@ Do this step only for `static-site-cloudflare` and `static-site-host`.
 ## Step 15: Commit and push
 
 1. Run `git status --short`. Show the full file list.
-2. Do this item only if `.DS_Store` exists in the repo root and the family
-   is not `ios-app`. Only the `ios-app` `.gitignore` ignores `.DS_Store`.
-   Without this item, `git add -A` adds the file to the commit. Show the
-   command `rm .DS_Store`. Ask for approval with AskUserQuestion. If the
-   user approves, run `rm .DS_Store`. If not, tell the user that the commit holds the file.
+2. Do this item only if `.DS_Store` exists in the repo root and the family is
+   not `ios-app`. Only the `ios-app` `.gitignore` ignores `.DS_Store`. Without
+   this item, `git add -A` adds the file to the commit. Show the command
+   `rm .DS_Store`. Ask for approval with AskUserQuestion. If the user approves,
+   run `rm .DS_Store`. If not, tell the user that the commit holds the file.
 3. Show the commands:
 
    ```text

@@ -267,8 +267,9 @@ git ls-remote --heads origin '*/ISSUE_NUMBER-*'
   the plan has the line ``**PR base:** `main` ``. Then go to Step 9 with the
   existing plan.
 
-If more than one plan file or more than one branch matches, ask the user
-which to use with AskUserQuestion. Put each match in an option.
+If more than one plan file or more than one branch matches, ask the user which
+to use with AskUserQuestion. Put each match in an option. Use at most 4 options.
+The user types another one in `Other`.
 
 Never overwrite an existing plan file without the user's answer.
 
@@ -870,10 +871,10 @@ criteria that the plan must meet:
 - `## Acceptance criteria` has at least one `- [ ]` line. If it is empty or
   missing, the plan is not ready. Write the section as above. Never mark a
   plan approved without acceptance criteria.
-- `## Not doing` has at least one item line. If it is empty or missing, the
-  plan is not ready. Add the refused edge cases and nearby work from the
-  Step 6 and Step 7 decisions. If you cannot name one, ask the user in a
-  round with AskUserQuestion. Never mark a plan approved with an empty `## Not doing`.
+- `## Not doing` has at least one item line. If it is empty or missing, the plan
+  is not ready. Add the refused edge cases and nearby work from the Step 6 and
+  Step 7 decisions. If you cannot name one, ask the user in a round with
+  AskUserQuestion. Never mark a plan approved with an empty `## Not doing`.
 - If the change adds a classification, `## Classification values` lists
   each value and the action for it.
 - The `**Risk flag:**` line exists and is `yes` or `no`, by the rule above.

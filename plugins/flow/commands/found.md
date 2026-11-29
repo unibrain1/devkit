@@ -51,13 +51,14 @@ are normal states, not errors. Read the exit code:
   a draft in `/flow:start-issue`.
 - **1** — no plan file yet. `/flow:start-issue` has not written the plan.
   The files in scope are the files that the planning so far names.
-- **3** — the branch name gives no issue number. Ask the user for the
-  issue number as plain text, and run `flow-check-plan-state <number>`. If no issue
-  is in progress, stop. Tell the user to type `/flow:new-issue`, as the
+- **3** — the branch name gives no issue number. Ask the user for the issue
+  number as plain text, and run `flow-check-plan-state <number>`. If no issue is
+  in progress, stop. Tell the user to type `/flow:new-issue`, as the
   introduction says.
 - **10** — no `plans` key in `.claude/project.md`. Add "plan file: no `plans`
-  key in .claude/project.md" to the skipped list. Ask the user which files
-  are in scope for the current PR, as plain text. Treat the plan as not a hotfix plan.
+  key in .claude/project.md" to the skipped list. Ask the user which files are
+  in scope for the current PR, as plain text. Treat the plan as not a hotfix
+  plan.
 
 The plan is a **hotfix plan** when it has the line ``**PR base:** `main` ``.
 A hotfix plan takes no cleanup-ledger edits (see "Ledger").

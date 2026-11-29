@@ -105,8 +105,9 @@ checklist progress.
 - **Exit 10** — no `plans` key. Step 0 stops on this case already.
 
 If the `path:` line lists more than one file (comma-separated — a stale plan
-from an earlier, differently-named attempt), ask the user which to use
-with AskUserQuestion. Put each file in an option.
+from an earlier, differently-named attempt), ask the user which to use with
+AskUserQuestion. Put each file in an option. Use at most 4 options. The user
+types another one in `Other`.
 
 ### Step 2: Validate Approval Status
 
@@ -158,10 +159,10 @@ actually present (repo state contradicts the checkbox — flag this explicitly,
 it means a previous run's edit was reverted, lost, or never actually
 committed to disk), and which are genuinely not started.
 
-**If any item is marked `[x]` but repo state contradicts it**, ask the user
-with AskUserQuestion before you continue. Do not decide this yourself. Do not redo the item or
-trust the checkbox with no question. Ask about all such items in one round,
-as the `flow:workflow` skill, `references/review.md`, "Decision rounds",
+**If any item is marked `[x]` but repo state contradicts it**, ask the user with
+AskUserQuestion before you continue. Do not decide this yourself. Do not redo
+the item or trust the checkbox with no question. Ask about all such items in one
+round, as the `flow:workflow` skill, `references/review.md`, "Decision rounds",
 says:
 
 - Collect every contradicted item before you ask.
@@ -337,12 +338,12 @@ grep -F '**PR base:** `main`' <plans>/issues/issue-<NUMBER>-<slug>.md
   sed -n 's/^\*\*Milestone:\*\* `\([^`]*\)`.*/\1/p' <plans>/issues/issue-<NUMBER>-<slug>.md
   ```
 
-  The base ref is `origin/<milestone-branch>`. If the field is missing (an
-  older plan file, or one edited by hand), run
-  `git branch --list 'milestone/*'`. If exactly one branch exists, use it.
-  If zero or more than one exist, stop and ask the user which milestone
-  branch this issue belongs to, with AskUserQuestion. Put each
-  `milestone/*` branch in an option. Do not guess.
+  The base ref is `origin/<milestone-branch>`. If the field is missing (an older
+  plan file, or one edited by hand), run `git branch --list 'milestone/*'`. If
+  exactly one branch exists, use it. If zero or more than one exist, stop and
+  ask the user which milestone branch this issue belongs to, with
+  AskUserQuestion. Put each `milestone/*` branch in an option. Use at most 4
+  options. The user types another one in `Other`. Do not guess.
 
 The steps below write this value as `<base-ref>`.
 
@@ -452,15 +453,15 @@ fingerprint includes them.
 ships as a patch release from `main`, not with a milestone. Do not touch any
 milestone release notes. Go to Step 6.8.
 
-Otherwise, use the milestone branch that Step 6.4 resolved. The version is
-the branch name without `milestone/` (`milestone/v2.17.0` → `v2.17.0`).
-Update the file that the `release_notes` key names, with `{version}`
-replaced by the version. If the file does not exist yet, ask the user for the
-release notes template as plain text. Then create the file from it. Add this issue's
-changes to the appropriate section and keep it cumulative. Keep the entry
-brief: at most one entry for this issue in the sections for user-visible or
-admin-visible changes, one sentence of at most 20 words. A change with no
-visible effect gets no entry there.
+Otherwise, use the milestone branch that Step 6.4 resolved. The version is the
+branch name without `milestone/` (`milestone/v2.17.0` → `v2.17.0`). Update the
+file that the `release_notes` key names, with `{version}` replaced by the
+version. If the file does not exist yet, ask the user for the release notes
+template as plain text. Then create the file from it. Add this issue's changes
+to the appropriate section and keep it cumulative. Keep the entry brief: at most
+one entry for this issue in the sections for user-visible or admin-visible
+changes, one sentence of at most 20 words. A change with no visible effect gets
+no entry there.
 
 ### Step 6.8: Simplify Pass
 
@@ -635,10 +636,10 @@ branch still has the same fingerprint.
 ### Step 8: Confirm Plan Completeness
 
 Before moving to hand-off, re-scan the plan file: every checklist item should
-now be `[x]` or carry the N/A marker below. If any other item remains `[ ]`,
-ask the user with AskUserQuestion. Do not decide yourself, even when the item looks unnecessary.
-Ask about all such items in one round, as the `flow:workflow` skill,
-`references/review.md`, "Decision rounds", says:
+now be `[x]` or carry the N/A marker below. If any other item remains `[ ]`, ask
+the user with AskUserQuestion. Do not decide yourself, even when the item looks
+unnecessary. Ask about all such items in one round, as the `flow:workflow`
+skill, `references/review.md`, "Decision rounds", says:
 
 - Collect every unchecked item before you ask.
 - Put one item in each question, and at most 4 questions in one

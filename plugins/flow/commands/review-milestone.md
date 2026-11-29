@@ -185,7 +185,8 @@ gh pr list --base main --head milestone/$ARGUMENTS --state open \
   `gh pr edit <pr-number> --body-file <file> --repo $REPO`.
   Then go to Step 4.
 - **More than one PR** — stop and ask the user which PR to use, with
-  AskUserQuestion. Put each PR in an option.
+  AskUserQuestion. Put each PR in an option. Use at most 4 options. The user
+  types another one in `Other`.
 - **No PR** — create it:
 
 ```bash

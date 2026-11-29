@@ -85,8 +85,9 @@ gh pr list --base main --state open \
 
 - Filter for PRs where `headRefName` starts with `milestone/`
 - If `$ARGUMENTS` is given, match against `milestone/$ARGUMENTS`
-- Exactly one match → use it. Multiple → stop. Ask with AskUserQuestion.
-  Put each PR in an option.
+- Exactly one match → use it. Multiple → stop. Ask with AskUserQuestion. Put
+  each PR in an option. Use at most 4 options. The user types another one in
+  `Other`.
 - Zero matches → an earlier run may have merged the PR and then stopped.
   Without `$ARGUMENTS`, stop. Ask the user as plain text for the version.
   With it, look for the merged PR:
@@ -112,9 +113,10 @@ gh pr list --base main --state open \
     --jq '.[] | select(.title | test("^<version>([: ]|$)")) | .number'
   ```
 
-  Exactly one number → use it. Zero → stop. Tell the user that no open
-  milestone matches. More than one → stop. Ask with AskUserQuestion. Put
-  each number in an option. Steps 2 and 6 use this `<milestone-number>`.
+  Exactly one number → use it. Zero → stop. Tell the user that no open milestone
+  matches. More than one → stop. Ask with AskUserQuestion. Put each number in an
+  option. Use at most 4 options. The user types another one in `Other`. Steps 2
+  and 6 use this `<milestone-number>`.
 
 Replace `{version}` in the `release_notes` value with the version. Call the
 result `NOTES_PATH`.

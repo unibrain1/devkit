@@ -75,8 +75,9 @@ gh pr list --repo <repo> --state open --limit 200 \
 `--jq` filter runs after that limit.
 
 - **One PR** — use it. `<issue-branch>` is its `headRefName`.
-- **More than one** — stop and ask the user which one, with
-  AskUserQuestion. Put each PR in an option.
+- **More than one** — stop and ask the user which one, with AskUserQuestion. Put
+  each PR in an option. Use at most 4 options. The user types another one in
+  `Other`.
 - **None** — check whether the merge already happened (a second run after a
   later step failed):
 
