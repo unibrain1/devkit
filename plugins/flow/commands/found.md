@@ -52,19 +52,22 @@ are normal states, not errors. Read the exit code:
 - **1** — no plan file yet. `/flow:start-issue` has not written the plan.
   The files in scope are the files that the planning so far names.
 - **3** — the branch name gives no issue number. Ask the user for the
-  issue number, and run `flow-check-plan-state <number>`. If no issue
+  issue number as plain text, and run `flow-check-plan-state <number>`. If no issue
   is in progress, stop. Tell the user to type `/flow:new-issue`, as the
   introduction says.
 - **10** — no `plans` key in `.claude/project.md`. Add "plan file: no `plans`
   key in .claude/project.md" to the skipped list. Ask the user which files
-  are in scope for the current PR. Treat the plan as not a hotfix plan.
+  are in scope for the current PR, as plain text. Treat the plan as not a hotfix plan.
 
 The plan is a **hotfix plan** when it has the line ``**PR base:** `main` ``.
 A hotfix plan takes no cleanup-ledger edits (see "Ledger").
 
 ### Step 2: Classify — Containment
 
-Ask:
+Ask each question in Steps 2, 3 and 3b with AskUserQuestion. The answers
+under the question are the options. Put the answer that you think is
+correct first, with `(Recommended)` in its label. Its description gives
+the reason. Ask:
 
 > "Is the fix for this contained to files the plan already lists, or does
 > it require touching other files?"
@@ -77,14 +80,14 @@ Wait for the answer.
 
 ### Step 3: Classify — Necessity (in scope) or Emergency (out of scope)
 
-For an **in-scope** find, ask:
+For an **in-scope** find, ask with AskUserQuestion:
 
 > "Can this issue's acceptance criteria be met without fixing this?"
 
 - **No** — the fix is required for the current issue to be done
 - **Yes** — the current issue is complete without it
 
-For an **out-of-scope** find, ask:
+For an **out-of-scope** find, ask with AskUserQuestion:
 
 > "Is production broken, is data at risk, or is this a security exposure?"
 
@@ -98,7 +101,7 @@ Wait for each answer.
 ### Step 3b: Classify — Defect or cleanup (defer paths only)
 
 Do this step only when the acceptance criteria can be met without the fix,
-and the find is not an emergency. Ask:
+and the find is not an emergency. Ask with AskUserQuestion:
 
 > "Can a user or an operator see a wrong result from this — a wrong value,
 > lost data, a failed request, a missing email, a misleading message?"

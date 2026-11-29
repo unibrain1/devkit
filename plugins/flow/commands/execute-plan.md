@@ -105,8 +105,8 @@ checklist progress.
 - **Exit 10** — no `plans` key. Step 0 stops on this case already.
 
 If the `path:` line lists more than one file (comma-separated — a stale plan
-from an earlier, differently-named attempt), list them and ask the user
-which to use.
+from an earlier, differently-named attempt), ask the user which to use
+with AskUserQuestion. Put each file in an option.
 
 ### Step 2: Validate Approval Status
 
@@ -127,8 +127,8 @@ path. Read the plan file's `**Status:**` line directly to see what it is:
   items. If not, set the status line back to
   `**Status:** Approved — ready for /execute-plan` and continue from Step 4.
 - **Anything else** (e.g. already marked complete, or an unrecognized value):
-  stop and show the user the actual status line, ask how they want to
-  proceed — do not guess.
+  stop and show the user the actual status line. Ask how they want to
+  proceed, as plain text. Do not guess.
 
 ### Step 3: Re-Verify Checklist Against Repo State
 
@@ -159,7 +159,7 @@ it means a previous run's edit was reverted, lost, or never actually
 committed to disk), and which are genuinely not started.
 
 **If any item is marked `[x]` but repo state contradicts it**, ask the user
-before you continue. Do not decide this yourself. Do not redo the item or
+with AskUserQuestion before you continue. Do not decide this yourself. Do not redo the item or
 trust the checkbox with no question. Ask about all such items in one round,
 as the `flow:workflow` skill, `references/review.md`, "Decision rounds",
 says:
@@ -341,7 +341,8 @@ grep -F '**PR base:** `main`' <plans>/issues/issue-<NUMBER>-<slug>.md
   older plan file, or one edited by hand), run
   `git branch --list 'milestone/*'`. If exactly one branch exists, use it.
   If zero or more than one exist, stop and ask the user which milestone
-  branch this issue belongs to. Do not guess.
+  branch this issue belongs to, with AskUserQuestion. Put each
+  `milestone/*` branch in an option. Do not guess.
 
 The steps below write this value as `<base-ref>`.
 
@@ -455,7 +456,7 @@ Otherwise, use the milestone branch that Step 6.4 resolved. The version is
 the branch name without `milestone/` (`milestone/v2.17.0` → `v2.17.0`).
 Update the file that the `release_notes` key names, with `{version}`
 replaced by the version. If the file does not exist yet, ask the user for the
-release notes template, then create the file from it. Add this issue's
+release notes template as plain text. Then create the file from it. Add this issue's
 changes to the appropriate section and keep it cumulative. Keep the entry
 brief: at most one entry for this issue in the sections for user-visible or
 admin-visible changes, one sentence of at most 20 words. A change with no
@@ -635,7 +636,7 @@ branch still has the same fingerprint.
 
 Before moving to hand-off, re-scan the plan file: every checklist item should
 now be `[x]` or carry the N/A marker below. If any other item remains `[ ]`,
-ask the user. Do not decide yourself, even when the item looks unnecessary.
+ask the user with AskUserQuestion. Do not decide yourself, even when the item looks unnecessary.
 Ask about all such items in one round, as the `flow:workflow` skill,
 `references/review.md`, "Decision rounds", says:
 

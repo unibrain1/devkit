@@ -16,13 +16,18 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
    before the user approves the exact content, diff, list, or command.
 2. Do not change text in CLAUDE.md outside the flow markers.
 3. Do not commit, push, or make a branch. The user decides how to commit.
+4. Ask each approval in this command with AskUserQuestion. The options
+   are `Approve` and `Stop`. For a list that the user can approve in part
+   (Steps 6 and 7), the options are `Approve all`, `Approve some` (the
+   user names them) and `Stop`. Do not ask in plain text.
 
 ## Step 1: Check the repo
 
 1. Run `git rev-parse --show-toplevel`. If it fails, tell the user that
    flow needs a git repo. Stop.
 2. Run `git status --short`. If there are changes to `CLAUDE.md` or
-   `.claude/project.md`, tell the user. Ask if you can continue.
+   `.claude/project.md`, tell the user. Ask with AskUserQuestion if you
+   can continue: `Continue` or `Stop`.
 
 ## Step 2: Read the current state
 
@@ -61,15 +66,17 @@ Do this step only if the file does not exist.
    exist: `package.json` (scripts), `composer.json` (scripts), `Makefile`,
    `pyproject.toml`, `justfile`, `Taskfile.yml`, and the project's CLAUDE.md.
 2. Show the user your proposal for each of the two keys, with the file that
-   it came from. Ask the user to confirm or change each value.
+   it came from. Ask with AskUserQuestion: `Use these` or `Change them`.
+   For `Change them`, ask for the new values as plain text.
 3. Read the template at `${CLAUDE_PLUGIN_ROOT}/templates/project.md`.
    Replace `{{test}}` and `{{lint}}` with the confirmed values.
 4. Tell the user about the optional keys. Give the link
    <https://github.com/unibrain1/devkit/blob/main/docs/project-md.md>.
    Recommend `plans` and `release_notes`: the issue and milestone commands
    stop without them. Propose `plans` as a git-ignored folder, and check
-   that `.gitignore` covers it. Ask if the user wants to add a key now. Add
-   only keys that the user gives.
+   that `.gitignore` covers it. Ask with AskUserQuestion if the user wants
+   to add a key now: `Add keys` or `Skip`. For `Add keys`, ask for the key
+   values as plain text. Add only keys that the user gives.
 5. Show the full file content. Write it only after the user approves.
 6. Run `flow-project-check`. If it fails, show the error and fix the file
    with the user.
@@ -85,8 +92,8 @@ Do this step only if Step 2 did not report `current`.
 3. If CLAUDE.md has its own section with the same topic (for example a
    "Developer Workflow" section), name it. Recommend that the user deletes
    it after the block is in place. Do not delete it yourself.
-4. Ask for approval. If the user approves, run `flow-claude-block --apply`.
-   If not, skip this step.
+4. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the user
+   approves, run `flow-claude-block --apply`. If not, skip this step.
 
 ## Step 5: Create the missing labels
 
@@ -95,8 +102,8 @@ Do this step only if Step 2 found missing labels.
 1. Show the missing labels as a table: name, color, description.
 2. Tell the user that the flow commands use these labels, and that this
    step never changes a label that exists.
-3. Ask for approval. If the user approves, run `flow-labels --create`.
-   If not, skip this step.
+3. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the user
+   approves, run `flow-labels --create`. If not, skip this step.
 
 ## Step 6: Add the missing baseline files
 
@@ -109,7 +116,8 @@ line.
 2. Show each `missing` file as a list.
 3. Tell the user that this step only adds missing files. It never changes
    a file that exists.
-4. Ask for approval. The user can approve all files, some files, or none.
+4. Ask for approval with AskUserQuestion: `Approve all`, `Approve some`, or
+   `Stop`. For `Approve some`, the user names the files in `Other`.
 5. If the user approves one or more files, run
    `flow-baseline --apply <path>...` with only the approved paths.
    If not, skip the copy.
@@ -155,8 +163,9 @@ a `stale` line, or a `stale-running` line with a `claude plugin` fix.
    Tell the user that this repo sets that marketplace source.
 3. Tell the user that the install writes `.claude/settings.json` again, in
    its own key order.
-4. Ask for approval. The user can approve all commands, some commands, or
-   none.
+4. Ask for approval. Use AskUserQuestion with the options `Approve all`,
+   `Approve some` and `Stop`. For `Approve some`, the user names the
+   commands in `Other`.
 5. Run each approved command. If a run is blocked, give the user the
    command to run with the `!` prefix. If a command fails, show its
    output. Record that plugin as failed. Go on to the next command. Do not

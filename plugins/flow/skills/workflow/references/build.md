@@ -6,7 +6,7 @@ Build works one issue at a time. The plan approval is the human checkpoint. The 
 
 ## The plan gate
 
-`/flow:start-issue <N>` researches the issue and writes a plan file. The user approves the plan or sends it back.
+`/flow:start-issue <N>` researches the issue and writes a plan file. The user approves the plan with AskUserQuestion. On a change request, the command edits the plan file and asks again. A reply that changes the subject is not approval.
 
 ### Readiness check
 

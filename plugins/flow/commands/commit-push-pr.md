@@ -228,7 +228,9 @@ prose.
      `/flow:commit-push-pr` again. The script is safe to run again: it
      reuses a PR that already exists.
    - `3` — the base branch could not be resolved. Stop and ask the user
-     which branch to use, then run the script again with `--base <ref>`.
+     which branch to use, with AskUserQuestion. Put each `milestone/*`
+     branch and `main` in an option. Then run the script again with
+     `--base <ref>`.
 
 Do not run `git add`, `git commit`, `git push`, or `gh pr create` directly.
 The script owns those steps, including which files it stages, so it can

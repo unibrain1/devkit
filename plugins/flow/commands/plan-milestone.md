@@ -131,9 +131,11 @@ Verification System`.
 - **More than one line** → stop. Show the titles. Tell the user: "Rename or
   close the extra milestone on GitHub, then type
   `/flow:plan-milestone $ARGUMENTS`."
-- **No line** → ask the user: "No open milestone has the version
-  `$ARGUMENTS`. Create it? Reply with the full title (it must start with
-  `$ARGUMENTS`, for example `$ARGUMENTS: <short theme>`), or `no` to stop."
+- **No line** → ask with AskUserQuestion: "No open milestone has the
+  version `$ARGUMENTS`. Create it?" The options are `Create it` and `Stop`.
+  On `Create it`, ask for the full title as plain text. The title is
+  free-text input, not a decision. It must start with `$ARGUMENTS`, for
+  example `$ARGUMENTS: <short theme>`. A title typed in `Other` counts too.
   - A title that starts with `$ARGUMENTS` → create the milestone and record
     the two values from the output. Then continue with this step.
 
@@ -142,8 +144,9 @@ Verification System`.
       --jq '[.number, .title] | @tsv'
     ```
 
-  - A title that does not start with `$ARGUMENTS` → ask again.
-  - `no` → stop. Tell the user: "Create the milestone on GitHub, then type
+  - A title that does not start with `$ARGUMENTS` → ask for the title
+    again.
+  - `Stop` → stop. Tell the user: "Create the milestone on GitHub, then type
     `/flow:plan-milestone $ARGUMENTS`."
 
 Read the newest release retrospective, if one exists. If the `plans` key is
@@ -184,7 +187,7 @@ Themes are **discovered in the signals**, not invented — look for the
 cluster from Step 1 rather than picking a topic first and searching for
 issues to fit it.
 
-Ask the user:
+Ask the user as plain text:
 
 > "State this milestone's theme in one sentence — who it's for, and what
 > they can do afterwards that they can't do now."
@@ -281,8 +284,8 @@ gh issue list --repo $REPO --label "gate-critical" --state open --limit 500 \
 Cap: **3–6 theme issues (user-visible `signal:defect` issues count here),
 plus at most one housekeeping issue, plus every `gate-critical` candidate**
 (uncapped — see Step 3). If more than six theme
-candidates survived Step 3, ask the user which six take priority — the
-remainder stay in the backlog, not force-added.
+candidates survived Step 3, ask the user as plain text which six take
+priority — the remainder stay in the backlog, not force-added.
 
 For each selected issue:
 
@@ -332,8 +335,9 @@ For each selected issue:
    ```
 
 Then find combine groups among the selected issues: issues that touch the
-same code and must land as one PR. Show the groups to the user and ask for
-approval. For each approved group, post one comment on each issue in the
+same code and must land as one PR. Show the groups to the user. For each
+group, ask with AskUserQuestion: `Combine` or `Keep apart`. For each approved
+group, post one comment on each issue in the
 group. Use exactly this phrase, because `/flow:start-issue` reads it. On each
 issue, list the other issues of the group, not the issue itself:
 

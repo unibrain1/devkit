@@ -79,7 +79,7 @@ git status --porcelain
 ```
 
 If the branch doesn't exist, stop and report the error. If `git status`
-prints anything, stop. Show the list and ask the user to commit or stash
+prints anything, stop. Show the list and tell the user to commit or stash
 the changes. A checkout carries them onto the milestone branch.
 
 ```bash
@@ -184,7 +184,8 @@ gh pr list --base main --head milestone/$ARGUMENTS --state open \
   differs from the PR's body, replace the body:
   `gh pr edit <pr-number> --body-file <file> --repo $REPO`.
   Then go to Step 4.
-- **More than one PR** — stop and ask the user which PR to use.
+- **More than one PR** — stop and ask the user which PR to use, with
+  AskUserQuestion. Put each PR in an option.
 - **No PR** — create it:
 
 ```bash

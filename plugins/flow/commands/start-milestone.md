@@ -184,9 +184,9 @@ Otherwise, run the value of `milestone_setup` as a shell command from the
 repo root. A non-zero exit stops this command. Show the output to the user.
 
 If the command changed tracked files, show `git status --short` to the user.
-Step 6.5 requires a clean working tree before it pushes. Ask the user
-whether to commit the changes as the first commit on the milestone branch.
-Commit them only if the user agrees.
+Step 6.5 requires a clean working tree before it pushes. Ask with
+AskUserQuestion: `Commit them` (the first commit on the milestone branch) or
+`Stop`. Commit the changes only if the user selects `Commit them`.
 
 ### Step 4: List the milestone's open issues
 
@@ -251,7 +251,7 @@ theme's audience, and which signal we ignored. Show all three answers before
 you ask for the theme. Step 4.5 uses the first answer. No file → say "No
 retrospective found." and continue.
 
-Ask the user:
+Ask the user as plain text:
 
 > "State this milestone's theme in one sentence — who it's for, and what they
 > can do afterwards that they can't do now. I'll test every issue against it."
@@ -313,9 +313,10 @@ Output format:
 - (none)
 ```
 
-Ask inclusion first:
+Ask inclusion first. The list can have more than four issues, so ask as plain
+text:
 
-> "Which of these serve the theme? List the numbers. Anything you don't list
+> "Which of these serve the theme? Type their numbers. Anything you don't list
 > comes out of the milestone — deferred, not closed."
 
 Defer (leaves the issue open, out of the milestone):
@@ -336,17 +337,17 @@ gh issue close NNN --repo $REPO --reason "not planned" \
 
 Remove closed/deferred issues from the working list before proceeding.
 
-If more than six theme issues survive, ask the user which six take priority;
-the remainder return to the backlog.
+If more than six theme issues survive, ask the user as plain text which six
+take priority. The remainder return to the backlog.
 
-If consolidation candidates exist, ask second:
-
-> "Which consolidation groups (if any) should I merge into a single issue? List
-> the group numbers (e.g., '1, 3') or press Enter to keep all as separate issues."
+If consolidation candidates exist, ask second. Ask with AskUserQuestion, with
+`multiSelect` on. Put one group in each option. The user types more groups in
+`Other`. Merge the selected groups. Keep all other issues separate.
 
 For each accepted group: pick the primary issue (more complete scope, or
-lower number if unclear — ask the user if not obvious), fold the secondary
-issue's scope into its body. Then remove the milestone from the secondary,
+lower number if unclear). If the primary is not obvious, ask with
+AskUserQuestion and put each issue of the group in an option. Fold the
+secondary issue's scope into the primary issue's body. Then remove the milestone from the secondary,
 and close it as a duplicate of the primary, with a linking comment. If the
 milestone edit fails, do not close the issue. Report the failure:
 
@@ -412,9 +413,8 @@ for each position. Also list:
   PR. `/flow:plan-milestone` Step 4 may already have posted these. Read the
   issue comments for the phrase `Combine into one PR with`.
 
-Ask the user to approve the order:
-
-> "Approve this issue order? Reply yes to continue, or list changes."
+Ask with AskUserQuestion: `Approve` (Recommended) or `Change it`. After a
+change, show the new order and ask again.
 
 After approval, record on GitHub what the order needs, so that later
 sessions see it:
