@@ -729,8 +729,8 @@ The image history shows each build arg. Do not put a secret in
 `build-args`. The caller can use an expression in a value, for example
 `APP_VERSION=${{ github.ref_name }}`. On a pull request, `github.ref_name`
 is `<PR number>/merge`. Do not pass event text that a person writes, for
-example a PR title or a branch name, as a build arg. A Dockerfile `RUN`
-step can run it as shell text.
+example a PR title or a branch name, as a build arg. A `RUN` step that
+gives the value to `eval` or `sh -c` runs it as shell text.
 
 No secret. The job logs in to GHCR with `GITHUB_TOKEN`. The `build` job
 asks for `packages: write`, so the caller job must grant `contents: read`
