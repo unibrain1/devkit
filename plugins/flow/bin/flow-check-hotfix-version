@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Checks that the next patch version is free for a hotfix, and prints it.
+# A hotfix gets the tag vX.Y.(Z+1). A repo with patch-level milestones can
+# have an open milestone with that version. The hotfix tag then collides
+# with the milestone. /flow:start-issue --hotfix runs this script before it
+# makes the hotfix branch. flow-release-hotfix runs it before it makes the
+# tag. Both callers use this one check, so the two checks cannot differ.
+#
+# Usage: flow-check-hotfix-version <last-tag>
+#
+# <last-tag>: the newest release tag, vX.Y.Z (digits only). The caller
+#   finds it. The script reads only origin, the GitHub milestones, and the
+#   repo name from flow-repo.
+#
+# Steps:
+#   1. The next tag is vX.Y.(Z+1).
+#   2. A milestone/<next tag> branch on origin stops the run.
+#   3. An open GitHub milestone with the next version stops the run. Its
+#      title is the version alone, or the version followed by a space or
+#      ':' (for example `v1.4.1: Repo families`). The call reads all pages.
+#   4. The script prints the next tag on stdout.
+#
+# The stop messages name the version and the branch or the milestone. They
+# give no remedy. Each caller adds its own.
+#
+# Exit codes:
+#   0 = the next version is free. stdout holds the next tag.
+#   1 = the next version is not free, or a check could not run. The causes:
+#       - milestone/<next tag> exists on origin.
+#       - an open GitHub milestone has the next version.
+#       - git ls-remote cannot read the branches on origin.
+#       - flow-repo failed, or gh cannot read the open milestones.
+#   2 = usage error: no <last-tag>, or it is not vX.Y.Z.
+
+set -euo pipefail
+
+NAME="flow-check-hotfix-version"
+USAGE="Usage: ${NAME} <last-tag>"
+
+if [ "$#" -ne 1 ]; then
+  echo "$USAGE" >&2
+  exit 2
+fi
+LAST="$1"
+if [[ ! "$LAST" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+  echo "${NAME}: <last-tag> must be vX.Y.Z (got '${LAST}')." >&2
+  echo "$USAGE" >&2
+  exit 2
+fi
+NEXT="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+BRANCH_STATUS=0
+git ls-remote --exit-code --heads origin "refs/heads/milestone/${NEXT}" >/dev/null || BRANCH_STATUS=$?
+case "$BRANCH_STATUS" in
+  2) ;;
+  0)
+    echo "${NAME}: milestone/${NEXT} exists on origin. The open milestone has the version ${NEXT}. Stop." >&2
+    exit 1
+    ;;
+  *)
+    echo "${NAME}: cannot read the branches on origin. Stop." >&2
+    exit 1
+    ;;
+esac
+
+# flow-repo prints its own error.
+if ! REPO="$("${SCRIPT_DIR}/flow-repo")"; then
+  exit 1
+fi
+
+if ! MILESTONE_TITLES="$(gh api "repos/${REPO}/milestones?state=open&per_page=100" --paginate --jq '.[].title')"; then
+  echo "${NAME}: cannot read the open milestones of ${REPO}. Stop." >&2
+  exit 1
+fi
+while IFS= read -r title; do
+  case "$title" in
+    "$NEXT"|"$NEXT "*|"$NEXT:"*)
+      echo "${NAME}: the open milestone '${title}' has the version ${NEXT}. Stop." >&2
+      exit 1
+      ;;
+  esac
+done <<EOF
+${MILESTONE_TITLES}
+EOF
+
+echo "$NEXT"

@@ -66,6 +66,9 @@ In hotfix mode:
 
 - Step 3 branches from an up-to-date `origin/main`, not from a `milestone/*`
   branch. The open milestone stays sealed.
+- Step 3 stops before the branch when an open milestone or a
+  `milestone/*` branch on `origin` has the hotfix version
+  (`flow-check-hotfix-version`).
 - The branch name uses the same prefixes as milestone mode (Step 3, item 4).
   Other commands get the issue number from `issue/`, `bug/` and `feature/`
   branch names, so the PR base `main` marks the hotfix, not the prefix.
@@ -298,9 +301,32 @@ The fetch brings the release tags too. Without them, `git describe` can
 print an old release tag. If the fetch or `git describe` fails, stop and
 show its stderr.
 
-Put the tag that `git describe` prints in place of `<tag>`. If the log
-prints commits, they are on `main` but not in a release, and the patch
-release will ship them too. Show them to the user and ask with
+Put the tag that `git describe` prints in place of `<tag>`. Then check
+that the hotfix tag is free, before you make the branch:
+
+```bash
+flow-check-hotfix-version <tag>
+```
+
+The script adds one to the patch number of `<tag>`. It stops when a
+`milestone/<next tag>` branch is on `origin`, or when an open milestone has
+the next version. `flow-release-hotfix` runs the same check at the tag
+step.
+
+- **Exit 0** — the hotfix tag is free. The script prints it. Continue.
+- **Exit 1** — stop. Do not make the branch. Show the stderr.
+  - If the stderr names a milestone or a branch, tell the user: "The
+    hotfix tag `<next tag>` is the version of the open milestone in the
+    message. Change the version of that milestone, then type
+    `/flow:start-issue ISSUE_NUMBER --hotfix` again." Put the version from
+    the message in place of `<next tag>`.
+  - Otherwise, a check could not run. Tell the user to fix the cause that
+    the stderr names, then type the command again.
+- **Exit 2** — `<tag>` is not `vX.Y.Z`. Show the stderr and stop.
+- **Any other exit** — stop. Do not make the branch. Show the stderr.
+
+If the log prints commits, they are on `main` but not in a release, and the
+patch release will ship them too. Show them to the user and ask with
 AskUserQuestion: `Branch from origin/main — these commits ship in the
 patch` or `Stop`. Then go to item 4. The base is `origin/main`.
 

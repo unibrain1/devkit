@@ -21,8 +21,11 @@
 #      origin/main. A tag that is only local does not count. A tag with a
 #      fourth number (v1.2.3.1) or a prerelease part (v1.2.3-rc1) does not
 #      count. The merge commit must contain the last tag.
-#   4. The next tag is vX.Y.(Z+1). flow-check-version-newer checks it.
-#   5. The next version must be free for the hotfix:
+#   4. flow-check-hotfix-version gives the next tag, vX.Y.(Z+1).
+#      flow-check-version-newer checks it.
+#   5. flow-check-hotfix-version also checks that the next version is free
+#      for the hotfix. /flow:start-issue --hotfix runs the same check
+#      before the hotfix branch exists:
 #      - A milestone/<next tag> branch on origin stops the run.
 #      - An open GitHub milestone with the next version stops the run. Its
 #        title is the version alone, or the version followed by a space or
@@ -35,7 +38,7 @@
 # Resume: run the script again with the same PR number after it stops.
 #   - When an annotated tag vX.Y.Z with the subject "Hotfix vX.Y.Z" is on
 #     the merge commit, an earlier run made it. The script uses that tag and
-#     does not count a new one. It skips the step 5 checks.
+#     does not count a new one. It skips the checks in steps 4 and 5.
 #   - A vX.Y.Z tag on the merge commit with a different message (for
 #     example a milestone release tag) stops the run. The PR is not a
 #     hotfix merge.
@@ -234,44 +237,19 @@ else
       exit 1
       ;;
   esac
-  IFS=. read -r MAJOR MINOR PATCH <<EOF
-${LAST#v}
-EOF
-  NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+  # One check for the hotfix version, shared with /flow:start-issue --hotfix.
+  # bash 3.2 runs the ERR trap inside $(...), so the substitution resets it.
+  if ! NEXT="$(trap - ERR; "${SCRIPT_DIR}/flow-check-hotfix-version" "$LAST")"; then
+    # One line for both causes: the check prints the cause, a collision or a
+    # failed read, on its own stderr just above.
+    echo "${NAME}: if the message above names a milestone or a branch, change its version. Otherwise, fix the cause. Then run the script again. No tag or release changed." >&2
+    exit 1
+  fi
   if ! "${SCRIPT_DIR}/flow-check-version-newer" "$NEXT" "$LAST" >/dev/null; then
     echo "${NAME}: ${NEXT} is not newer than ${LAST}. Stop." >&2
     exit 1
   fi
   echo "Last tag: ${LAST}. Hotfix tag: ${NEXT}."
-
-  BRANCH_STATUS=0
-  git ls-remote --exit-code --heads origin "refs/heads/milestone/${NEXT}" >/dev/null || BRANCH_STATUS=$?
-  case "$BRANCH_STATUS" in
-    2) ;;
-    0)
-      echo "${NAME}: milestone/${NEXT} exists on origin. The open milestone has the version ${NEXT}. Stop. Change the milestone version, then run the script again." >&2
-      exit 1
-      ;;
-    *)
-      echo "${NAME}: cannot read the branches on origin. Stop." >&2
-      exit 1
-      ;;
-  esac
-
-  if ! MILESTONE_TITLES="$(gh api "repos/${REPO}/milestones?state=open&per_page=100" --jq '.[].title')"; then
-    echo "${NAME}: cannot read the open milestones of ${REPO}. Stop." >&2
-    exit 1
-  fi
-  while IFS= read -r title; do
-    case "$title" in
-      "$NEXT"|"$NEXT "*|"$NEXT:"*)
-        echo "${NAME}: the open milestone '${title}' has the version ${NEXT}. Stop. Change the milestone version, then run the script again." >&2
-        exit 1
-        ;;
-    esac
-  done <<EOF
-${MILESTONE_TITLES}
-EOF
 fi
 
 # --- Step 6: read the release state before any change ---

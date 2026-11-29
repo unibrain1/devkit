@@ -30,6 +30,7 @@ Do not use `/flow:found` when no issue is in progress. It is for finds made duri
 ### Hotfix rules
 
 - `/flow:start-issue <N> --hotfix` branches from `origin/main`.
+- `/flow:start-issue <N> --hotfix` stops before the branch when an open milestone or a `milestone/*` branch on `origin` has the next patch version. `flow-release-hotfix` runs the same check (`flow-check-hotfix-version`) at the tag step.
 - The plan gate applies.
 - The plan records `none (hotfix)` as the milestone and `main` as the PR base.
 - The command skips the readiness check.
