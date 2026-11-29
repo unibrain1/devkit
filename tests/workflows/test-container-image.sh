@@ -6,24 +6,28 @@
 #   - tags step: the build job has one "Tags" step with id tags and run: text
 #   - expr: the Tags run: text holds no ${{ }} expression
 #   - events: the real Tags run: block runs for each event case with
-#     GITHUB_OUTPUT set to a scratch file. A pull request gives push=false and
-#     no tags. A push to main gives exactly edge and sha-<7>. A vX.Y.Z tag
-#     gives exactly X.Y.Z, X.Y, and latest. The image name is lowercase, and
-#     an image input wins over the repo name.
+#     GITHUB_OUTPUT set to a scratch file. A pull request gives push=false,
+#     no tags, and the revision label only. A push to main gives exactly
+#     edge and sha-<7>. A vX.Y.Z tag gives exactly X.Y.Z, X.Y, and latest. A
+#     vX.Y.Z-rc.N tag gives exactly X.Y.Z-rc.N. Each push also gets the
+#     version label (edge, X.Y.Z, or X.Y.Z-rc.N) and the revision label with
+#     the full SHA. The image name is lowercase, and an image input wins over
+#     the repo name.
 #   - rejects: each other event, ref, SHA, or image exits 1 with an error,
 #     and the step writes nothing to GITHUB_OUTPUT
 #   - structure: workflow_call, inputs and defaults, jobs hadolint and build,
 #     build needs hadolint, packages: write on build only, and the login and
-#     build-push steps read the Tags outputs. The hadolint step and the
+#     build-push steps read the Tags outputs. build-push reads the
+#     build-args input and the labels output. The hadolint step and the
 #     build-push file: read the dockerfile input. The build job sets up
 #     QEMU and Buildx before build-push. Only a run that pushes writes the
 #     cache.
 #   - pins: at least 5 uses: lines, each pinned to a 40-hex SHA with a
 #     version comment
 #   - doc: the container-image.yml section of docs/ci-workflows.md has the
-#     tag table rows, the host pull-tag rule, the Monitoring example, and a
-#     caller example with the strict tag filter and one concurrency group
-#     for all tag runs
+#     build-args input row, the tag table rows, the label names, the host
+#     pull-tag rule, the Monitoring example, and a caller example with the
+#     strict tag filters and one concurrency group for all tag runs
 #
 # Break-it controls: each check also runs against a broken scratch copy of
 # the workflow or the doc, and it must fail there, with the reason of that
@@ -109,8 +113,8 @@ check_no_expr() {
 }
 
 # run_case <script> <event> <ref> <sha> <image> <repository>: runs the
-# block. Sets RC, OUT (stdout and stderr), PUSH, TAGS (sorted), and RAW
-# (the whole GITHUB_OUTPUT file).
+# block. Sets RC, OUT (stdout and stderr), PUSH, TAGS (sorted), LABELS
+# (sorted), and RAW (the whole GITHUB_OUTPUT file).
 run_case() {
     local script="$1" gho="$TMPROOT/github_output"
     rm -f "$gho"
@@ -121,13 +125,17 @@ run_case() {
     RAW="$(cat "$gho")"
     PUSH="$(grep '^push=' "$gho" | sed 's/^push=//')"
     TAGS="$(awk '/^tags<<TAGS_EOF$/ {on=1; next} /^TAGS_EOF$/ {on=0} on' "$gho" | LC_ALL=C sort)"
+    LABELS="$(awk '/^labels<<LABELS_EOF$/ {on=1; next} /^LABELS_EOF$/ {on=0} on' "$gho" | LC_ALL=C sort)"
 }
 
 SHA1="0123456789abcdef0123456789abcdef01234567"
 SHA2="fedcba9876543210fedcba9876543210fedcba98"
 
 # expect_ok <label> <event> <ref> <sha> <image> <repository> <push> <tags>
-# <tags> is one tag on each line, in any order.
+# <version>
+# <tags> is one tag on each line, in any order. <version> is the wanted
+# version label. Empty means no version label. The revision label must be
+# the full <sha>.
 expect_ok() {
     local want
     run_case "$SCRIPT" "$2" "$3" "$4" "$5" "$6"
@@ -137,6 +145,14 @@ expect_ok() {
     [ "$PUSH" = "$7" ] || { echo "case $1: push=$PUSH, wanted $7"; return 1; }
     want="$(printf '%s' "$8" | LC_ALL=C sort)"
     [ "$TAGS" = "$want" ] || { echo "case $1: tags are [$(echo "$TAGS" | tr '\n' ' ')], wanted [$(echo "$want" | tr '\n' ' ')]"; return 1; }
+    printf '%s\n' "$RAW" | grep -q '^labels<<LABELS_EOF$' || { echo "case $1: no labels key"; return 1; }
+    want="org.opencontainers.image.revision=$4"
+    if [ -n "$9" ]; then
+        want="$want
+org.opencontainers.image.version=$9"
+    fi
+    want="$(printf '%s' "$want" | LC_ALL=C sort)"
+    [ "$LABELS" = "$want" ] || { echo "case $1: labels are [$(echo "$LABELS" | tr '\n' ' ')], wanted [$(echo "$want" | tr '\n' ' ')]"; return 1; }
     return 0
 }
 
@@ -164,36 +180,48 @@ write_script() {
 check_events() {
     local repo=unibrain1/monitoring img=ghcr.io/unibrain1/monitoring
     write_script "$1" || return 1
-    expect_ok "pull request" pull_request refs/pull/7/merge "$SHA1" "" "$repo" false "" || return 1
+    expect_ok "pull request" pull_request refs/pull/7/merge "$SHA1" "" "$repo" false "" "" || return 1
     expect_ok "main" push refs/heads/main "$SHA1" "" "$repo" true \
         "$img:edge
-$img:sha-0123456" || return 1
+$img:sha-0123456" edge || return 1
     expect_ok "v1.2.3" push refs/tags/v1.2.3 "$SHA2" "" "$repo" true \
         "$img:1.2.3
 $img:1.2
-$img:latest" || return 1
+$img:latest" 1.2.3 || return 1
     expect_ok "v10.0.0" push refs/tags/v10.0.0 "$SHA2" "" "$repo" true \
         "$img:10.0.0
 $img:10.0
-$img:latest" || return 1
+$img:latest" 10.0.0 || return 1
+    expect_ok "v1.2.3-rc.1" push refs/tags/v1.2.3-rc.1 "$SHA2" "" "$repo" true \
+        "$img:1.2.3-rc.1" 1.2.3-rc.1 || return 1
+    expect_ok "v2.0.0-rc.0" push refs/tags/v2.0.0-rc.0 "$SHA1" "" "$repo" true \
+        "$img:2.0.0-rc.0" 2.0.0-rc.0 || return 1
+    expect_ok "v1.2.3-rc.10" push refs/tags/v1.2.3-rc.10 "$SHA2" "" "$repo" true \
+        "$img:1.2.3-rc.10" 1.2.3-rc.10 || return 1
     expect_ok "uppercase owner" push refs/heads/main "$SHA1" "" Unibrain1/Monitoring true \
         "$img:edge
-$img:sha-0123456" || return 1
+$img:sha-0123456" edge || return 1
     expect_ok "image input" push refs/heads/main "$SHA1" ghcr.io/Unibrain1/Other "$repo" true \
         "ghcr.io/unibrain1/other:edge
-ghcr.io/unibrain1/other:sha-0123456" || return 1
+ghcr.io/unibrain1/other:sha-0123456" edge || return 1
     return 0
 }
 
 check_rejects() {
     local repo=unibrain1/monitoring ref
     write_script "$1" || return 1
-    for ref in refs/tags/v1.2.3-rc.1 refs/tags/v1.2.3rc1 refs/tags/v1.2.3.4 \
+    # The rc forms come last. A mutation of the release rule then fails on
+    # a release ref, and its expected message names that ref.
+    for ref in refs/tags/v1.2.3rc1 refs/tags/v1.2.3.4 \
         refs/tags/v1.2 refs/tags/v1 refs/tags/v01.2.3 refs/tags/v1.02.3 \
         refs/tags/v1.2.03 refs/tags/1.2.3 refs/tags/foo refs/tags/latest \
         refs/heads/develop refs/heads/v1.2.3 refs/heads/main2 refs/heads/main/x \
         refs/pull/7/merge "" $'refs/heads/main\nx' $'refs/tags/v1.2.3\n' \
-        $'refs/tags/v1.2.3\r'; do
+        $'refs/tags/v1.2.3\r' \
+        refs/tags/v1.2.3-rc1 refs/tags/v1.2.3-rc.1.2 refs/tags/v1.2.3-rc.01 \
+        refs/tags/v1.2.3-rc. refs/tags/v1.2.3-beta.1 refs/tags/v1.2.3-RC.1 \
+        refs/tags/v01.2.3-rc.1 refs/tags/v1.2-rc.1 refs/tags/v1.2.3-rc.1-rc.2 \
+        $'refs/tags/v1.2.3-rc.1\n' refs/heads/v1.2.3-rc.1; do
         expect_reject "push $ref" push "$ref" "$SHA1" "" "$repo" || return 1
     done
     expect_reject "workflow_dispatch" workflow_dispatch refs/heads/main "$SHA1" "" "$repo" || return 1
@@ -202,6 +230,8 @@ check_rejects() {
     expect_reject "empty SHA on main" push refs/heads/main "" "" "$repo" || return 1
     expect_reject "empty SHA on tag" push refs/tags/v1.2.3 "" "" "$repo" || return 1
     expect_reject "short SHA" push refs/heads/main 0123456 "" "$repo" || return 1
+    expect_reject "empty SHA on a PR" pull_request refs/pull/7/merge "" "" "$repo" || return 1
+    expect_reject "bad SHA on a PR" pull_request refs/pull/7/merge $'0123456789abcdef0123456789abcdef01234567\nx' "" "$repo" || return 1
     expect_reject "image with a tag" push refs/heads/main "$SHA1" ghcr.io/a/b:1 "$repo" || return 1
     expect_reject "image with a newline" push refs/heads/main "$SHA1" $'ghcr.io/a/b\nx' "$repo" || return 1
     expect_reject "image with a space" pull_request refs/pull/7/merge "$SHA1" "ghcr.io/a b" "$repo" || return 1
@@ -213,10 +243,12 @@ check_structure() {
     f="$(facts "$1")" || { echo "YAML does not parse"; return 1; }
     echo "$f" | jq -e '.on_keys == ["workflow_call"]' > /dev/null \
         || { echo "trigger is not workflow_call only"; return 1; }
-    [ "$(echo "$f" | jq -c '.inputs | keys')" = '["context","dockerfile","image","platforms"]' ] \
+    [ "$(echo "$f" | jq -c '.inputs | keys')" = '["build-args","context","dockerfile","image","platforms"]' ] \
         || { echo "inputs are $(echo "$f" | jq -c '.inputs | keys')"; return 1; }
-    [ "$(echo "$f" | jq -c '[.inputs[] | .default]')" = '["",".","Dockerfile","linux/amd64,linux/arm64"]' ] \
+    [ "$(echo "$f" | jq -c '[.inputs[] | .default]')" = '["",".","Dockerfile","linux/amd64,linux/arm64",""]' ] \
         || { echo "input defaults are $(echo "$f" | jq -c '[.inputs[] | .default]')"; return 1; }
+    [ "$(echo "$f" | jq -c '[.inputs[] | [.type, .required]] | unique')" = '[["string",false]]' ] \
+        || { echo "input types are $(echo "$f" | jq -c '[.inputs[] | [.type, .required]]')"; return 1; }
     [ "$(echo "$f" | jq -c '.job_ids')" = '["hadolint","build"]' ] \
         || { echo "job ids are $(echo "$f" | jq -c '.job_ids')"; return 1; }
     [ "$(echo "$f" | jq -r '.build_needs')" = "hadolint" ] || { echo "build does not need hadolint"; return 1; }
@@ -232,6 +264,10 @@ check_structure() {
         || { echo "build-push push: does not read the Tags output"; return 1; }
     [ "$(echo "$f" | jq -r '.push_step.with.tags')" = '${{ steps.tags.outputs.tags }}' ] \
         || { echo "build-push tags: does not read the Tags output"; return 1; }
+    [ "$(echo "$f" | jq -r '.push_step.with.labels')" = '${{ steps.tags.outputs.labels }}' ] \
+        || { echo "build-push labels: does not read the Tags output"; return 1; }
+    [ "$(echo "$f" | jq -r '.push_step.with."build-args"')" = '${{ inputs.build-args }}' ] \
+        || { echo "build-push build-args: does not read the input"; return 1; }
     [ "$(echo "$f" | jq -r '.push_step.with.platforms')" = '${{ inputs.platforms }}' ] \
         || { echo "build-push platforms: does not read the input"; return 1; }
     [ "$(echo "$f" | jq -r '.push_step.with.file')" = '${{ inputs.dockerfile }}' ] \
@@ -274,14 +310,20 @@ check_doc() {
         '| `pull_request` | No | None |' \
         '| `push` to `main` | Yes | `edge`, `sha-<first 7 of the SHA>` |' \
         '| `push` of tag `vX.Y.Z` | Yes | `X.Y.Z`, `X.Y`, `latest` |' \
+        '| `push` of tag `vX.Y.Z-rc.N` | Yes | `X.Y.Z-rc.N` |' \
         '| Other event or ref | No | None. The job fails. |'; do
         printf '%s\n' "$sec" | grep -qxF "$row" || { echo "tag table row missing: $row"; return 1; }
+    done
+    printf '%s\n' "$sec" | grep -qE '^\| `build-args` \| string \| `""` \|' \
+        || { echo "build-args input row missing"; return 1; }
+    for row in org.opencontainers.image.version org.opencontainers.image.revision; do
+        printf '%s\n' "$sec" | grep -qF "\`$row\`" || { echo "label name missing: $row"; return 1; }
     done
     printf '%s\n' "$sec" | grep -qF 'The host must pull `latest` or a version tag' \
         || { echo "host pull-tag rule missing"; return 1; }
     printf '%s\n' "$sec" | grep -qF 'Monitoring changes its host pull tag from `:main` to `:latest`.' \
         || { echo "Monitoring example missing"; return 1; }
-    printf '%s\n' "$sec" | grep -qxF '    tags: ["v[0-9]+.[0-9]+.[0-9]+"]' \
+    printf '%s\n' "$sec" | grep -qxF '    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]' \
         || { echo "caller example tag filter is not strict"; return 1; }
     printf '%s\n' "$sec" | grep -qxF "  group: \${{ github.workflow }}-\${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}" \
         || { echo "caller example concurrency group is not shared by tag runs"; return 1; }
@@ -296,11 +338,11 @@ run_real() {
 
 run_real "tags step: one Tags step with id tags and run: text" check_tags_step "$CONTAINER_IMAGE_YML"
 run_real "expr: no expression in the Tags run: text" check_no_expr "$CONTAINER_IMAGE_YML"
-run_real "events: PR, main, and vX.Y.Z give the exact push flag and tags" check_events "$CONTAINER_IMAGE_YML"
+run_real "events: PR, main, vX.Y.Z, and vX.Y.Z-rc.N give the exact push flag, tags, and labels" check_events "$CONTAINER_IMAGE_YML"
 run_real "rejects: each other event, ref, SHA, or image exits 1 with no output" check_rejects "$CONTAINER_IMAGE_YML"
-run_real "structure: trigger, inputs, jobs, permissions, Tags outputs" check_structure "$CONTAINER_IMAGE_YML"
+run_real "structure: trigger, inputs, jobs, permissions, Tags outputs, build-args" check_structure "$CONTAINER_IMAGE_YML"
 run_real "pins: each uses: is a 40-hex SHA with a version comment" check_pins "$CONTAINER_IMAGE_YML"
-run_real "doc: tag table, host pull-tag rule, Monitoring example, caller example" check_doc "$CI_DOC"
+run_real "doc: build-args row, tag table, labels, host pull-tag rule, Monitoring example, caller example" check_doc "$CI_DOC"
 
 # control <label> <function> <file> <reason>: the check must fail on the
 # broken copy, and the reason text must name the check that this control
@@ -348,21 +390,42 @@ mutate "main emits latest" check_events "case main: tags are" "$Y" \
     'tags="$image:edge"$'"'"'\n'"'"'"$image:sha-${SHA:0:7}"' \
     'tags="$image:edge"$'"'"'\n'"'"'"$image:sha-${SHA:0:7}"$'"'"'\n'"'"'"$image:latest"'
 mutate "X.Y dropped" check_events "case v1.2.3: tags are" "$Y" \
-    '"$image:$major.$minor"$'"'"'\n'"'"'' ''
+    '"$image:${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"$'"'"'\n'"'"'' ''
 mutate "PR emits push=true" check_events "case pull request: push=true" "$Y" \
     'push=false' 'push=true'
 mutate "no lowercase" check_events "case uppercase owner" "$Y" \
     "tr '[:upper:]' '[:lower:]'" 'cat'
 mutate "image input ignored" check_events "case image input" "$Y" \
     'image="${IMAGE:-ghcr.io/$REPOSITORY}"' 'image="ghcr.io/$REPOSITORY"'
-mutate "rc tag allowed" check_rejects "reject case push refs/tags/v1.2.3-rc.1" "$Y" \
-    '$num\.$num\.$num$ ]]' '$num\.$num\.$num ]]'
+mutate "tag regex open at the end" check_rejects "reject case push refs/tags/v1.2.3rc1" "$Y" \
+    '(-rc\.$num)?$ ]]' '(-rc\.$num)? ]]'
+mutate "rc leading zero allowed" check_rejects "reject case push refs/tags/v1.2.3-rc.01" "$Y" \
+    '(-rc\.$num)?$ ]]' '(-rc\.([0-9]+))?$ ]]'
+mutate "rc suffix open at the end" check_rejects "reject case push refs/tags/v1.2.3-rc.1.2" "$Y" \
+    '(-rc\.$num)?$ ]]' '(-rc\.$num.*)?$ ]]'
+mutate "rc tag refused" check_events "case v1.2.3-rc.1: exit 1" "$Y" \
+    '(-rc\.$num)?$ ]]' '(-rc\.$num-x)?$ ]]'
+mutate "rc pushes latest" check_events "case v1.2.3-rc.1: tags are" "$Y" \
+    'if [ -z "${BASH_REMATCH[4]}" ]; then' 'if true; then'
+mutate "main version label is main" check_events "case main: labels are" "$Y" \
+    'version=edge' 'version=main'
+mutate "version label gets a v" check_events "case main: labels are" "$Y" \
+    'org.opencontainers.image.version=$version"' 'org.opencontainers.image.version=v$version"'
+mutate "revision label short SHA" check_events "labels are" "$Y" \
+    'labels="org.opencontainers.image.revision=$SHA"' 'labels="org.opencontainers.image.revision=${SHA:0:7}"'
+mutate "PR gets a version label" check_events "case pull request: labels are" "$Y" \
+    '            push=false
+            tags=""' '            push=false
+            version=pr
+            tags=""'
+mutate "no labels output" check_events "no labels key" "$Y" \
+    '            echo "labels<<LABELS_EOF"' '            echo "x<<LABELS_EOF"'
 mutate "leading zero allowed" check_rejects "reject case push refs/tags/v01.2.3" "$Y" \
     "num='(0|[1-9][0-9]*)'" "num='([0-9]+)'"
 mutate "workflow_dispatch allowed" check_rejects "reject case workflow_dispatch" "$Y" \
     'elif [ "$EVENT" != "push" ]; then' 'elif false; then'
 mutate "empty SHA allowed" check_rejects "reject case empty SHA on main" "$Y" \
-    'elif ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then' 'elif false; then'
+    'if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then' 'if false; then'
 mutate "expression in run:" check_no_expr "run: holds a" "$Y" \
     'elif [ "$REF" = "refs/heads/main" ]; then' 'elif [ "${{ github.ref }}" = "refs/heads/main" ]; then'
 mutate "one action unpinned" check_pins "not pinned with a version comment: uses: docker/login-action@v4" "$Y" \
@@ -372,6 +435,32 @@ mutate "pin with no version comment" check_pins "not pinned with a version comme
     'hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387'
 mutate "push: not from Tags" check_structure "push: does not read the Tags output" "$Y" \
     "push: \${{ steps.tags.outputs.push == 'true' }}" 'push: true'
+mutate "build-args not passed" check_structure "build-args: does not read the input" "$Y" \
+    '          build-args: ${{ inputs.build-args }}
+' ''
+mutate "labels not passed" check_structure "labels: does not read the Tags output" "$Y" \
+    '          labels: ${{ steps.tags.outputs.labels }}
+' ''
+mutate "build-args default changed" check_structure "input defaults are" "$Y" \
+    'Do not put a secret here: the image history shows each build arg."
+        type: string
+        required: false
+        default: ""' 'Do not put a secret here: the image history shows each build arg."
+        type: string
+        required: false
+        default: "A=1"'
+mutate "build-args required" check_structure "input types are" "$Y" \
+    'Do not put a secret here: the image history shows each build arg."
+        type: string
+        required: false' 'Do not put a secret here: the image history shows each build arg."
+        type: string
+        required: true'
+mutate "extra edge branch input" check_structure "inputs are" "$Y" \
+    '      build-args:
+' '      edge-branches:
+        type: string
+      build-args:
+'
 mutate "platforms default changed" check_structure "input defaults are" "$Y" \
     'default: "linux/amd64,linux/arm64"' 'default: "linux/amd64"'
 mutate "build does not need hadolint" check_structure "build does not need hadolint" "$Y" \
@@ -413,7 +502,15 @@ mutate "doc drops the host rule" check_doc "host pull-tag rule missing" "$D" \
 mutate "doc drops the Monitoring example" check_doc "Monitoring example missing" "$D" \
     'from `:main` to `:latest`.' 'to a new tag.'
 mutate "doc caller loose tag filter" check_doc "tag filter is not strict" "$D" \
-    'tags: ["v[0-9]+.[0-9]+.[0-9]+"]' 'tags: ["v*.*.*"]'
+    'tags: ["v[0-9]+.[0-9]+.[0-9]+", ' 'tags: ["v*.*.*", '
+mutate "doc caller no rc filter" check_doc "tag filter is not strict" "$D" \
+    ', "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]' ']'
+mutate "doc drops the rc row" check_doc "tag table row missing" "$D" \
+    '| `push` of tag `vX.Y.Z-rc.N` | Yes | `X.Y.Z-rc.N` |' '| `push` of tag `vX.Y.Z-rc.N` | Yes | `X.Y.Z-rc.N`, `latest` |'
+mutate "doc drops the build-args row" check_doc "build-args input row missing" "$D" \
+    '| `build-args` | string |' '| `args` | string |'
+mutate "doc drops the version label" check_doc "label name missing: org.opencontainers.image.version" "$D" \
+    '`org.opencontainers.image.version`' '`version`'
 mutate "doc caller group per ref" check_doc "concurrency group is not shared" "$D" \
     "\${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}" '${{ github.ref }}'
 # check_doc reads only the section. Without its heading, the rows in the
