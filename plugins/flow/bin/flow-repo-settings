@@ -5,7 +5,8 @@
 # the CLAUDE_CODE_OAUTH_TOKEN secret. A public repo also needs secret
 # scanning, push protection, and required status checks on the default
 # branch. GitHub does not give these settings to a private repo on a free
-# plan, so the script does not read or change them on a private repo.
+# plan, so the script does not read or change them on a private or
+# internal repo.
 #
 # Usage: flow-repo-settings --status [<check>...]
 #                         | --apply-security
@@ -13,8 +14,8 @@
 #                         | --set-secret <op-path>
 #   --status          Print one line for each setting:
 #                       secret present|missing CLAUDE_CODE_OAUTH_TOKEN
-#                     A private repo then prints "private". A public repo
-#                     then prints:
+#                     A private or internal repo then prints "private".
+#                     A public repo then prints:
 #                       secret-scanning on|off
 #                       push-protection on|off
 #                       protection none|present

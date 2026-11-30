@@ -50,7 +50,7 @@ A flow repo needs two plugins, both at project scope:
 - `flow@devkit`, the shared workflow.
 - `asd-ste100@devkit`, the writing skill.
 
-Do not add an MCP server. Install other plugins and MCP servers at
+`flow` needs no MCP server. Install other plugins and MCP servers at
 project scope or local scope, and only in the repos that use them. A
 user-scope install loads a plugin in every repo (see
 [design section 5](design.html#project)). If `/plugin` shows `flow` at
@@ -71,10 +71,8 @@ If `$CLAUDE_CONFIG_DIR` is set, use
 `$CLAUDE_CONFIG_DIR/plugins/marketplaces/devkit/plugins/flow` in place of
 the `~/.claude` path.
 
-On a new machine, that folder does not exist yet. Claude Code makes it
-only when it opens a trusted repo whose `.claude/settings.json` lists the
-`devkit` marketplace. If the folder is not there, clone devkit and use the
-clone:
+On a new machine, that folder can be missing. If the folder is not
+there, clone devkit and use the clone:
 
 ```sh
 git clone --depth 1 https://github.com/unibrain1/devkit.git /tmp/devkit
@@ -99,7 +97,7 @@ claude --plugin-dir /tmp/devkit/plugins/flow
    - creates `.claude/project.md` (see [project-md.md](project-md.md)), the
      flow block in CLAUDE.md, and the missing labels;
    - adds the missing [baseline](baseline.md) files and installs the
-     pre-commit hook;
+     pre-commit hook when the repo has `.pre-commit-config.yaml`;
    - copies `.claude/settings.json` from the template when the repo has
      none (see [settings-template.md](settings-template.md));
    - installs or updates the enabled plugins at project scope;
@@ -123,14 +121,14 @@ you.
 ## GitHub Apps
 
 Add the repo in each of these GitHub Apps, in the app's settings. An app
-does not add a new repo by itself, and no API does it for a person.
+does not add a new repo by itself, and devkit has no script for this step.
 
 - Semgrep. It runs the `semgrep-cloud-platform/scan` check.
 - GitGuardian. It runs the `GitGuardian Security Checks` check.
 - Claude. The Claude review and `@claude` workflows need it.
 
-Do this step before you run `/flow:setup`. `/flow:setup` asks if it is
-done before it sets branch protection. A required check
+Add the repo in the apps before you run `/flow:setup`. `/flow:setup`
+asks if it is done before it sets branch protection. A required check
 waits for its app, and each merge waits until the app reports. See
 [baseline.md](baseline.md#github-apps).
 
@@ -160,13 +158,20 @@ See [ci-workflows.md](ci-workflows.md) for what the secret does.
 
 Use these steps only when you cannot run `/flow:setup`.
 
+Install the pre-commit hook in each clone. The framework does not run
+until you do. In the repo root, which must have a
+`.pre-commit-config.yaml`, run:
+
+```sh
+pre-commit install
+```
+
 Install both plugins in `enabledPlugins` at project scope. An enabled
 plugin that is not installed does not load, and a stale plugin loads an
 old version. `/flow:setup` checks this. It runs `flow-plugins --status`,
 shows the fix command for each missing or stale plugin, and runs it
 after your approval. The SessionStart hook also reports a missing or
-stale plugin. If you cannot run `/flow:setup`, install the plugins with
-these commands:
+stale plugin. Install the plugins with these commands:
 
 ```sh
 claude plugin install flow@devkit --scope project
@@ -184,10 +189,8 @@ checkout (for example, Registry pins a tag and another repo uses
 `main`), `flow-plugins` prints `unknown` for the plugin and the reason
 on stderr. It cannot know the expected version then.
 
-If `/plugin` shows
-`flow` at user scope, uninstall it there. A user-scope install loads
-`flow` in every repo, and a `ref` change in another project can leave it
-with no cache (design section 5). For a stale `flow` at user scope,
+A `ref` change in another project can leave a user-scope `flow` with no
+cache (design section 5). For a stale `flow` at user scope,
 `/flow:setup` does not show the update command. It shows
 `claude plugin uninstall flow@devkit --scope user` and
 `claude plugin install flow@devkit --scope project` in its place.

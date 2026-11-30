@@ -296,7 +296,9 @@ it if Step 2 recorded the repo settings as failed.
       checks in `Other`. The user adds a stack check in `Other` too.
    3. Tell the user that this step adds only the missing checks. It
       changes no other rule. If the branch has no protection, it adds
-      protection with only these checks.
+      protection with only these checks. If item 1 recorded the apps as
+      not done, also tell the user that each check waits for its app,
+      and that each merge waits until the app reports.
    4. If the user approves one or more checks, run
       `flow-repo-settings --apply-checks <check>...` with only the
       approved checks. If it fails, show its output. Add the checks to
