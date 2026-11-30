@@ -444,8 +444,8 @@ For `ios-app`, `/flow:new-project` does these steps:
 
 ## Manual steps
 
-After the files are in the repo, do the manual steps in
-[baseline.md](baseline.md#add-the-baseline-to-a-repo). If the repo has the
+After the files are in the repo, do the install steps in
+[install.md](install.md). If the repo has the
 `.env` block hook, install `jq` on each machine that runs Claude Code. See
 [The `.env` block hook](#the-env-block-hook). Then do the steps for the
 template.

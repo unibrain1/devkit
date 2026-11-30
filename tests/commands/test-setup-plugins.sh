@@ -10,7 +10,7 @@
 #     and records the plugins as failed when that run exits 2.
 #   - Step 7 gives the fix forms of a `stale-running` line.
 #   - Step 7 replaces the update of a user-scope flow with an uninstall at
-#     user scope and an install at project scope. The settings doc says so
+#     user scope and an install at project scope. docs/install.md says so
 #     too.
 #   - Step 7 shows the marketplace source that the repo sets.
 #   - Step 7 compares .claude/settings.json with HEAD only when HEAD has
@@ -31,7 +31,7 @@ set -u
 
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 SETUP="$REAL_REPO/plugins/flow/commands/setup.md"
-SETTINGS_DOC="$REAL_REPO/docs/settings-template.md"
+INSTALL_DOC="$REAL_REPO/docs/install.md"
 TMPROOT="$(mktemp -d)" || exit 1
 
 # section <file> <heading>: the text of one "## " section on one line, with
@@ -124,7 +124,7 @@ run_check() {
 run_check "Step 2 runs flow-plugins with --running" has_running \
     's/--status --running "\$\{CLAUDE_PLUGIN_ROOT\}"/--status/'
 run_check "--check: missing or stale marks plugins as failed" check_marks_failed \
-    's/^or `stale` line marks the plugins result as `failed`\.$/or `stale` line is a note./'
+    's/or `stale` line marks the plugins result as `failed`\./or `stale` line is a note./'
 run_check "Step 7 names the list source and the marketplace before approval" names_source_before_approval \
     's/Name the marketplace of each plugin/Name each plugin/'
 run_check "Step 7 runs flow-plugins --status again after the commands" reruns_status \
@@ -141,9 +141,9 @@ run_check "Step 7 compares settings.json only when HEAD has the file" settings_h
     's/^   `git cat-file -e HEAD:\.claude\/settings\.json`\. If it does not exit 0,$/   `git status`. If it does not exit 0,/'
 run_check "Step 7 checks out settings.json only after both jq runs and an equal compare" settings_checkout_guard \
     's/^     if cmp -s "\$tmp\/head\.json" "\$tmp\/work\.json"; then$/     if true; then/'
-run_check "settings-template.md: a user-scope flow is reinstalled at project scope" settings_doc_user_flow \
-    's/claude plugin uninstall flow@devkit --scope user/claude plugin update flow@devkit --scope user/' "$SETTINGS_DOC"
-run_check "settings-template.md: the compare checks out only after both jq runs and an equal compare" settings_doc_compare_guard \
-    's/^     if cmp -s "\$tmp\/head\.json" "\$tmp\/work\.json"; then$/     if true; then/' "$SETTINGS_DOC"
+run_check "install.md: a user-scope flow is reinstalled at project scope" settings_doc_user_flow \
+    's/claude plugin uninstall flow@devkit --scope user/claude plugin update flow@devkit --scope user/' "$INSTALL_DOC"
+run_check "install.md: the compare checks out only after both jq runs and an equal compare" settings_doc_compare_guard \
+    's/^ *if cmp -s "\$tmp\/head\.json" "\$tmp\/work\.json"; then$/     if true; then/' "$INSTALL_DOC"
 
 harness_report

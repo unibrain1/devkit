@@ -1,0 +1,280 @@
+#!/bin/bash
+#
+# Compares the GitHub settings that the flow CI needs with the settings of
+# this repo, and applies the missing ones. The Claude review workflow needs
+# the CLAUDE_CODE_OAUTH_TOKEN secret. A public repo also needs secret
+# scanning, push protection, and required status checks on the default
+# branch. GitHub does not give these settings to a private repo on a free
+# plan, so the script does not read or change them on a private repo.
+#
+# Usage: flow-repo-settings --status [<check>...]
+#                         | --apply-security
+#                         | --apply-checks <check>...
+#                         | --set-secret <op-path>
+#   --status          Print one line for each setting:
+#                       secret present|missing CLAUDE_CODE_OAUTH_TOKEN
+#                     A private repo then prints "private". A public repo
+#                     then prints:
+#                       secret-scanning on|off
+#                       push-protection on|off
+#                       protection none|present
+#                       check present|missing <check>   (one for each check)
+#   --apply-security  Public repo only. Turn on secret scanning and push
+#                     protection.
+#   --apply-checks    Public repo only. Make each named check a required
+#                     status check on the default branch. With no branch
+#                     protection, the script adds protection with only these
+#                     checks. With protection, it adds only the missing
+#                     checks and changes no other rule.
+#   --set-secret      Read the token from 1Password (op read <op-path>) and
+#                     set it as the CLAUDE_CODE_OAUTH_TOKEN secret. The path
+#                     must start with op://.
+#
+# Exit codes:
+#   0  --status: no setting is missing. Other modes: done.
+#   1  --status: one or more settings are missing.
+#      --apply-security, --apply-checks: refused, the repo is not public.
+#   2  Usage error, op is not installed, or a gh read failed.
+#   3  A write failed: op read, gh secret set, or a gh api write.
+
+set -euo pipefail
+
+prog="$(basename "$0")"
+secret_name="CLAUDE_CODE_OAUTH_TOKEN"
+nl='
+'
+
+usage() {
+    echo "Usage: ${prog} --status [<check>...] | --apply-security | --apply-checks <check>... | --set-secret <op-path>" >&2
+    exit 2
+}
+
+mode="${1:-}"
+case "$mode" in
+    --status) shift ;;
+    --apply-security)
+        [ "$#" -eq 1 ] || usage
+        shift
+        ;;
+    --apply-checks)
+        if [ "$#" -lt 2 ]; then
+            echo "${prog}: --apply-checks needs one or more check names." >&2
+            usage
+        fi
+        shift
+        ;;
+    --set-secret)
+        [ "$#" -eq 2 ] || usage
+        op_path="$2"
+        shift 2
+        ;;
+    *) usage ;;
+esac
+
+# The check names go into a newline-separated list below, so a newline in a
+# name would split it into two names.
+for check; do
+    case "$check" in
+        "" | *"$nl"*)
+            echo "${prog}: a check name must not be empty or hold a newline." >&2
+            exit 2
+            ;;
+    esac
+done
+
+# Check the path and op before any call, so a bad request makes no call.
+if [ "$mode" = "--set-secret" ]; then
+    case "$op_path" in
+        op://?*) ;;
+        *)
+            echo "${prog}: the path must start with op://." >&2
+            exit 2
+            ;;
+    esac
+    if ! command -v op >/dev/null 2>&1; then
+        echo "${prog}: the 1Password CLI (op) is not installed." >&2
+        exit 2
+    fi
+fi
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if ! repo="$("${script_dir}/flow-repo")"; then
+    exit 2
+fi
+
+if [ "$mode" = "--set-secret" ]; then
+    # A pipe from op read into gh secret set runs gh also when op read
+    # fails, and sets an empty secret. So the value goes through a shell
+    # variable. printf is a builtin, so the value is in no process argument
+    # list and in no file.
+    if ! token="$(op read "$op_path")" || [ -z "$token" ]; then
+        echo "${prog}: op read failed for ${op_path}." >&2
+        exit 3
+    fi
+    if ! printf '%s' "$token" | gh secret set "$secret_name" -R "$repo" >/dev/null; then
+        unset token
+        echo "${prog}: gh secret set failed for ${secret_name} in ${repo}." >&2
+        exit 3
+    fi
+    unset token
+    echo "${prog}: set ${secret_name} in ${repo}."
+    exit 0
+fi
+
+if ! visibility="$("${script_dir}/flow-repo" --visibility)"; then
+    exit 2
+fi
+
+if [ "$mode" != "--status" ] && [ "$visibility" != "PUBLIC" ]; then
+    echo "${prog}: ${repo} is not public. The script changes this setting only on a public repo." >&2
+    exit 1
+fi
+
+if [ "$mode" = "--apply-security" ]; then
+    body="$(jq -n '{security_and_analysis: {
+        secret_scanning: {status: "enabled"},
+        secret_scanning_push_protection: {status: "enabled"}}}')"
+    if ! printf '%s' "$body" | gh api -X PATCH "repos/${repo}" --input - >/dev/null; then
+        echo "${prog}: gh api PATCH repos/${repo} failed." >&2
+        exit 3
+    fi
+    echo "${prog}: turned on secret scanning and push protection in ${repo}."
+    exit 0
+fi
+
+# read_protection: set prot_ep, protected (0 or 1), and existing (the
+# required check names, one for each line).
+read_protection() {
+    local branch branch_path err_file prot_json
+    if ! branch="$(gh repo view "$repo" --json defaultBranchRef --jq '.defaultBranchRef.name')" \
+        || [ -z "$branch" ] || [ "$branch" = "null" ]; then
+        echo "${prog}: gh could not read the default branch of ${repo}." >&2
+        exit 2
+    fi
+    branch_path="$(jq -rn --arg b "$branch" '$b | @uri')"
+    prot_ep="repos/${repo}/branches/${branch_path}/protection"
+    err_file="$(mktemp)"
+    # gh api exits 1 for each HTTP error. Only its stderr text tells a 404
+    # (no protection) from a real failure.
+    if prot_json="$(gh api "$prot_ep" 2>"$err_file")"; then
+        rm -f "$err_file"
+        protected=1
+        # GitHub lists a required check in "contexts", and in "checks" for
+        # a check that is tied to an app.
+        if ! existing="$(printf '%s' "$prot_json" | jq -r '
+            [(.required_status_checks.contexts // [])[],
+             ((.required_status_checks.checks // [])[] | .context)]
+            | unique | .[]')"; then
+            echo "${prog}: cannot read the branch protection of ${repo}." >&2
+            exit 2
+        fi
+    elif grep -qF '(HTTP 404)' "$err_file"; then
+        rm -f "$err_file"
+        protected=0
+        existing=""
+    else
+        cat "$err_file" >&2
+        rm -f "$err_file"
+        echo "${prog}: gh api ${prot_ep} failed." >&2
+        exit 2
+    fi
+}
+
+# missing_checks <check>...: print each check that is not in $existing.
+missing_checks() {
+    local check
+    for check; do
+        if ! grep -qxF -- "$check" <<< "$existing"; then
+            printf '%s\n' "$check"
+        fi
+    done
+}
+
+if [ "$mode" = "--status" ]; then
+    rc=0
+    if ! names="$(gh secret list -R "$repo" --json name --jq '.[].name')"; then
+        echo "${prog}: gh secret list failed for ${repo}." >&2
+        exit 2
+    fi
+    if grep -qxF -- "$secret_name" <<< "$names"; then
+        echo "secret present ${secret_name}"
+    else
+        echo "secret missing ${secret_name}"
+        rc=1
+    fi
+
+    if [ "$visibility" != "PUBLIC" ]; then
+        echo "private"
+        exit "$rc"
+    fi
+
+    if ! security="$(gh api "repos/${repo}" --jq '.security_and_analysis')"; then
+        echo "${prog}: gh api repos/${repo} failed." >&2
+        exit 2
+    fi
+    # GitHub sends no security_and_analysis object to a user who is not an
+    # admin. Then each setting reads as off.
+    for pair in "secret_scanning secret-scanning" "secret_scanning_push_protection push-protection"; do
+        field="${pair% *}"
+        label="${pair#* }"
+        if ! state="$(printf '%s' "$security" | jq -r --arg f "$field" '.[$f].status? // ""')"; then
+            echo "${prog}: cannot read security_and_analysis of ${repo}." >&2
+            exit 2
+        fi
+        if [ "$state" = "enabled" ]; then
+            echo "${label} on"
+        else
+            echo "${label} off"
+            rc=1
+        fi
+    done
+
+    read_protection
+    if [ "$protected" -eq 1 ]; then
+        echo "protection present"
+    else
+        echo "protection none"
+        rc=1
+    fi
+    for check; do
+        if grep -qxF -- "$check" <<< "$existing"; then
+            echo "check present ${check}"
+        else
+            echo "check missing ${check}"
+            rc=1
+        fi
+    done
+    exit "$rc"
+fi
+
+# --apply-checks
+read_protection
+if [ "$protected" -eq 0 ]; then
+    # GitHub needs each rule in the PUT body. null turns a rule off, so the
+    # new protection has only the required checks.
+    body="$(jq -n '{
+        required_status_checks: {strict: false, contexts: ($ARGS.positional | unique)},
+        enforce_admins: null,
+        required_pull_request_reviews: null,
+        restrictions: null}' --args "$@")"
+    if ! printf '%s' "$body" | gh api -X PUT "$prot_ep" --input - >/dev/null; then
+        echo "${prog}: gh api PUT ${prot_ep} failed." >&2
+        exit 3
+    fi
+    echo "${prog}: added branch protection with the required checks in ${repo}."
+    exit 0
+fi
+
+missing="$(missing_checks "$@")"
+if [ -z "$missing" ]; then
+    echo "${prog}: no required check is missing in ${repo}."
+    exit 0
+fi
+# A POST adds to the list. It does not replace the checks or the other rules
+# that the repo has.
+body="$(printf '%s\n' "$missing" | jq -R -s '{contexts: (split("\n") | map(select(length > 0)) | unique)}')"
+if ! printf '%s' "$body" | gh api -X POST "${prot_ep}/required_status_checks/contexts" --input - >/dev/null; then
+    echo "${prog}: gh api POST ${prot_ep}/required_status_checks/contexts failed." >&2
+    exit 3
+fi
+echo "${prog}: added the missing required checks in ${repo}."

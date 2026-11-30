@@ -20,7 +20,8 @@ claude --plugin-dir ~/.claude/plugins/marketplaces/devkit/plugins/flow
 ```
 
 If `$CLAUDE_CONFIG_DIR` is set, use it in place of `~/.claude` in that
-path.
+path. The full install steps are in
+<https://github.com/unibrain1/devkit/blob/main/docs/install.md>.
 
 ## Hard constraints
 
@@ -426,17 +427,13 @@ Print a short report:
 - Skipped steps as a list ("Skipped steps:", then `- <step>: <reason>`), or
   "Skipped steps: none".
 - Manual steps. This command cannot do them:
-  1. Add the repo in the Semgrep GitHub App and in the GitGuardian GitHub
-     App.
-  2. Install the Claude GitHub App on the repo.
-  3. Add the `CLAUDE_CODE_OAUTH_TOKEN` repo secret.
-  4. Public repo: turn on secret scanning and push protection. Add the
-     check names of the family (Step 9, item 1) to branch protection on
-     `main`.
-  5. If the repo has the `.env` block hook, install `jq` on each machine
+  1. After you push `main`, run `/flow:setup`. It sets the secret and the
+     repo settings. See
+     <https://github.com/unibrain1/devkit/blob/main/docs/install.md>.
+  2. If the repo has the `.env` block hook, install `jq` on each machine
      that runs Claude Code. A `web-app` repo has the hook. Another family
      has it if `flow-template --env-hook` ran.
-  6. The steps of the family below.
+  3. The steps of the family below.
 
 For the chosen family, read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/new-project-branches.md`, "new-project Step 16: Family manual steps", and add its steps to the list.
 

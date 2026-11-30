@@ -1,5 +1,5 @@
 ---
-description: Set up this repo for the flow commands. Creates .claude/project.md, adds or updates the flow block in CLAUDE.md, creates the missing labels, adds the missing baseline files, and installs or updates the enabled plugins.
+description: Set up this repo for the flow commands. Creates .claude/project.md, adds or updates the flow block in CLAUDE.md, creates the missing labels, adds the missing baseline files, installs the pre-commit hook, adds .claude/settings.json, installs or updates the enabled plugins, and sets the repo secret and the repo settings.
 argument-hint: "[--check]"
 ---
 
@@ -13,13 +13,14 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
 
 ## Hard constraints
 
-1. Do not write a file, create a label, or install or update a plugin
+1. Do not write a file, create a label, install the pre-commit hook,
+   install or update a plugin, set a repo secret, or change a repo setting
    before the user approves the exact content, diff, list, or command.
 2. Do not change text in CLAUDE.md outside the flow markers.
 3. Do not commit, push, or make a branch. The user decides how to commit.
 4. Ask each approval in this command with AskUserQuestion. The options
    are `Approve` and `Stop`. For a list that the user can approve in part
-   (Steps 6 and 7), the options are `Approve all`, `Approve some` (the
+   (Steps 6, 7, and 7b), the options are `Approve all`, `Approve some` (the
    user names them), and `Stop`. Do not ask in plain text.
 
 ## Step 1: Check the repo
@@ -54,9 +55,35 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
    - A `stale-running` line means that this session runs an old copy of
      the plugin. Report it with the fix in the line. If the fix is
      `restart the session`, Step 7 runs no command for it.
+7. Run `flow-machine-check`. Keep its lines. Do not stop for a line. A
+   step that needs the missing tool is skipped, with the reason.
+   - Exit 0: no needed tool is missing. An `optional` line is not a
+     failure. If `op` is missing, Step 7b skips the secret.
+   - Exit 1: one or more `missing` or `not-logged-in` lines. This is a
+     normal result. Show each line with its fix.
+   - Exit 2, or any other exit code: an error. Show its stderr. Record
+     the machine check as failed.
+8. Check if `.claude/settings.json` exists. Keep the result.
+9. Run `git rev-parse --git-path hooks/pre-commit`. Check if that file
+   exists and holds the word `pre-commit`. If it does, the hook is
+   installed. Keep the result.
+10. Run `flow-repo-settings --status "secrets-scan / trufflehog"
+    "semgrep-cloud-platform/scan" "GitGuardian Security Checks"`. These
+    are the needed checks of the baseline. Keep each line.
+    - Exit 0: no setting is missing.
+    - Exit 1: one or more settings are missing. This is a normal result.
+      A `secret missing` line, a line with `off`, `none`, or `missing`,
+      is a missing setting. For a private repo, the script prints the
+      `secret` line and the line `private` only.
+    - Exit 2, or any other exit code: an error. Show its stderr. Record
+      the repo settings as failed. Skip Step 7b.
+11. If item 10 printed the line `private`, run
+    `flow-project-fact required_checks`. Exit 1 means that the key is
+    absent. If the key is absent, or it lacks one of the three checks of
+    item 10, record `required_checks` as a missing setting.
 
-If `$ARGUMENTS` has `--check`, report the six results and stop. A `missing`
-or `stale` line marks the plugins result as `failed`.
+If `$ARGUMENTS` has `--check`, report the results of items 1 to 11 and
+stop. A `missing` or `stale` line marks the plugins result as `failed`.
 
 ## Step 3: Create `.claude/project.md`
 
@@ -125,10 +152,42 @@ if Step 2 found a `missing` or a `different` line.
 7. Show each `different` file as a list. Tell the user to compare each
    one with the baseline file. Do not change a `different` file.
 
+## Step 6b: Install the pre-commit hook
+
+Do this step only if Step 2 found that the hook is not installed.
+
+1. If the repo root has no `.pre-commit-config.yaml` after Step 6,
+   add `pre-commit install` to the skipped list, with the reason "no
+   `.pre-commit-config.yaml`". Go to Step 6c. With no config file, the
+   hook stops each commit.
+2. If `flow-machine-check` showed `missing pre-commit`, add
+   `pre-commit install` to the skipped list. Go to Step 6c.
+3. Show the command `pre-commit install`. Ask for approval with
+   AskUserQuestion: `Approve` or `Stop`.
+4. If the user approves, run `pre-commit install`. If not, add it to the
+   skipped list.
+5. If `pre-commit install` fails, show the output. Add it to the skipped
+   list.
+
+## Step 6c: Add `.claude/settings.json`
+
+Do this step only if Step 2 found no `.claude/settings.json`. The file
+holds `enabledPlugins`, which Step 7 installs.
+
+1. Read `${CLAUDE_PLUGIN_ROOT}/templates/other/.claude/settings.json`.
+   Show its full content.
+2. Tell the user that the file lists the plugins of this repo and the
+   commands that flow runs with no prompt. The user can change it after
+   the copy.
+3. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the
+   user approves, copy the file to `.claude/settings.json`. Make the
+   `.claude` folder first if it does not exist. If not, skip this step.
+4. Run `flow-plugins --status` again. Keep its result for Step 7.
+
 ## Step 7: Install or update the enabled plugins
 
-Do this step only if Step 2 found a `missing` line, a `stale` line, or a
-`stale-running` line with a `claude plugin` fix.
+Do this step only if Step 2 or Step 6c found a `missing` line, a `stale`
+line, or a `stale-running` line with a `claude plugin` fix.
 
 1. Show the `fix:` command of each `missing` and `stale` line, and of each
    `stale-running` line with a `claude plugin` fix:
@@ -195,6 +254,72 @@ Do this step only if Step 2 found a `missing` line, a `stale` line, or a
    In these two cases, do not change the file.
 8. Tell the user to run `/reload-plugins`. The plugins load after it.
 
+## Step 7b: Set the repo secret and the repo settings
+
+Do this step only if Step 2 item 10 or 11 found a missing setting. Skip
+it if Step 2 recorded the repo settings as failed.
+
+1. Tell the user to add this repo in the Semgrep, GitGuardian, and Claude
+   GitHub Apps first. This is a manual step. Each branch protection check
+   waits for its app. Give the link
+   <https://github.com/unibrain1/devkit/blob/main/docs/install.md#github-apps>.
+   Ask with AskUserQuestion: `Done` or `Skip`. For `Skip`, record the apps
+   as not done. Go on.
+2. If Step 2 found `secret missing`:
+   1. If `flow-machine-check` showed `optional op`, add the secret to the
+      skipped list. Go to item 3.
+   2. Ask the user for the `op://` path as plain text. Tell the user that
+      the path is the 1Password item that holds the output of
+      `claude setup-token`. This is a Claude OAuth token, not a GitHub
+      token. If the user gives no path, add the secret to the skipped list.
+      Go to item 3.
+   3. Show the command `flow-repo-settings --set-secret <path>` with the
+      path. Ask for approval with AskUserQuestion: `Approve` or `Stop`.
+   4. If the user approves, run it. If it fails, show its output. Add the
+      secret to the skipped list. Do not run it again. If the user does
+      not approve, add the secret to the skipped list.
+3. Run `flow-repo --visibility`. For a `PUBLIC` repo, do items 4 and 5. For
+   any other value (`PRIVATE` or `INTERNAL`), do item 6. If the command
+   fails, show its output, record the repo settings as failed, and go to
+   item 7.
+4. If Step 2 found `secret-scanning off` or `push-protection off`: show the
+   command `flow-repo-settings --apply-security`. Ask for approval with
+   AskUserQuestion: `Approve` or `Stop`. If the user approves, run it. If
+   it fails, show its output. Add the security settings to the skipped
+   list. Do not run it again. If the user does not approve, add them to
+   the skipped list.
+5. If Step 2 found `protection none` or a `check missing` line:
+   1. Show the check list. It has the three checks of the baseline, from
+      Step 2 item 10. The user can add the checks of the stack.
+   2. Ask for approval of the list with AskUserQuestion: `Approve all`,
+      `Approve some`, or `Stop`. For `Approve some`, the user names the
+      checks in `Other`. The user adds a stack check in `Other` too.
+   3. Tell the user that this step adds only the missing checks. It
+      changes no other rule. If the branch has no protection, it adds
+      protection with only these checks.
+   4. If the user approves one or more checks, run
+      `flow-repo-settings --apply-checks <check>...` with only the
+      approved checks. If it fails, show its output. Add the checks to
+      the skipped list. Do not run it again. If the user approves no
+      check, add the checks to the skipped list.
+6. For a repo that is not `PUBLIC`, GitHub Free has no branch protection.
+   The `required_checks` key in `.claude/project.md` does the gate.
+   1. Read the key with `flow-project-fact required_checks`. Exit 1 means
+      that the key is absent.
+   2. If the key is absent, or it lacks one of the three baseline checks,
+      show the new line for `.claude/project.md`. The line has this form:
+
+      ```markdown
+      - required_checks: `secrets-scan / trufflehog, semgrep-cloud-platform/scan, GitGuardian Security Checks`
+      ```
+
+      Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the
+      user approves, edit `.claude/project.md`. Keep each check that the
+      key already has. Then run `flow-project-check`. If it fails, show
+      the error and fix the line with the user.
+7. Run `flow-repo-settings --status` again with the same three checks.
+   Report the repo settings from this result.
+
 ## Step 8: Report
 
 Print a short report:
@@ -209,19 +334,23 @@ Print a short report:
 - Plugins: installed or updated (with the names), all current, failed
   (with the error or the names), or skipped. List each `unknown` plugin,
   and each `stale-running` line with its fix.
-- Manual steps for the baseline. Give the link
-  <https://github.com/unibrain1/devkit/blob/main/docs/baseline.md>. List
-  these steps:
-  1. Run `pre-commit install` in the repo.
-  2. Add the repo in the Semgrep GitHub App and in the GitGuardian GitHub
-     App. The user adds each repo in each app.
-  3. Install the Claude GitHub App on the repo.
-  4. Add the `CLAUDE_CODE_OAUTH_TOKEN` repo secret.
-  5. If the repo is public, turn on secret scanning and push protection.
-     Set the needed checks in branch protection. Run
-     `flow-repo --visibility` to get the visibility.
-  6. If the repo is private, set `required_checks` in
-     `.claude/project.md`.
+- Machine check: no problem, or each line with its fix.
+- `.claude/settings.json`: added, already present, or skipped.
+- Pre-commit hook: installed, already installed, or skipped (with the
+  reason).
+- Repo secret: set, already present, or skipped (with the reason).
+- Repo settings: for a public repo, secret scanning, push protection, and
+  each required check, as set, already set, or skipped. For a private
+  repo, the `required_checks` key as added, already set, or skipped.
+- Manual steps. Name only the steps that are not done. Give each step
+  with its link:
+  - Trust the project prompt:
+    <https://github.com/unibrain1/devkit/blob/main/docs/install.md#trust-the-project>
+  - Run `/reload-plugins`:
+    <https://github.com/unibrain1/devkit/blob/main/docs/install.md#reload-the-plugins>
+  - Add the repo in the Semgrep, GitGuardian, and Claude GitHub Apps. Name
+    each app that is not done:
+    <https://github.com/unibrain1/devkit/blob/main/docs/install.md#github-apps>
 
   Tell the user that Claude does not review the PR that adds the Claude
   review caller, because the caller is not on `main` yet. See the

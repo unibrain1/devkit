@@ -26,11 +26,11 @@ fi
 
 # Scripts that push, merge, write files, or start workflows. A person must
 # approve each run, so they never go in the starter allowlist.
-WRITE_SCRIPTS="flow-baseline flow-claude-block flow-commit-push-pr flow-release-hotfix flow-release-milestone flow-template flow-verify-ci-review"
+WRITE_SCRIPTS="flow-baseline flow-claude-block flow-commit-push-pr flow-release-hotfix flow-release-milestone flow-repo-settings flow-template flow-verify-ci-review"
 
 # A write script that has a read mode can have one rule for that mode
 # only. The rule ends in ":*" after the mode, so the write mode stays out.
-READ_MODE_RULES=("Bash(flow-baseline --status:*)" "Bash(flow-labels --missing:*)")
+READ_MODE_RULES=("Bash(flow-baseline --status:*)" "Bash(flow-labels --missing:*)" "Bash(flow-repo-settings --status:*)")
 
 # write_rules <allow-rule>...: print each rule that lets a write script run.
 write_rules() {
@@ -73,7 +73,8 @@ fi
 # an allowed read mode, and a write script with no mode.
 for bad in "Bash(flow-baseline --apply:*)" "Bash(flow-baseline:*)" "Bash(flow-baseline --status --apply:*)" \
     "Bash(flow-labels --create:*)" "Bash(flow-labels:*)" "Bash(flow-claude-block:*)" \
-    "Bash(flow-template:*)" "Bash(flow-template --apply:*)"; do
+    "Bash(flow-template:*)" "Bash(flow-template --apply:*)" \
+    "Bash(flow-repo-settings:*)" "Bash(flow-repo-settings --set-secret:*)" "Bash(flow-repo-settings --apply-checks:*)"; do
     if [ -n "$(write_rules "Bash(flow-repo:*)" "$bad")" ]; then
         pass "control: the check finds $bad"
     else
