@@ -17,18 +17,18 @@
 # name are not deduped; the ranking already prefers the closer one.
 #
 # Rejected candidates:
-#   - one whose tip EQUALS $1, except origin/main (Registry #2024: a branch with no
+#   - one whose tip EQUALS $1, except origin/main (a branch with no
 #     commits beyond main must still resolve via main). Any other candidate
 #     at $1's tip (e.g. a milestone branch fast-forwarded to the issue branch)
-#     would win with 0 commits and empty the diff (Registry #2160);
+#     would win with 0 commits and empty the diff;
 #   - one that has $1 as an ancestor, i.e. was cut from $1's own tip.
 # A candidate that moved on after $1 forked from it is still accepted — it is
-# $1's true parent even though $1 is not reachable from it (PR Registry #1767).
+# $1's true parent even though $1 is not reachable from it.
 #
 # $2 and $3, both optional, are the remote and local names of the branch
 # being pushed (they differ for `git push origin feature:milestone/x`). Any
 # candidate equal to either, or to origin/<either>, is skipped so a
-# `milestone/*` push never resolves to itself (Registry #2160).
+# `milestone/*` push never resolves to itself.
 #
 # Echoes the winning base SHA, and the winning candidate + commit count to
 # stderr. Returns non-zero (echoing nothing) if no candidate resolves.

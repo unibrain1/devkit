@@ -10,10 +10,10 @@ change in each of those repos. The design is in
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `devkit` marketplace: `flow`, and `asd-ste100` from upstream at a pinned SHA |
-| `plugins/flow/commands/` | The 17 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
+| `plugins/flow/commands/` | The 16 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
 | `plugins/flow/agents/` | 13 generic agents. Stack rules stay in each project |
 | `plugins/flow/skills/` | `workflow` (the full method) and `hotfix` |
-| `plugins/flow/bin/` | The `flow-*` scripts. On the command path in a session. `flow-template` copies a family template, and `flow-plugins` checks the enabled plugins |
+| `plugins/flow/bin/` | The `flow-*` scripts. On the command path in a session. `flow-template` copies a family template, `flow-plugins` checks the enabled plugins, `flow-machine-check` checks the machine tools, and `flow-repo-settings` reads and sets the repo secret and settings |
 | `plugins/flow/hooks/` | `guard-private-paths.sh` and the SessionStart `setup-check.sh` |
 | `plugins/flow/templates/` | `project.md`, the CLAUDE.md block, and `labels.tsv`, for `/flow:setup`. `baseline/` holds the every-repo files. See [docs/baseline.md](docs/baseline.md). `static-site-cloudflare/` and `static-site-host/` hold the Family A files, `web-app/` the Family W files, `container-ghcr/` the Family B files, `ios-app/` the Family I files, and `other/` the starter `.claude/settings.json` and a `.gitignore` for a repo in no family, layered on the baseline. `web-app-hosts/` holds the Family W host text. See [docs/families.md](docs/families.md) |
 | `plugins/brain/skills/` | Skills for the Claude apps. Not a plugin until v1.1. `baalda-vault/references/` holds the one copy of the wrap, pick up and tidy steps, and the vault lock (`lock.md`) that wrap and tidy hold while they write. The `/wrap`, `/pickup` and `/tidy` skills in `~/.claude/skills/` only fetch and follow these files |
@@ -41,6 +41,8 @@ that opens sets its ref for all projects.
 - Lint: the `lint` key in `.claude/project.md`. It runs markdownlint,
   yamllint, actionlint, and shellcheck. CI also checks action pins, JSON,
   the brain skill `.skill` files, and `claude plugin validate`.
+- shellcheck: install 0.11.0 locally, the version that CI pins in
+  `self-test.yml`. A test fails when README.md names another version.
 - Branch protection on `main` requires `lint` and `test (ubuntu-24.04)`.
   CI has no macOS job. Before a push, run the tests on the Mac with bash 3.2:
   `PATH="/bin:$PATH" bash tests/run.sh`. A plain `bash` can be Homebrew
@@ -48,7 +50,7 @@ that opens sets its ref for all projects.
 
 ## Rules
 
-- **Merge:** each devkit PR waits for Jim's approval in chat, also when all
+- **Merge:** each devkit PR waits for the owner's approval in chat, also when all
   checks pass.
 - **No project facts in flow.** A project command, path, or name comes from
   `.claude/project.md`, never from a command, agent, or script. To add a key,

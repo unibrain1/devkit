@@ -241,14 +241,18 @@ CI calls the reusable `container-image.yml`. See
 [ci-workflows.md](ci-workflows.md#container-imageyml). It lints the
 Dockerfile with hadolint and builds the image. A PR only builds the image.
 A push to `main` pushes the tags `edge` and `sha-<7 hex>`. A tag `vX.Y.Z`
-pushes `X.Y.Z`, `X.Y`, and `latest`. The host pulls `latest` or a version
-tag, never `edge`, a `sha-` tag, or `main`.
+pushes `X.Y.Z`, `X.Y`, and `latest`. A pre-release tag `vX.Y.Z-rc.N`
+pushes `X.Y.Z-rc.N` only. Each pushed image gets the OCI labels
+`org.opencontainers.image.version` and `org.opencontainers.image.revision`.
+A PR build gets the revision label only.
+The optional `build-args` input gives build args to the build. The host
+pulls `latest` or a version tag, never `edge`, a `sha-` tag, or `main`.
 
 ### `container-ghcr`
 
 | File | What it holds |
 | --- | --- |
-| `.github/workflows/container-image.yml` | The `container-image.yml@main` caller. It runs on each PR, on each push to `main`, and on each `v[0-9]+.[0-9]+.[0-9]+` tag. All tag runs share one concurrency group. The job `image` has `contents: read` and `packages: write`. The job ID `image` gives the check names `image / Lint (Dockerfile)` and `image / Build`. A comment shows the `with:` inputs. |
+| `.github/workflows/container-image.yml` | The `container-image.yml@main` caller. It runs on each PR, on each push to `main`, on each `v[0-9]+.[0-9]+.[0-9]+` tag, and on each `v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+` tag. All tag runs share one concurrency group. The job `image` has `contents: read` and `packages: write`. The job ID `image` gives the check names `image / Lint (Dockerfile)` and `image / Build`. A comment shows the `with:` inputs, `build-args` included. |
 | `.github/workflows/ci.yml` | The `App` job, as in `web-app`. It runs on each PR and on each push to `main` and `milestone/**`. It runs `{{lint}}` and `{{test}}`. Commented examples show the Node and the PHP setup steps, with pinned SHAs. |
 | `.github/dependabot.yml` | Override. The baseline `github-actions` entry, then a weekly `docker` entry and a weekly stack entry. Both use `directory: /`. If the Dockerfile is in a subfolder, change the `docker` directory. |
 | `.pre-commit-config.yaml` | Override. The baseline hooks, then a `repo: local` block. The `hadolint` hook runs the image `ghcr.io/hadolint/hadolint` at a pinned tag and digest. The `test-quick` hook runs `{{test_quick}}` through `bash -c` at each commit. |
@@ -440,8 +444,8 @@ For `ios-app`, `/flow:new-project` does these steps:
 
 ## Manual steps
 
-After the files are in the repo, do the manual steps in
-[baseline.md](baseline.md#add-the-baseline-to-a-repo). If the repo has the
+After the files are in the repo, do the install steps in
+[install.md](install.md). If the repo has the
 `.env` block hook, install `jq` on each machine that runs Claude Code. See
 [The `.env` block hook](#the-env-block-hook). Then do the steps for the
 template.

@@ -2,7 +2,7 @@
 
 ## 2. Plan
 
-`/flow:plan-milestone <version>` runs one planning session per milestone. The session takes about 30 minutes. It ends with a sealed milestone.
+`/flow:plan-milestone <version>` runs one planning session per milestone. It ends with a sealed milestone.
 
 `/flow:plan-milestone` and `/flow:start-milestone` check the version form (`vX.Y.Z` or `vX.Y.Z.N`) and that the version is newer than the last tag, before any change.
 
@@ -16,9 +16,9 @@
 A theme is one sentence. It names an audience and an outcome.
 
 - Good: "A customer can export their invoices without emailing support."
-- Bad: "Invoice improvements." It has no audience and no outcome.
+- Bad: "Invoice improvements."
 
-A sentence that cannot take this form is a category. Categories never end. Pick again.
+A sentence that cannot take this form is a category. Pick again.
 
 A candidate is an open issue with no milestone. An issue in a milestone is not a candidate.
 
@@ -73,15 +73,7 @@ For milestone planning, run `senior-product-manager`, `senior-architect`, and `s
 
 ### Unsealed milestone
 
-`/flow:start-milestone` runs on a milestone that `/flow:plan-milestone` did not seal. It applies a lighter gate. Use it when the milestone description is a theme sentence and every open issue has `status:ready`.
-
-The lighter gate does this for each issue that stays:
-
-- Writes the acceptance criteria.
-- Gives the title its scoped type.
-- Adds `status:ready` and removes `triage`.
-
-`/flow:start-issue` needs these marks.
+`/flow:start-milestone` runs a lighter gate on a milestone that `/flow:plan-milestone` did not seal. For each issue that stays, it writes the acceptance criteria, gives the title its scoped type, adds `status:ready`, and removes `triage`. `/flow:start-issue` needs these marks.
 
 ### Issue order and blockers
 
@@ -94,7 +86,7 @@ The command also writes these facts on GitHub:
 
 `/flow:finish-issue` picks the next issue. It picks the first `WIP:` entry whose issue is open and not `status:blocked`. If no entry matches, it picks the lowest-numbered open issue without that label.
 
-To change the order, move the entries in the release notes. Commit the change.
+To change the order, move the entries in the release notes and commit.
 
 `/flow:finish-issue` reminds the user to remove `status:blocked` when a blocker closes. It never removes the label itself. The issue can have other blockers.
 
@@ -102,9 +94,7 @@ To change the order, move the entries in the release notes. Commit the change.
 
 Count milestones in progress before a new milestone starts.
 
-- A milestone is in progress when its `milestone/*` branch exists on origin.
-- Open GitHub milestones are plans. They do not count.
-- Run `flow-milestone-count --check`. It counts the `milestone/*` branches on origin.
-- Limit: 1 for a private repo, 2 for a public repo.
-- At the limit, `/flow:start-milestone` stops.
+- A milestone is in progress when its `milestone/*` branch exists on origin. Open GitHub milestones are plans. They do not count.
+- Run `flow-milestone-count --check`.
+- Limit: 1 for a private repo, 2 for a public repo. At the limit, `/flow:start-milestone` stops.
 - `/flow:release-milestone` removes the `milestone/*` branch after the merge. A branch that stays keeps the count up.

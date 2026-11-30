@@ -31,9 +31,9 @@ at the end. `pickup.md` gets the lock only for its one write.
 3. If the lock line is `free`, or the lock is stale, go to step 5.
 4. If the lock line has this session's name and id, go to step 5.
    Otherwise another session holds the lock:
-   1. Tell Jim the name, the command, and the time from the lock line.
+   1. Tell the user the name, the command, and the time from the lock line.
    2. Do not write to the vault.
-   3. Ask Jim: wait and try again, or stop. If Jim says wait, wait about
+   3. Ask the user: wait and try again, or stop. If the user says wait, wait about
       one minute. Then do step 1 again.
 5. Replace the lock line with
    `held by <name> <id> for <command> since <time>`.
@@ -44,7 +44,7 @@ at the end. `pickup.md` gets the lock only for its one write.
 
 ## While you hold the lock
 
-1. Before you ask Jim a question and wait for the answer, release the lock.
+1. Before you ask the user a question and wait for the answer, release the lock.
    After the answer, get the lock again.
 2. If you write for more than 10 minutes, replace the time in the lock line
    with the current time.
@@ -56,4 +56,4 @@ at the end. `pickup.md` gets the lock only for its one write.
    `free`. Use `edit_note` with `expectedRevision`.
 3. If the lock line has another name or id, do not change it. That session
    took a stale lock.
-4. Release the lock also when a step fails or Jim stops the command.
+4. Release the lock also when a step fails or the user stops the command.

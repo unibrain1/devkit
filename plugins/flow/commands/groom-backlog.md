@@ -1,50 +1,42 @@
 ---
 description: Sweep open issues for low-value/make-work/edge-case candidates, recommend closures and milestone placement, act on one approval
 model: opus
+argument-hint: "[version | backlog]"
 ---
 
 # Groom Backlog
 
-Keep output brief — terse status lines, no preamble, no restating of steps.
+Keep output brief: terse status lines, no preamble.
 
-An on-demand audit of open issues: find low-value, make-work, trivial-test,
-or extreme-edge-case candidates for closure, and recommend a milestone (or a
-new milestone) for everything worth keeping that has no clear release target.
-Unlike `/flow:plan-milestone`, this does not seal a milestone or write
-acceptance criteria. It closes issues, removes the milestone from issues that
-do not serve their release, creates milestones, and ages out stale issues.
-Then it stops. It never moves an issue into a release milestone (Step 3).
+An on-demand audit of open issues. Find closure candidates: low-value,
+make-work, trivial-test, or extreme-edge-case issues. Recommend a
+milestone for each issue worth keeping that has no clear release target.
+Unlike `/flow:plan-milestone`, this command does not seal a milestone or
+write acceptance criteria. It closes issues, removes the milestone from
+issues that do not serve their release, creates milestones, and ages out
+stale issues. It never moves an issue into a release milestone (Step 3).
 
 The method is in the `flow:workflow` skill, `references/backlog.md`, "Run
 the sweep".
 
-This reuses `/flow:plan-milestone` Step 3's three-question gate. If that
-gate's criteria change, check whether this command needs the same change —
-they describe one decision applied at two different times (pre-seal vs.
-anytime).
-
-If the project has a command that reviews its test suite, run it before this
-command.
+This command reuses the three-question gate of `/flow:plan-milestone`
+Step 3. If the project has a command that reviews its test suite, run it
+before this command.
 
 ## Arguments
 
-- `$ARGUMENTS` — optional. A milestone version (e.g. `v2.17.0`) to scope
-  the sweep to one milestone, or `backlog` to sweep only the unmilestoned
-  issues. Omit to sweep every open milestone plus unmilestoned issues (the
-  default, full sweep).
+- `$ARGUMENTS` — optional. A milestone version (for example `v2.17.0`) to
+  scope the sweep to one milestone, or `backlog` to sweep only the
+  unmilestoned issues. Omit it to sweep every open milestone plus the
+  unmilestoned issues (the full sweep).
 
 ## Important
 
-- Never close an issue with a comment claiming a follow-up action (filing,
-  reporting, deploying) was completed unless it actually was in this
-  session. If the user says they'll do it separately, say that.
-- This command does not write acceptance criteria or apply `status:ready` —
-  that's `/flow:plan-milestone`'s job when a milestone is actually sealed for
-  work.
-- `signal:owner` and `signal:analytics` issues are never closed here without
-  the user's explicit sign-off in Step 4 — these carry the strongest signal
-  in the workflow and a wrong call is costly to reverse in trust, even
-  though the GitHub action itself is reversible.
+- Never close an issue with a comment that claims a follow-up action is
+  done, unless it is done in this session. If the user will do it
+  separately, say that.
+- Never close a `signal:owner` or `signal:analytics` issue here without the
+  explicit sign-off of the user in Step 4.
 
 ## Step 0: Project facts
 
@@ -73,35 +65,31 @@ after the version, for example `v2.31.0: Reachable Owners and Findable
 Cars`. Step 5 uses the full title. For a version in `$ARGUMENTS`, take the
 milestone whose title is the version alone or the version followed by `:`
 or a space. For `backlog`, take only the unmilestoned issues. For any other
-argument, no match or more than one match → stop. Show the open milestone
-titles. Tell the user: "Type `/flow:groom-backlog` with the version of one
-open milestone, `backlog`, or no argument."
+argument, or no match, or more than one match → stop. Show the open
+milestone titles. Tell the user: "Type `/flow:groom-backlog` with the
+version of one open milestone, `backlog`, or no argument."
 
-Read each issue's full body, not just the title — a title like "investigate
-X" can hide either a bounded chore or an open-ended one; the body decides.
+Read the full body of each issue.
 
 ## Step 2: Gate each issue
 
-First, carve out the issues this gate never applies to, the two labels
-that `/flow:plan-milestone` Step 3 exempts. `/flow:plan-milestone` also keeps
-a user-visible `signal:defect` issue without the theme test. This command has
-no theme, so a defect goes through the questions below:
+First, find the issues that this gate never applies to. These are the two
+labels that `/flow:plan-milestone` Step 3 exempts. This command has no
+theme, so a `signal:defect` issue goes through the questions below:
 
 ```bash
 gh issue list --repo $REPO --label "signal:forced" --state open --limit 500 --json number,title
 gh issue list --repo $REPO --label "gate-critical" --state open --limit 500 --json number,title
 ```
 
-The label is the list. Do not keep issue numbers here. `gate-critical`
-issues (the `flow:workflow` skill, `references/backlog.md`, "Gate-critical
-issues bypass the theme test") are load-bearing for a standing gate — never a
-closure candidate regardless of signal/workaround/breakage answers. Mark them
-**KEEP, gate-critical — exempt** in Step 4's table, not run through the
-three questions below. `signal:forced` issues also skip the gate; mark them
+The label is the list. A `gate-critical` issue is never a closure candidate (the `flow:workflow` skill,
+`references/backlog.md`, "Gate-critical issues bypass the theme test").
+Mark it **KEEP, gate-critical — exempt** in the Step 4 table. A
+`signal:forced` issue also skips the gate. Mark it
 **KEEP, signal:forced — exempt**.
 
-Apply `/flow:plan-milestone` Step 3's three questions to every *other*
-issue, regardless of its current milestone:
+Apply the three questions of `/flow:plan-milestone` Step 3 to every
+*other* issue, regardless of its current milestone:
 
 1. **Who noticed?** Name the signal (`signal:*` label, or state "nobody,
    self-generated"). No real signal → closure candidate.
@@ -120,31 +108,25 @@ Then, for survivors, apply the edge-case test:
 
 Also flag, independent of the three questions:
 
-- **Trivial tests** — a test whose assertion can't fail given the code it
-  covers, or that duplicates an existing test's coverage under a new name.
-- **Make-work** — a task that exists because it was easy to write down, not
-  because it serves the theme question (the `flow:workflow` skill,
-  `SKILL.md`, "Principles"). A checklist errand with no code change (e.g.
-  "file a report, link it, wait, close") is make-work for backlog-tracking
-  purposes even if the underlying action has merit — recommend doing it now
-  and closing, not carrying it.
+- **Trivial tests** — a test whose assertion cannot fail, or that duplicates
+  an existing test.
+- **Make-work** — a task that exists because it was easy to write down (the
+  `flow:workflow` skill, `SKILL.md`, "Principles"). A checklist errand with
+  no code change is make-work. Recommend that the user does it now and
+  closes the issue.
 
-Use `/flow:found`'s defect/cleanup distinction to word each recommendation:
-if nothing gets better when it's fixed, say so plainly.
+Use the defect and cleanup distinction of `/flow:found` to word each
+recommendation.
 
 ## Step 3: For survivors, recommend placement
 
-Exempt issues (`gate-critical`/`signal:forced`, marked in Step 2) skip this
-step's placement logic — they stay in their current milestone (or with no
-milestone) untouched. Still list each one in Step 4's table, as
-**KEEP, gate-critical/signal:forced — exempt, no placement change**, so a
-future run doesn't silently drop them from the output.
+Exempt issues (`gate-critical` and `signal:forced`) skip the placement
+logic. They stay where they are. List each one in the Step 4 table, as
+**KEEP, gate-critical/signal:forced — exempt, no placement change**.
 
 This command never moves an issue into a release milestone. Only
-`/flow:plan-milestone` adds issues to a release, after its gate. Its
-"Candidate filter" reads only unmilestoned issues. An issue that this command
-put in a release milestone would skip that gate. The only move is out of a
-release milestone, to no milestone.
+`/flow:plan-milestone` adds issues to a release, after its gate. The only
+move is out of a release milestone, to no milestone.
 
 For each other issue that passes the gate:
 
@@ -154,11 +136,10 @@ For each other issue that passes the gate:
   remove the milestone, but only when all three checks below pass. If a
   check fails, list the issue as **no move** with the reason. The user
   de-scopes it by hand, in the milestone's own workflow.
-- **Unmilestoned** → do not move it. Recommend a target: the
-  closest open milestone by theme (read each milestone's description), or a
-  new milestone. `/flow:plan-milestone <version>` gates it from the backlog.
-- **Explicitly structured to ride along with other work** (e.g. a grab-bag
-  issue that says "pull a group in when that file is next touched") →
+- **Unmilestoned** → do not move it. Recommend a target: the closest open
+  milestone by theme (read each milestone's description), or a new
+  milestone. `/flow:plan-milestone <version>` gates it from the backlog.
+- **Made to ride along with other work** (for example a grab-bag issue) →
   leave it with no milestone and no target.
 
 Checks before the milestone is removed. Empty output passes the check:
@@ -176,103 +157,21 @@ gh pr list --repo $REPO --state open --limit 500 \
 flow-find-milestone-branch <version>
 ```
 
-`<version>` is the `vX.Y.Z` part of the milestone's full title. A move
-also removes `status:ready`, because a backlog issue is not ready (the
-`flow:workflow` skill, `references/backlog.md`, "Tracking").
+`<version>` is the `vX.Y.Z` part of the full title of the milestone. A
+move also removes `status:ready` (the `flow:workflow` skill,
+`references/backlog.md`, "Tracking"). A recommended target names the
+milestone by its full title from Step 1.
 
-A recommended target names the milestone by its full title from Step 1,
-not the version alone.
-
-For a new milestone, pick the version number by the existing scheme: the
-highest major version in use, and the next minor after the highest minor of
-that major, across all milestones, open or closed. This prints the highest
-`<major> <minor>` pair. The new milestone is `v<major>.<minor + 1>.0`:
-
-```bash
-gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
-  --jq '.[].title' | sed -nE 's/^v([0-9]+)\.([0-9]+).*/\1 \2/p' \
-  | sort -k1,1n -k2,2n | tail -1
-```
-
-Numbered milestones in a project are not always chronological. A run of
-minors can be one theme's sub-sequence. A new, unsequenced theme takes the
-next open minor, not a slot inside an existing sub-sequence.
-
-This grep-and-sort is the only place in the flow commands that derives a
-milestone version automatically rather than taking it as an argument.
-Before creating the milestone, state the computed number and cross-check it
-by eye against the full title list the command just printed — confirm the
-highest existing number really is what it looks like, not an
-off-by-one from a sub-sequence. Don't skip this check to
-save a step.
-
-The new milestone's full title is `v<major>.<minor + 1>.0: <short theme>`.
-Step 4 shows it and Step 5 uses it exactly.
+For a new milestone, read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/groom-backlog-branches.md`, "groom-backlog Step 3: New milestone number", and follow it. The new milestone's full title is `v<major>.<minor + 1>.0: <short theme>`. Step 4 shows it and Step 5 uses it exactly.
 
 ## Step 3.5: Age out stale issues
 
 An issue that nobody asked about for 180 days has no demand. Propose a
 `stale` warning first. Propose a close only 14 days after the warning. Do
-not change any issue in this step. Step 5 acts only on approval. The rules
-are in the `flow:workflow` skill, `references/backlog.md`, "Age-out with
-evidence rescue" and "Age from creation, not from last activity".
+not change any issue in this step. The rules are in the `flow:workflow`
+skill, `references/backlog.md`, "Age-out with evidence rescue".
 
-**Exempt issues.** Never age out an issue that has any of these:
-
-- Any milestone.
-- The label `signal:forced`, `component: security`, or `gate-critical`.
-
-**Human comment.** A comment counts only when `user.type` is not `"Bot"`
-and the body does not start with `Marked stale:` (the warning that this
-step posts). Label, milestone, and title changes are events, not comments.
-They do not count. To get the date of the newest human comment on issue
-`<n>` (empty output means none):
-
-```bash
-gh api "repos/$REPO/issues/<n>/comments?per_page=100" --paginate \
-  --jq '.[] | select(.user.type != "Bot") | select(.body | startswith("Marked stale:") | not) | .created_at' \
-  | sort | tail -1
-```
-
-**A. Warn.** Find the open issues created more than 180 days ago that are
-not exempt and not already `stale`:
-
-```bash
-CUTOFF=$(date -u -v-180d +%Y-%m-%d)
-gh issue list --repo $REPO --state open --limit 1000 \
-  --search "created:<$CUTOFF -label:signal:forced -label:\"component: security\" -label:gate-critical -label:stale" \
-  --json number,title,createdAt,milestone \
-  --jq '.[] | select(.milestone == null) | "#\(.number) \(.createdAt[:10]) \(.title)"'
-```
-
-For each result, get the newest human comment. Propose **Warn** when there
-is none, or when it is older than `$CUTOFF`.
-
-**B. Close.** Find the open issues that have the `stale` label:
-
-```bash
-gh issue list --repo $REPO --state open --label stale --limit 1000 \
-  --json number,title,milestone,labels \
-  --jq '.[] | "#\(.number) [\(.milestone.title // "no milestone")] [\([.labels[].name] | join(", "))] \(.title)"'
-```
-
-For each result, find when the `stale` label was added. The newest
-`labeled` event for `stale` gives the date:
-
-```bash
-gh api "repos/$REPO/issues/<n>/events?per_page=100" --paginate \
-  --jq '.[] | select(.event == "labeled" and .label.name == "stale") | .created_at' \
-  | sort | tail -1
-```
-
-Then get the newest human comment. Propose one action:
-
-- **Remove stale** — the issue is now exempt, or it has a human comment
-  after the label date.
-- **Close** — the label date is 14 or more days ago
-  (`date -u -v-14d +%Y-%m-%dT%H:%M:%SZ` prints that limit), and no human
-  comment came after it.
-- Otherwise — no action. The 14 days have not passed.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/groom-backlog-branches.md`, "groom-backlog Step 3.5: Age-out", and follow it. It gives the warn and close proposals for the Age-out table in Step 4.
 
 ## Step 4: Present and confirm once
 
@@ -304,11 +203,15 @@ Produce one table before taking any action:
 |---|-------|--------------------------------------|------------------------|--------------------|
 ```
 
-An issue in the age-out table must not also be in the closures or milestone
-removals tables. Pick one row for it.
+An age-out issue must not also be in the closures or milestone removals
+tables.
 
-Ask the user to approve, adjust, or reject each section — one round, not
-per-item. Wait for approval before Step 5.
+Ask the user to approve, adjust, or reject each section, in one round.
+Ask with AskUserQuestion. Put one section in each question, and at most 4
+questions in one call. Send the next call after you get the answers. The options are `Approve`, `Adjust`, and `Reject`. For `Adjust`,
+the user types the change in the note of the option or in `Other`. If an
+`Adjust` answer has no change text, ask for the change as plain text.
+Wait for the answers before Step 5.
 
 ## Step 5: Execute
 
@@ -343,15 +246,12 @@ gh issue edit NNN --repo $REPO --remove-label "stale"
 
 When the issue has a milestone, run the close only after its
 `--remove-milestone` edit succeeds. If that edit fails, do not close the
-issue. Report the failure. A close after a failed edit leaves a culled
-issue in its milestone.
+issue. Report the failure.
 
-The warning comment must start with `Marked stale:`. Step 3.5 ignores
-comments that start with it, so the warning does not count as demand.
+The warning comment must start with `Marked stale:`.
 
-Closure comments state the reason plainly and note it can be reopened if
-circumstances change — never imply an action (like an upstream filing) that
-hasn't actually happened.
+A closure comment states the reason and says that a new signal can reopen
+the issue.
 
 ## Step 6: Output summary
 
@@ -362,21 +262,14 @@ hasn't actually happened.
 - Created: new milestone(s) with full title and theme
 - Age-out: issues warned, closed with `stale-no-demand`, and `stale`
   removed
-- Left unchanged: unmilestoned grab-bag items and anything the user
-  declined
-- Skipped steps, as this list:
-
-  ```markdown
-  Skipped steps:
-  - <step>: <reason>, for example "none: this command reads no key"
-  ```
-
-  Write "Skipped steps: none" when no step skipped.
+- Left unchanged: grab-bag items and anything the user declined
+- Skipped steps as a list ("Skipped steps:", then `- <step>: <reason>`), or
+  "Skipped steps: none"
 
 End with the next step, as plain text, not a menu:
 
 - If there is a target milestone, say: "Run `/clear`, then type
   `/flow:plan-milestone <version>` for the milestone you want to plan next."
-  List the target versions. The reason is in the `flow:workflow` skill,
-  `SKILL.md`, "Hand-offs between commands".
+  List the target versions (the `flow:workflow` skill, `SKILL.md`,
+  "Hand-offs between commands").
 - Otherwise, say: "No command to type now."

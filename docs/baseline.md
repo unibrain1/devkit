@@ -31,12 +31,9 @@ them.
 
 ## Turn on the hooks
 
-The pre-commit framework does not run until each clone installs it. After
-the files are in the repo, run this in each clone:
-
-```sh
-pre-commit install
-```
+The pre-commit framework does not run until each clone installs it.
+`/flow:setup` installs the hook after your approval. For a new clone and for
+the steps by hand, see [install.md](install.md).
 
 ## The `test_quick` slot
 
@@ -96,7 +93,7 @@ Each repo needs these GitHub Apps:
 - **GitGuardian.** It scans each push and each PR for secrets, and runs
   the `GitGuardian Security Checks` check.
 
-An app does not add a new repo automatically. Jim adds each repo in each
+An app does not add a new repo automatically. The owner adds each repo in each
 app, in the app's settings.
 
 The Claude callers also need these items:
@@ -122,13 +119,5 @@ the caller is not on `main` yet. See the
 changed. Compare it with the template and merge by hand if you want the
 change.
 
-After the files are in the repo, do the manual steps:
-
-1. Run `pre-commit install` in each clone.
-2. Ask Jim to add the repo in the Semgrep and GitGuardian apps.
-3. Install the Claude GitHub App on the repo. Add the
-   `CLAUDE_CODE_OAUTH_TOKEN` repo secret.
-4. In a public repo, turn on secret scanning and push protection. Set the
-   needed checks in branch protection.
-5. In a private repo, set the `required_checks` key in
-   `.claude/project.md`.
+For the machine tools, the GitHub Apps, the secret, and the repo settings, see
+[install.md](install.md).

@@ -11,8 +11,9 @@
 # `model:` key. "## Step 1" must keep each folder guard and stop when a
 # guard fails. "## Step 2" must name the seven decision topics, then the
 # name and the description, and the kinds. In "## Step 9", each answer and its action must be in the same
-# numbered item. The push protection step in the report must say that it
-# is for a public repo. "## Step 6" must run the commands of item 1 after
+# numbered item. The report must tell the user to run /flow:setup after the
+# push, because /flow:setup sets the secret and the repo settings.
+# "## Step 6" must run the commands of item 1 after
 # the approval, with no second ```sh block, and must give the visibility
 # as a choice. Steps 5, 7, 8, 13, and 15 must keep the review rules: no `*`
 # and no space at an end in a command value, no allow rule for a `&&` part
@@ -22,13 +23,14 @@
 # failure paths of Steps 9, 12, and 14 must go on to the report, and the
 # report must have the Pin and .env hook fields and the jq step.
 #
-# setup.md must check the plugins with `flow-plugins --status`, report six
-# results, give the install and update commands, do the `jq -S` compare,
+# setup.md must check the plugins with `flow-plugins --status`, report the
+# results of items 1 to 11 for --check, give the install and update commands, do the `jq -S` compare,
 # and ask for approval before it runs a plugin command.
 # docs/settings-template.md must name `flow-plugins --status`.
+# docs/install.md must give the --plugin-dir start line for /flow:new-project.
 #
-# The command count check: the commands folder must hold 17 commands,
-# CLAUDE.md must say 17, and docs/command-conventions.md must name
+# The command count check: the commands folder must hold 16 commands,
+# CLAUDE.md must say 16, and docs/command-conventions.md must name
 # new-project.
 #
 # Each check also runs against a copy with one fact broken. The check must
@@ -55,6 +57,7 @@ FAMILIES_DOC="$REAL_REPO/docs/families.md"
 CONVENTIONS_DOC="$REAL_REPO/docs/command-conventions.md"
 CLAUDE_MD="$REAL_REPO/CLAUDE.md"
 SETTINGS_DOC="$REAL_REPO/docs/settings-template.md"
+INSTALL_DOC="$REAL_REPO/docs/install.md"
 FLOW_TEMPLATE="$REAL_REPO/plugins/flow/bin/flow-template"
 
 FAMILY_ORDER='ios-app container-ghcr web-app static-site-cloudflare static-site-host other'
@@ -157,11 +160,13 @@ bad_step9() {
 }
 
 # bad_report <file>
-# Prints a line when the push protection step of the report does not say
-# that it is for a public repo.
+# Prints a line when the report does not tell the user to run /flow:setup
+# after the push. The secret and the repo settings (secret scanning, push
+# protection, branch protection) are set there, so the report names none of
+# them.
 bad_report() {
-    section "$1" '## Step 16: Report' | grep -qE '^ *[0-9]+\. Public repo: .*push protection' ||
-        echo "the push protection step does not say public repo"
+    flat "$1" '## Step 16: Report' | grep -qF 'After you push `main`, run `/flow:setup`. It sets the secret and the repo settings.' ||
+        echo "the report does not say to run /flow:setup after the push"
 }
 
 # bad_step6 <file>
@@ -324,8 +329,7 @@ bad_new_project() {
     for name in '`flow-template --apply' '--host' '`flow-template --pin <sha> <tag>`' \
         '`flow-template --env-hook`' '`flow-template --leftover`' \
         '`flow-claude-block --status`' '`flow-labels --create`' \
-        '`flow-plugins --status`' '`pre-commit install`' '`required_checks`' \
-        'Semgrep' 'GitGuardian' 'push protection' \
+        '`flow-plugins --status`' '`pre-commit install`' '`required_checks`' '`/flow:setup`' \
         'site / Build' 'image / Lint (Dockerfile)' 'semgrep-cloud-platform/scan'; do
         grep -qF -- "$name" "$1" || echo "does not name $name"
     done
@@ -341,12 +345,12 @@ bad_new_project() {
 # Prints one line for each rule that the plugin step of setup.md breaks.
 bad_setup() {
     local name step7
-    for name in '`flow-plugins --status`' 'six results' 'claude plugin install' \
+    for name in '`flow-plugins --status`' 'items 1 to 11' 'claude plugin install' \
         'claude plugin update' '--scope project' 'jq -S' \
         'git checkout -- .claude/settings.json' '/reload-plugins'; do
         grep -qF -- "$name" "$1" || echo "does not name $name"
     done
-    grep -q 'five results' "$1" && echo "says five results"
+    grep -q 'six results' "$1" && echo "says six results"
     step7=$(section "$1" '## Step 7: Install or update the enabled plugins')
     if [ -z "$step7" ]; then
         echo "no Step 7"
@@ -360,13 +364,13 @@ bad_setup() {
 }
 
 # bad_counts <commands-dir>
-# Prints a line when the command count is not 17 in the folder and in
+# Prints a line when the command count is not 16 in the folder and in
 # CLAUDE.md, or when the conventions doc does not name new-project.
 bad_counts() {
     local count
     count=$(find "$1" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')
-    [ "$count" = 17 ] || echo "the folder has $count commands"
-    grep -qF 'The 17 `/flow:` commands' "$CLAUDE_MD" || echo "CLAUDE.md does not say 17 commands"
+    [ "$count" = 16 ] || echo "the folder has $count commands"
+    grep -qF 'The 16 `/flow:` commands' "$CLAUDE_MD" || echo "CLAUDE.md does not say 16 commands"
     grep -q 'new-project' "$CONVENTIONS_DOC" || echo "command-conventions.md does not name new-project"
 }
 
@@ -399,17 +403,17 @@ check "new-project.md follows its rules" "$(bad_new_project "$NEW")"
 check "new-project.md Step 6 runs the commands of item 1" "$(bad_step6 "$NEW")"
 check "new-project.md has the review rules (Steps 5, 7, 8, 13, 15)" "$(bad_review_fixes "$NEW")"
 check "new-project.md has the start line, accepts .DS_Store, and reports a failed push" "$(bad_start "$NEW")"
-if grep -qF 'claude --plugin-dir ~/.claude/plugins/marketplaces/devkit/plugins/flow' "$REAL_REPO/README.md"; then
-    pass "README.md gives the --plugin-dir start line for /flow:new-project"
+if grep -qF 'claude --plugin-dir ~/.claude/plugins/marketplaces/devkit/plugins/flow' "$INSTALL_DOC"; then
+    pass "docs/install.md gives the --plugin-dir start line for /flow:new-project"
 else
-    fail "README.md gives the --plugin-dir start line for /flow:new-project"
+    fail "docs/install.md gives the --plugin-dir start line for /flow:new-project"
 fi
 check "new-project.md Step 1 has each folder guard and stops" "$(bad_step1 "$NEW")"
 check "new-project.md Steps 7 and 11 stop on a failure" "$(bad_stops "$NEW")"
 check "new-project.md goes on to the report after a failure past gh repo create" "$(bad_after_create "$NEW")"
 check "new-project.md Step 2 names the seven decision topics and the kinds" "$(bad_questions "$NEW")"
 check "new-project.md Step 9 keeps each answer with its action" "$(bad_step9 "$NEW")"
-check "new-project.md says push protection is for a public repo" "$(bad_report "$NEW")"
+check "new-project.md says to run /flow:setup after the push" "$(bad_report "$NEW")"
 # bad_settings_doc <file>
 # Prints a line when the settings doc does not name flow-plugins --status.
 bad_settings_doc() {
@@ -427,7 +431,7 @@ else
     fail "flow-template --list gives the same family order" "got '$got'"
 fi
 check "setup.md has the plugin step" "$(bad_setup "$SETUP")"
-check "the command count is 17 and the docs agree" "$(bad_counts "$COMMANDS_DIR")"
+check "the command count is 16 and the docs agree" "$(bad_counts "$COMMANDS_DIR")"
 
 # --- Fixtures: each check can fail ---
 
@@ -503,8 +507,8 @@ expect_fail "new-project.md with a model: key fails" "$(bad_new_project "$f")"
 f=$(broken no-gitguardian.md "$NEW" 's/, GitGuardian Security Checks, App`$/, App`/')
 expect_fail "new-project.md with a required_checks list without GitGuardian fails" "$(bad_new_project "$f")"
 
-f=$(broken push-protection.md "$NEW" 's/push protection/the scan/g')
-expect_fail "new-project.md with no push protection step fails" "$(bad_new_project "$f")"
+f=$(broken no-setup.md "$NEW" 's/`\/flow:setup`/the setup command/g')
+expect_fail "new-project.md with no /flow:setup step fails" "$(bad_new_project "$f")"
 
 f=$(broken step6.md "$NEW" 's/^   git symbolic-ref HEAD refs\/heads\/main$/   git init -b main/')
 expect_fail "new-project.md that always runs git init -b main fails" "$(bad_step6 "$f")"
@@ -530,8 +534,8 @@ expect_fail "new-project.md with Step 9 actions in the wrong items fails" "$(bad
 f=$(broken pin-moved.md "$NEW" '/^## Step 9/,/^## Step 10/{s/^2\. Outside contributors:/2. Contributors:/;}')
 expect_fail "new-project.md with no outside contributors item fails" "$(bad_step9 "$f")"
 
-f=$(broken public.md "$NEW" 's/Public repo: turn on secret scanning/Turn on secret scanning/')
-expect_fail "new-project.md with push protection not for a public repo fails" "$(bad_report "$f")"
+f=$(broken after-push.md "$NEW" 's/After you push `main`, run `\/flow:setup`\./Push `main`./')
+expect_fail "new-project.md with no /flow:setup after the push fails" "$(bad_report "$f")"
 
 f=$(broken settings-doc.md "$SETTINGS_DOC" 's/`flow-plugins --status`/`flow-plugins`/g')
 expect_fail "a settings doc with no flow-plugins --status fails" "$(bad_settings_doc "$f")"
@@ -576,11 +580,11 @@ expect_fail "new-project.md with no Pin report field fails" "$(bad_after_create 
 f=$(broken report-hook.md "$NEW" '/^- \.env hook: added/d')
 expect_fail "new-project.md with no .env hook report field fails" "$(bad_after_create "$f")"
 
-f=$(broken report-jq.md "$NEW" 's/^  5\. If the repo has the `\.env` block hook, install `jq` on each machine$/  5. If the repo has the `.env` block hook, check each machine/')
+f=$(broken report-jq.md "$NEW" 's/^  2\. If the repo has the `\.env` block hook, install `jq` on each machine$/  2. If the repo has the `.env` block hook, check each machine/')
 expect_fail "new-project.md with no shared jq step fails" "$(bad_after_create "$f")"
 
-f=$(broken five.md "$SETUP" 's/six results/five results/')
-expect_fail "setup.md that says five results fails" "$(bad_setup "$f")"
+f=$(broken six.md "$SETUP" 's/items 1 to 11/the six results/')
+expect_fail "setup.md that says six results fails" "$(bad_setup "$f")"
 
 f=$(broken setup-approval.md "$SETUP" '/^## Step 7/,/^## Step 8/{/Ask for approval/d;}')
 expect_fail "setup.md with no approval before the plugin run fails" "$(bad_setup "$f")"

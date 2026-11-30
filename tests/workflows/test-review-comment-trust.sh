@@ -97,7 +97,9 @@ read_filter() {
 #   - The Claude step has an if: or continue-on-error, so the model could
 #     run after the fetch step fails.
 #   - The Claude step has a with: key other than claude_code_oauth_token,
-#     claude_args, and prompt. Or a claude_args line is not one of these:
+#     allowed_bots, claude_args, and prompt. test-review-allowed-bots.sh
+#     checks the allowed_bots value. Or a claude_args line is not one of
+#     these:
 #       - a "--permission-mode default" line
 #       - a "--allowedTools" line
 #       - its value line, equal to WANT_TOOLS
@@ -201,7 +203,7 @@ check_file() {
         # block. Lines below claude_args are its flags.
         c && /^          [^ #]/ {
             key = $0; sub(/^ +/, "", key); sub(/:.*/, "", key)
-            if (key != "claude_code_oauth_token" && key != "claude_args" && key != "prompt") print file ":" NR " Claude step has the with: key " key
+            if (key != "claude_code_oauth_token" && key != "allowed_bots" && key != "claude_args" && key != "prompt") print file ":" NR " Claude step has the with: key " key
             block = key
             next
         }

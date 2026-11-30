@@ -1,10 +1,9 @@
 #!/bin/bash
 #
 # Finds the milestone branch for a version, whether it exists only locally,
-# only on origin, or both. start-issue.md previously repeated this
-# local-vs-origin discovery inline (Step 3); start-milestone.md calls this
-# same script when it needs to check whether a milestone branch already
-# exists before creating one.
+# only on origin, or both. start-issue.md and start-milestone.md call this
+# script, so the local-vs-origin discovery has one copy. start-milestone.md
+# uses it to check whether a milestone branch exists before it creates one.
 #
 # Usage: flow-find-milestone-branch <version>
 #   version  Required. E.g. v2.30.4 or milestone/v2.30.4 (the leading

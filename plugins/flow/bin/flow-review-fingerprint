@@ -4,7 +4,7 @@
 # merge base to the working tree, untracked files included. /execute-plan
 # Step 7 records the fingerprint with the review lanes that ran clean.
 # /review-pr skips a lane that is clean at the same fingerprint, so an
-# unchanged diff is not reviewed twice (Registry #2259).
+# unchanged diff is not reviewed twice.
 #
 # Usage: flow-review-fingerprint [base-ref]
 #   base-ref  Optional. The ref to diff against. Defaults to the output of

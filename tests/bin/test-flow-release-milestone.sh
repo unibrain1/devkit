@@ -86,6 +86,11 @@ cat > "$STUB_EXTRA" <<'STUB'
 # An empty poll_state file gives an empty state. A poll_head_only file gives
 # the head with no space and no state.
 # poll_fail makes that call fail with exit 1.
+# head_fail makes the headRefOid read fail with exit 1. mergeable_seq holds
+# one mergeable answer on each line, one for each read. A read after the
+# last line gets the last line. mergeable_n counts the reads. Without
+# mergeable_seq, each read gets the mergeable file. mergeable_fail makes
+# the mergeable read fail with exit 1.
 S="$STUB_STATE"
 echo "$*" >> "$S/calls"
 want_pr="${STUB_PR:-42}"
@@ -126,10 +131,26 @@ case "$*" in
     "pr view $want_pr --json state --jq .state")
         cat "$S/pr_state" ;;
     "pr view $want_pr --json mergeable --jq .mergeable")
-        cat "$S/mergeable" ;;
+        if [ -f "$S/mergeable_fail" ]; then
+            echo "stub gh: simulated mergeable read failure" >&2
+            exit 1
+        fi
+        if [ -f "$S/mergeable_seq" ]; then
+            n=$(( $(cat "$S/mergeable_n" 2>/dev/null || echo 0) + 1 ))
+            echo "$n" > "$S/mergeable_n"
+            answer="$(sed -n "${n}p" "$S/mergeable_seq")"
+            [ -n "$answer" ] || answer="$(tail -n 1 "$S/mergeable_seq")"
+            echo "$answer"
+        else
+            cat "$S/mergeable"
+        fi ;;
     "pr view $want_pr --json mergeCommit --jq .mergeCommit.oid")
         cat "$S/merge_sha" ;;
     "pr view $want_pr --json headRefOid --jq .headRefOid")
+        if [ -f "$S/head_fail" ]; then
+            echo "stub gh: simulated head read failure" >&2
+            exit 1
+        fi
         pr_head_answer || exit 1 ;;
     "pr view $want_pr --json headRefOid,state --jq "*)
         if [ -f "$S/poll_fail" ]; then
@@ -691,6 +712,72 @@ if [ "$STATUSR5" -eq 1 ] && [[ "$OUTR5" == *"after the pull"* ]] \
     pass "Case R5: push during the release -> exit 1 after the pull, nothing pushed or merged"
 else
     fail "Case R5: push during the release" "exit: $STATUSR5 (want 1)" "origin head: $RACE_HEAD" "output: [$OUTR5]"
+fi
+
+# --- Case R6: the head read fails -> exit 2 with the gh error -------------
+# Before the fix, the empty answer gave exit 1 and "A commit landed after
+# the review".
+setup_case caseR6
+REVIEWED="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
+touch "$STATE/head_fail"
+OUTR6="$(run_release --reviewed-sha "$REVIEWED" "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSR6=$?
+if [ "$STATUSR6" -eq 2 ] \
+    && printf '%s' "$OUTR6" | grep -q "cannot read the head commit of PR #${PR}. gh said: stub gh: simulated head read failure" \
+    && ! printf '%s' "$OUTR6" | grep -q 'A commit landed after the review' \
+    && git -C "$ORIGIN" cat-file -e "milestone/${VERSION}:${NOTES_REL}" 2>/dev/null \
+    && ! grep -q '^pr merge' "$STATE/calls"; then
+    pass "Case R6: head read fails -> exit 2 with the gh error, nothing pushed or merged"
+else
+    fail "Case R6: head read fails" "exit: $STATUSR6 (want 2)" "output: [$OUTR6]"
+fi
+
+# --- Case U1: mergeable UNKNOWN twice, then MERGEABLE -> released ---------
+setup_case caseU1
+printf 'UNKNOWN\nUNKNOWN\nMERGEABLE\n' > "$STATE/mergeable_seq"
+OUTU1="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSU1=$?
+WHYU1="$(check_released)"
+if [ "$STATUSU1" -eq 0 ] && [ -z "$WHYU1" ] \
+    && [ "$(cat "$STATE/mergeable_n")" -eq 3 ] \
+    && [ "$(grep -c '^3$' "$STATE/sleeps")" -eq 2 ] \
+    && [ "$(wc -l < "$STATE/sleeps" | tr -d ' ')" -eq 2 ]; then
+    pass "Case U1: mergeable UNKNOWN twice -> 3 reads, 2 sleeps of 3 s, released"
+else
+    fail "Case U1: mergeable UNKNOWN twice" "exit: $STATUSU1 (want 0)" "check: $WHYU1" \
+        "reads: $(cat "$STATE/mergeable_n" 2>/dev/null) (want 3)" \
+        "sleeps: $(tr '\n' ' ' < "$STATE/sleeps" 2>/dev/null) (want 3 3)" "output: [$OUTU1]"
+fi
+
+# --- Case U2: mergeable stays UNKNOWN -> exit 2 after 10 reads ------------
+setup_case caseU2
+echo UNKNOWN > "$STATE/mergeable_seq"
+OUTU2="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSU2=$?
+if [ "$STATUSU2" -eq 2 ] \
+    && printf '%s' "$OUTU2" | grep -q 'mergeable is still UNKNOWN after 10 reads' \
+    && [ "$(cat "$STATE/mergeable_n")" -eq 10 ] \
+    && [ "$(wc -l < "$STATE/sleeps" | tr -d ' ')" -eq 9 ] \
+    && ! grep -q '^pr merge' "$STATE/calls"; then
+    pass "Case U2: mergeable stays UNKNOWN -> exit 2 after 10 reads and 9 sleeps, nothing merged"
+else
+    fail "Case U2: mergeable stays UNKNOWN" "exit: $STATUSU2 (want 2)" \
+        "reads: $(cat "$STATE/mergeable_n" 2>/dev/null) (want 10)" \
+        "sleeps: $(wc -l < "$STATE/sleeps" 2>/dev/null) (want 9)" "output: [$OUTU2]"
+fi
+
+# --- Case U3: the mergeable read fails -> exit 2 with the gh error --------
+setup_case caseU3
+touch "$STATE/mergeable_fail"
+OUTU3="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSU3=$?
+if [ "$STATUSU3" -eq 2 ] \
+    && printf '%s' "$OUTU3" | grep -q "cannot read the mergeable state of PR #${PR}. gh said: stub gh: simulated mergeable read failure" \
+    && [ ! -s "$STATE/sleeps" ] \
+    && ! grep -q '^pr merge' "$STATE/calls"; then
+    pass "Case U3: mergeable read fails -> exit 2 with the gh error, no sleep, nothing merged"
+else
+    fail "Case U3: mergeable read fails" "exit: $STATUSU3 (want 2)" "output: [$OUTU3]"
 fi
 
 # --- Merge method: main's protection selects --merge or --squash --------

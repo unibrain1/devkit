@@ -46,8 +46,6 @@ Each `gh issue close` in the flow commands gives a reason. With no reason, GitHu
 
 When the issue has a milestone, run the milestone edit as its own command, directly before the close. Run the close only after that edit succeeds.
 
-`tests/commands/test-issue-close-reasons.sh` fails when a close in `plugins/flow/commands/` has no reason, or when a cull close has no milestone step directly before it.
-
 ## Comment markers
 
 The flow commands read these comments. Write them in this exact form.

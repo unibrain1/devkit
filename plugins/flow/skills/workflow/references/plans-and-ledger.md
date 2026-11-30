@@ -12,37 +12,27 @@ The `plans` key names the plans folder. The folder must be git-ignored.
 
 ### Plan header
 
-| Field | Values |
-| --- | --- |
-| Status | `Draft — pending approval`, `Approved — ready for /execute-plan`, `Implemented — pending commit/PR`. `flow-check-plan-state` matches the approved text exactly. |
-| Risk flag | `**Risk flag:** yes` or `**Risk flag:** no`. See `build.md`, "The plan gate". |
-| Milestone | The milestone name, or `none (hotfix)` |
-| PR base | The branch the PR targets. `main` for a hotfix. |
+The header fields and the template are in `plan-file.md`. The `Status` value is `Draft — pending approval`, `Approved — ready for /execute-plan`, or `Implemented — pending commit/PR`. `flow-check-plan-state` matches the approved text exactly. A hotfix plan also has a `**PR base:**` line.
 
 ### Plan sections
 
-| Section | Content |
-| --- | --- |
-| `## Acceptance criteria` | `- [ ]` lines. Copied from the issue. |
-| `## Not doing` | Refused edge cases and nearby ideas. At least one line. |
-| `## Implementation Checklist` | The work items. Ticked as done. |
-| `## Ledger items` | Open ledger items for the files the plan edits. |
-| `## Found in passing` | Finds fixed in this PR. Also `Considered, dropped: <reason>` lines. |
-| `## Deviation` / `## Approved deviation` | See `build.md`, "Deviation". |
-| `## Review decisions` | Declined review findings. See `review.md`. |
-| Review fingerprint line | Written by `flow-review-fingerprint`. Names the clean review lanes. |
+The section list is in `plan-file.md`, "Template". Other files write three parts:
+
+- `## Deviation` and `## Approved deviation`: see `build.md`, "Deviation".
+- `## Review decisions`: declined review findings. See `review.md`.
+- The review fingerprint line: written by `flow-review-fingerprint`. It names the clean review lanes.
 
 ## Cleanup ledger
 
 The `ledger` key names the cleanup ledger file. A cleanup find does not get its own issue. It goes in the ledger.
 
-The ledger has one heading per file. Each open item is one `- [ ]` line under its file heading.
+The ledger has one heading per file. Each open item is one `- [ ]` line under it.
 
 - Add an item: edit the file. Put the line under the file heading. Add the heading in path order if none exists. Do not add an item whose text already exists. Put the edit in the PR of the current branch.
 - Fix an item: remove its line in the PR that fixes it. Remove the file heading too, when no items remain. The file holds no `- [x]` lines. Git history is the record.
 - Find the items for a change: `git diff --name-only <base>..HEAD | flow-ledger-items-for-files`. It prints `path: item text`.
 - Move or remove a file only with its ledger group. Remove the file heading in the same change.
-- Drop a cleanup find that has no named benefit. Do not record it. `/flow:found` writes `Considered, dropped: <reason>` in the plan. A later review then does not raise the find again.
+- Drop a cleanup find that has no named benefit. `/flow:found` writes `Considered, dropped: <reason>` in the plan, so a later review does not raise it again.
 
 Each command uses the ledger at one step:
 

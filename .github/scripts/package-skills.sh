@@ -2,7 +2,7 @@
 #
 # Checks each skill in plugins/brain/skills/ against the claude.ai upload
 # rules, then zips it to dist/<skill>.skill. A .skill file is a zip file.
-# The claude.ai upload refuses the .zip extension. Jim uploads each file at
+# The claude.ai upload refuses the .zip extension. The maintainer uploads each file at
 # claude.ai -> Settings -> Plugins -> <skill> -> ... -> Upload new version,
 # so the desktop and phone apps get the skills. The checks run here because
 # claude.ai refuses a bad upload only after the upload, for example an XML

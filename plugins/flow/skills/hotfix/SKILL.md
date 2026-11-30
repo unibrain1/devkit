@@ -12,6 +12,10 @@ exposure exists.
    issue, use `/flow:found`, which records the paused issue.
 2. Run `/flow:start-issue <N> --hotfix`. It branches from `main`. The
    per-issue commands then run as usual, with PR base `main`.
+   - The command stops before the branch when the next patch version is
+     taken: an open milestone or a `milestone/*` branch on `origin` has
+     that version. The hotfix tag would collide with the milestone. Change
+     the milestone version first.
    - If the project has a `milestone_setup` key, the app holds its own
      version. In the hotfix PR, set that version by hand to the next patch
      version: the newest `vX.Y.Z` tag on `origin/main`, with the patch
