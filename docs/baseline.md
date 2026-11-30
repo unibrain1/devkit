@@ -59,6 +59,25 @@ A public repo also turns on secret scanning and push protection in its
 settings. GitHub gives both at no cost to a public repo. In a public repo,
 trufflehog and push protection both run.
 
+### False alarms
+
+When a scanner fails a PR for a value that is not a secret, do these steps:
+
+- **GitGuardian.** Open the incident from the link in the
+  `gitguardian[bot]` comment on the PR. Select **Ignore** and give the
+  reason, for example "False positive" or "Test credential". Then run the
+  `GitGuardian Security Checks` check again, or push a new commit. The PR
+  has no skip button, so the dashboard is the only path.
+- **GitGuardian, a false alarm that comes back.** Add a rule in the
+  workspace settings, under Secrets: **Filepath exclusions** (for example a
+  folder of test fixtures) or **Pattern exclusions** (one known fake
+  value). A rule applies to all repos in the workspace, so keep it narrow.
+- **trufflehog.** Add the comment `trufflehog:ignore` on the line of the
+  value, for example `api_key = "abc123"  # trufflehog:ignore`. With
+  `--only-verified`, trufflehog fails only for a secret that is live now.
+  So a trufflehog failure is almost always a real secret: revoke and
+  rotate it. Do not ignore it.
+
 ## Needed checks
 
 These checks must pass before a merge:
@@ -91,7 +110,12 @@ Each repo needs these GitHub Apps:
   High finding with High confidence. The check stops a merge only when it
   is a needed check (see "Merge gate rule").
 - **GitGuardian.** It scans each push and each PR for secrets, and runs
-  the `GitGuardian Security Checks` check.
+  the `GitGuardian Security Checks` check. It posts a comment on the PR
+  with the type, file, commit, and line of each secret. The workspace
+  setting (Settings → Integrations → GitHub → Check runs) must be
+  "Blocking pull request (Failed on GitHub)", with the skip action buttons
+  off. In the "Non-blocking" mode the check ends as `neutral`, and GitHub
+  branch protection counts `neutral` as a pass.
 
 An app does not add a new repo automatically. The owner adds each repo in each
 app, in the app's settings.
