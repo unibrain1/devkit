@@ -176,7 +176,8 @@ If the checkout or the pull fails, stop and report the error.
 If the `milestone_checks` key is absent, add "milestone_checks: no key in
 .claude/project.md" to the skipped list. Go to Step 3.6.
 
-Run the value of `milestone_checks` as a shell command from the repo root.
+Replace `{version}` in the `milestone_checks` value with `$ARGUMENTS`. Run
+the result as a shell command from the repo root.
 
 - **Exit 0** — the checks pass. Go to Step 3.6.
 - **Non-zero exit** — stop. Show the output. Do not go on. End with plain

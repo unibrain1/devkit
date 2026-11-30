@@ -26,7 +26,7 @@ Read `.claude/project.md` before any step. Read one value with `flow-project-fac
 | `release` | `publish` or `draft`. If it is missing, publish. `draft` makes a draft release that the deploy procedure publishes. |
 | `ledger` | Cleanup ledger file. |
 | `private_paths` | Paths that never enter a commit. |
-| `issue_checks`, `milestone_checks`, `release_checks`, `milestone_setup` | Project commands at fixed steps. A non-zero exit stops the command. |
+| `issue_checks`, `milestone_checks`, `release_checks`, `milestone_setup` | Project commands at fixed steps. A non-zero exit stops the command. In `milestone_checks` and `release_checks`, `{version}` is the milestone version. |
 | `required_checks` | CI check names, separated by commas. Each must pass before `finish-issue` and `release-milestone` merge. |
 
 ## Principles

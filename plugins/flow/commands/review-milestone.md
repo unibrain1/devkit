@@ -160,8 +160,8 @@ git diff --stat main..milestone/$ARGUMENTS
 
 Run the milestone checks again. If the `milestone_checks` key is absent, add
 "milestone_checks: no key in .claude/project.md" to the skipped list and go
-to Step 3. Otherwise, run the value of `milestone_checks` as a shell command
-from the repo root.
+to Step 3. Otherwise, replace `{version}` in the `milestone_checks` value with
+`$ARGUMENTS`. Run the result as a shell command from the repo root.
 
 - **Exit 0** — the checks pass. Proceed to Step 3.
 - **Non-zero exit** — stop. Show the output. A fix is a new commit, and
