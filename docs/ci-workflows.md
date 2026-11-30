@@ -26,7 +26,7 @@ A caller of a devkit reusable workflow picks its ref from this rule:
 | Has outside contributors | A release tag `@vX.Y.Z`, or the commit SHA of that tag with the tag in a comment | `uses: unibrain1/devkit/.github/workflows/claude.yml@v1.4.0` |
 
 With `@main`, a devkit change runs in the repo at the next CI run, with no
-PR in that repo. That is safe when only Jim opens PRs. In a repo with
+PR in that repo. That is safe when only the maintainer opens PRs. In a repo with
 outside contributors, an outside contributor's PR must not run a devkit
 change before a person reviews the change for that repo. So the repo pins
 a release, and one manual PR changes the pin at a milestone boundary. See

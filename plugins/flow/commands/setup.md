@@ -5,8 +5,9 @@ argument-hint: "[--check]"
 
 # Set up flow in this repo
 
-A plugin has no install step, so this command does the job. Run it one time
-in each repo, and again when the SessionStart check says "Run /flow:setup".
+A plugin has no install step, so this command does the job. Run it one
+time in each repo, and again when the SessionStart check says "Run
+/flow:setup".
 
 With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
 
@@ -19,15 +20,15 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
 4. Ask each approval in this command with AskUserQuestion. The options
    are `Approve` and `Stop`. For a list that the user can approve in part
    (Steps 6 and 7), the options are `Approve all`, `Approve some` (the
-   user names them) and `Stop`. Do not ask in plain text.
+   user names them), and `Stop`. Do not ask in plain text.
 
 ## Step 1: Check the repo
 
 1. Run `git rev-parse --show-toplevel`. If it fails, tell the user that
    flow needs a git repo. Stop.
-2. Run `git status --short`. If there are changes to `CLAUDE.md` or
-   `.claude/project.md`, tell the user. Ask with AskUserQuestion if you
-   can continue: `Continue` or `Stop`.
+2. Run `git status --short`. If `CLAUDE.md` or `.claude/project.md` has
+   changes, tell the user. Ask with AskUserQuestion if you can continue:
+   `Continue` or `Stop`.
 
 ## Step 2: Read the current state
 
@@ -52,8 +53,7 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
      for it, show that line.
    - A `stale-running` line means that this session runs an old copy of
      the plugin. Report it with the fix in the line. If the fix is
-     `restart the session`, the install is current, and Step 7 runs no
-     command for it.
+     `restart the session`, Step 7 runs no command for it.
 
 If `$ARGUMENTS` has `--check`, report the six results and stop. A `missing`
 or `stale` line marks the plugins result as `failed`.
@@ -65,18 +65,18 @@ Do this step only if the file does not exist.
 1. Find the likely `test` and `lint` commands. Read only the files that
    exist: `package.json` (scripts), `composer.json` (scripts), `Makefile`,
    `pyproject.toml`, `justfile`, `Taskfile.yml`, and the project's CLAUDE.md.
-2. Show the user your proposal for each of the two keys, with the file that
-   it came from. Ask with AskUserQuestion: `Use these` or `Change them`.
-   For `Change them`, ask for the new values as plain text.
+2. Show your proposal for each of the two keys, with the file that it came
+   from. Ask with AskUserQuestion: `Use these` or `Change them`. For
+   `Change them`, ask for the new values as plain text.
 3. Read the template at `${CLAUDE_PLUGIN_ROOT}/templates/project.md`.
-   Replace `{{test}}` and `{{lint}}` with the confirmed values.
+   Replace `{{test}}` and `{{lint}}` with the chosen values.
 4. Tell the user about the optional keys. Give the link
    <https://github.com/unibrain1/devkit/blob/main/docs/project-md.md>.
    Recommend `plans` and `release_notes`: the issue and milestone commands
    stop without them. Propose `plans` as a git-ignored folder, and check
-   that `.gitignore` covers it. Ask with AskUserQuestion if the user wants
-   to add a key now: `Add keys` or `Skip`. For `Add keys`, ask for the key
-   values as plain text. Add only keys that the user gives.
+   that `.gitignore` covers it. Ask with AskUserQuestion: `Add keys` or
+   `Skip`. For `Add keys`, ask for the key values as plain text. Add only
+   keys that the user gives.
 5. Show the full file content. Write it only after the user approves.
 6. Run `flow-project-check`. If it fails, show the error and fix the file
    with the user.
@@ -86,9 +86,8 @@ Do this step only if the file does not exist.
 Do this step only if Step 2 did not report `current`.
 
 1. Run `flow-claude-block --diff`. Show the full diff to the user.
-2. Tell the user what the block does: it gives every session the branch
-   model, the command order, and the hand-off rule. The full method stays
-   in the `flow:workflow` skill.
+2. Tell the user that the block gives every session the branch model, the
+   command order, and the hand-off rule.
 3. If CLAUDE.md has its own section with the same topic (for example a
    "Developer Workflow" section), name it. Recommend that the user deletes
    it after the block is in place. Do not delete it yourself.
@@ -100,42 +99,36 @@ Do this step only if Step 2 did not report `current`.
 Do this step only if Step 2 found missing labels.
 
 1. Show the missing labels as a table: name, color, description.
-2. Tell the user that the flow commands use these labels, and that this
-   step never changes a label that exists.
+2. Tell the user that this step never changes a label that exists.
 3. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the user
    approves, run `flow-labels --create`. If not, skip this step.
 
 ## Step 6: Add the missing baseline files
 
-The baseline is the set of files that every repo gets: the pre-commit
-config, the Claude callers, the secrets-scan caller, and the Dependabot
-config. Do this step only if Step 2 found a `missing` or a `different`
-line.
+The baseline is the set of files that every repo gets. Do this step only
+if Step 2 found a `missing` or a `different` line.
 
 1. If Step 2 found no `missing` line, go to item 7.
 2. Show each `missing` file as a list.
-3. Tell the user that this step only adds missing files. It never changes
-   a file that exists.
+3. Tell the user that this step never changes a file that exists.
 4. Ask for approval with AskUserQuestion: `Approve all`, `Approve some`, or
    `Stop`. For `Approve some`, the user names the files in `Other`.
 5. If the user approves one or more files, run
    `flow-baseline --apply <path>...` with only the approved paths.
    If not, skip the copy.
-6. If `flow-baseline --apply` exits 1 or 2, show its output. Record the
-   baseline as failed. Do not run it again.
-   If it exits 3, show its output. Read the `Wrote:` list in stderr. If
-   the list is `none`, record the baseline as failed. Otherwise, record a
-   partial write with the files in the list. Do not run it again.
-   Any other exit code is an error. Show the output, and record the
-   baseline as failed.
+6. Do not run `flow-baseline --apply` again after a failure.
+   - Exit 1, 2, or any other code: show its output. Record the baseline as
+     failed.
+   - Exit 3: show its output. Read the `Wrote:` list in stderr. If the
+     list is `none`, record the baseline as failed. Otherwise, record a
+     partial write with the files in the list.
 7. Show each `different` file as a list. Tell the user to compare each
    one with the baseline file. Do not change a `different` file.
 
 ## Step 7: Install or update the enabled plugins
 
-An enabled plugin that is not installed does not load. A stale plugin
-loads an old version. Do this step only if Step 2 found a `missing` line,
-a `stale` line, or a `stale-running` line with a `claude plugin` fix.
+Do this step only if Step 2 found a `missing` line, a `stale` line, or a
+`stale-running` line with a `claude plugin` fix.
 
 1. Show the `fix:` command of each `missing` and `stale` line, and of each
    `stale-running` line with a `claude plugin` fix:
@@ -157,14 +150,13 @@ a `stale` line, or a `stale-running` line with a `claude plugin` fix.
      can leave it with no cache (design section 5).
 2. Tell the user that the list comes from `enabledPlugins` in this repo's
    `.claude/settings.json`. Name the marketplace of each plugin: the part
-   after `@`. The command gets the plugin from that marketplace. If this
-   repo's `.claude/settings.json` has
+   after `@`. If this repo's `.claude/settings.json` has
    `extraKnownMarketplaces.<mkt>.source`, show its `repo` or `url` value.
    Tell the user that this repo sets that marketplace source.
 3. Tell the user that the install writes `.claude/settings.json` again, in
    its own key order.
 4. Ask for approval. Use AskUserQuestion with the options `Approve all`,
-   `Approve some` and `Stop`. For `Approve some`, the user names the
+   `Approve some`, and `Stop`. For `Approve some`, the user names the
    commands in `Other`.
 5. Run each approved command. If a run is blocked, give the user the
    command to run with the `!` prefix. If a command fails, show its
@@ -198,10 +190,9 @@ a `stale` line, or a `stale-running` line with a `claude plugin` fix.
 
    Each `jq -S` writes the content with sorted keys to a temp file. The
    `git checkout` runs only when both `jq` commands exit 0 and the two
-   files are equal. Then only the key order changed, and the
-   `git checkout` discards the change. If the `diff` shows a difference,
-   show it to the user. If the compare fails, show its error. In these two
-   cases, do not change the file.
+   files are equal. Then only the key order changed. If the `diff` shows a
+   difference, show it to the user. If the compare fails, show its error.
+   In these two cases, do not change the file.
 8. Tell the user to run `/reload-plugins`. The plugins load after it.
 
 ## Step 8: Report
@@ -223,10 +214,9 @@ Print a short report:
   these steps:
   1. Run `pre-commit install` in the repo.
   2. Add the repo in the Semgrep GitHub App and in the GitGuardian GitHub
-     App. Jim adds each repo in each app.
+     App. The user adds each repo in each app.
   3. Install the Claude GitHub App on the repo.
-  4. Add the `CLAUDE_CODE_OAUTH_TOKEN` repo secret. The Claude callers need
-     it.
+  4. Add the `CLAUDE_CODE_OAUTH_TOKEN` repo secret.
   5. If the repo is public, turn on secret scanning and push protection.
      Set the needed checks in branch protection. Run
      `flow-repo --visibility` to get the visibility.
@@ -234,7 +224,7 @@ Print a short report:
      `.claude/project.md`.
 
   Tell the user that Claude does not review the PR that adds the Claude
-  review caller. The caller is not on `main` yet. See the
+  review caller, because the caller is not on `main` yet. See the
   main-match rule in
   <https://github.com/unibrain1/devkit/blob/main/docs/design.html#main-match>.
 - Skipped steps: each step that you skipped, with the reason.

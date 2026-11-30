@@ -3,7 +3,7 @@
 # Counts the milestones in progress and applies the milestone limit rule
 # (design section 4). A milestone is in progress when its milestone/* branch
 # exists on origin. Open GitHub milestones are plans, not work in progress,
-# so they do not count: Registry had 13 open milestones and no branch.
+# so they do not count, also when many are open and none has a branch.
 #
 # Usage: flow-milestone-count [--check]
 #   (none)   Print the number of milestone/* branches on origin.

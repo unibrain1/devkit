@@ -7,7 +7,6 @@ A Claude workflow on a branch must match the copy on `main`. Otherwise it does n
 - GitHub runs only the workflow file on the default branch for `comment`, `issue`, `schedule`, and `pull_request_target` events. A branch copy never runs.
 - A `workflow_dispatch` workflow must exist on the default branch.
 - `claude-code-action` compares the workflow file on the PR head with the copy on the default branch. If they differ, the action skips the review.
-- In one project, a PR that edited the review workflow was never reviewed by Claude.
 
 ## Workflow parity
 

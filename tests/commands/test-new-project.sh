@@ -27,8 +27,8 @@
 # and ask for approval before it runs a plugin command.
 # docs/settings-template.md must name `flow-plugins --status`.
 #
-# The command count check: the commands folder must hold 17 commands,
-# CLAUDE.md must say 17, and docs/command-conventions.md must name
+# The command count check: the commands folder must hold 16 commands,
+# CLAUDE.md must say 16, and docs/command-conventions.md must name
 # new-project.
 #
 # Each check also runs against a copy with one fact broken. The check must
@@ -360,13 +360,13 @@ bad_setup() {
 }
 
 # bad_counts <commands-dir>
-# Prints a line when the command count is not 17 in the folder and in
+# Prints a line when the command count is not 16 in the folder and in
 # CLAUDE.md, or when the conventions doc does not name new-project.
 bad_counts() {
     local count
     count=$(find "$1" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')
-    [ "$count" = 17 ] || echo "the folder has $count commands"
-    grep -qF 'The 17 `/flow:` commands' "$CLAUDE_MD" || echo "CLAUDE.md does not say 17 commands"
+    [ "$count" = 16 ] || echo "the folder has $count commands"
+    grep -qF 'The 16 `/flow:` commands' "$CLAUDE_MD" || echo "CLAUDE.md does not say 16 commands"
     grep -q 'new-project' "$CONVENTIONS_DOC" || echo "command-conventions.md does not name new-project"
 }
 
@@ -427,7 +427,7 @@ else
     fail "flow-template --list gives the same family order" "got '$got'"
 fi
 check "setup.md has the plugin step" "$(bad_setup "$SETUP")"
-check "the command count is 17 and the docs agree" "$(bad_counts "$COMMANDS_DIR")"
+check "the command count is 16 and the docs agree" "$(bad_counts "$COMMANDS_DIR")"
 
 # --- Fixtures: each check can fail ---
 

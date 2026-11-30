@@ -1,6 +1,7 @@
 ---
 description: Start work on a GitHub issue within a milestone workflow
 model: opus
+argument-hint: "<issue-number> [--hotfix]"
 ---
 
 # GitHub Issue Workflow Command
@@ -9,8 +10,8 @@ model: opus
 
 1. Run `flow-project-check`. If it fails, show its output. Tell the user to
    fix `.claude/project.md` or run `/flow:setup`. Stop.
-2. Read each fact that this command needs with `flow-project-fact <key>`.
-   This command needs these keys:
+2. Read each fact with `flow-project-fact <key>`. This command needs these
+   keys:
    - `plans` — the plan folder. This command writes the plan file there. If
      the key is absent, tell the user to add `plans` to
      `.claude/project.md`. Stop.
@@ -43,76 +44,42 @@ In this file, `<plans>` is the value of the `plans` key.
 Do this right after Step 0. If this conversation already holds work on a
 different issue or milestone, say so as plain text and recommend: "Run
 `/clear`, then type `/flow:start-issue $ARGUMENTS` again." Then stop.
-Continue here only if the user replies that they want to. Do not use a menu:
-no option can run `/clear` for the user. The reason is in the `flow:workflow`
-skill, `SKILL.md`, "Hand-offs between commands". If the conversation holds
-no earlier work, say nothing and continue.
+Continue only if the user replies that they want to. Do not use a menu, because no option can run `/clear` (the `flow:workflow`
+skill, `SKILL.md`, "Hand-offs between commands"). If the conversation holds
+no earlier work, say nothing.
 
 ## Hotfix mode
 
-`/flow:start-issue <NUMBER> --hotfix` starts an issue on the hotfix track:
-production is broken, data is at risk, or there is a security exposure (the
+`/flow:start-issue <NUMBER> --hotfix` starts an issue on the hotfix track.
+`/flow:found` and `/flow:new-issue` send issues here. The rules are in the
 `flow:workflow` skill, `references/interrupts.md`, "Interrupts and the
-hotfix track"). Two commands send these issues here. `/flow:found` sends an
-emergency found during work on another issue. `/flow:new-issue` sends one
-with the `signal:defect` label when no issue is in progress. Without
-`--hotfix`, the command runs in milestone mode.
+hotfix track". Without `--hotfix`, the command runs in milestone mode.
 
-A hotfix issue that `/flow:found` creates has a `Paused for hotfix: #<N>`
-line in its body. That line names the paused issue. It is not a combine
-group or a scope-down. Ignore it in Step 2.
+A hotfix issue from `/flow:found` has a `Paused for hotfix: #<N>` line in
+its body. It is not a combine group or a scope-down. Ignore it in Step 2.
 
-In hotfix mode:
-
-- Step 3 branches from an up-to-date `origin/main`, not from a `milestone/*`
-  branch. The open milestone stays sealed.
-- Step 3 stops before the branch when an open milestone or a
-  `milestone/*` branch on `origin` has the hotfix version
-  (`flow-check-hotfix-version`).
-- The branch name uses the same prefixes as milestone mode (Step 3, item 4).
-  Other commands get the issue number from `issue/`, `bug/` and `feature/`
-  branch names, so the PR base `main` marks the hotfix, not the prefix.
-- The plan file sets the milestone to `none (hotfix)` and adds a
-  **PR base** line of `main` (Step 9). The issue gets no release-notes
-  entry.
-- Step 2 does not do the readiness check. Step 9 writes the acceptance
-  criteria in the plan and posts them to the issue body when the user
-  approves the plan.
-- Step 9 does not pull cleanup-ledger items.
-- The plan gate checks (Step 9) are the same as in milestone mode.
+In hotfix mode, Step 2 skips the readiness check, Step 3 branches from
+`origin/main`, and Step 9 skips the ledger items. The plan gate checks are
+the same as in milestone mode.
 
 ---
 
 ## Step 0b: Defer TaskList Until Tier Is Known
 
-Do NOT create tasks yet. Fetch the issue (Step 2) and assess complexity tier
-first. After Step 2, create only the tasks that apply to the determined tier:
+Do not create tasks yet. Fetch the issue (Step 2) and assess the tier
+first. Then create the tasks for that tier. Set each to `in_progress` and
+`completed` as you work.
 
-- **Small** (1-2 files, clear scope): 5 tasks — fetch issue + assess, branch +
-  mark in progress, explore, write + approve plan file, final summary
-- **Medium** (3-5 files, some ambiguity): 6 tasks — fetch issue + assess,
-  branch + mark in progress, explore, PM refinement, write + approve plan
-  file, final summary
-- **Large** (new subsystem, schema changes, cross-cutting): 7 tasks — all of
-  the above plus a separate documentation-plan step
-
-Set each to `in_progress`/`completed` as you progress.
-
-This command helps you start working on a GitHub issue within a milestone
-workflow by creating a branch, entering plan mode, and developing an
-implementation plan with continuous clarifying questions. It ends by writing
-an approved plan file to `<plans>/issues/` — implementation happens
-afterward, in a separate command, `/flow:execute-plan`, which reads that
-file. Specialized agents are invoked as needed throughout the research and
-planning workflow below. `/flow:execute-plan` invokes its own separate set
-for implementation.
+- **Small:** 5 tasks — fetch issue + assess, branch + mark in progress,
+  explore, write + approve plan file, final summary.
+- **Medium:** 6 tasks — the Small tasks plus PM refinement.
+- **Large:** 7 tasks — the Medium tasks plus a documentation-plan step.
 
 ## Available Agents
 
-Launch agents via the Task tool. Use parallel instances when work can be partitioned.
-This command's scope is research and planning only — it does not implement, so
-`flow:software-developer` and post-implementation `flow:senior-architect` review are not
-used here. See `/flow:execute-plan`'s own agent table for those.
+Launch agents with the Task tool. Use parallel instances when work can be
+split. This command only plans. Do not use `flow:software-developer` or
+`flow:senior-architect` here.
 
 | Agent | `subagent_type` | Model | Use When |
 | --- | --- | --- | --- |
@@ -123,68 +90,52 @@ used here. See `/flow:execute-plan`'s own agent table for those.
 | Technical Documentation Writer | `flow:technical-documentation-writer` | `haiku` | Documentation-plan scoping |
 | General Purpose | `general-purpose` | `haiku` | Multi-step research |
 
-**Scale agent usage to issue complexity** — see tiers below. Over-invoking agents is waste.
-**Skip** the docs-scoping consult for internal refactoring; the test-strategy consult for docs-only changes.
+Scale agent use to the tier. Skip the docs-scoping consult for internal
+refactoring, and the test-strategy consult for docs-only changes.
 
 ## Issue Complexity Tiers
 
-Assess complexity immediately after fetching the issue. Choose the tier and follow its workflow.
+Assess the tier right after you fetch the issue.
 
 | Tier | Profile | Agent pattern |
 | --- | --- | --- |
-| **Small** | 1-2 files, clear scope, explicit acceptance criteria, no DB/security changes | 1 Explore → write plan file |
+| **Small** | 1-2 files, clear scope, explicit acceptance criteria, no DB/security changes | 1 Explore → write plan file. Skip the PM agent and parallel Explore agents |
 | **Medium** | Feature, 3-5 files, some ambiguity, or touches DB/auth | 1-2 Explore → PM (if scope unclear) → Plan → test-strategy consult → write plan file |
 | **Large** | New subsystem, schema changes, cross-cutting concern, or significant ambiguity | Full workflow below |
-
-For Small issues skip: PM agent, parallel Explore agents.
-This command never launches `flow:senior-architect` — architecture/security review
-of actual code happens in `/flow:execute-plan`, after implementation, not here.
 
 ## Workflow Steps
 
 ### Step 1: Ask for Issue Number (if not provided)
 
-`$ARGUMENTS` holds the issue number and, for hotfix mode, `--hotfix` (see
-"Hotfix mode"). If the user didn't provide an issue number, ask:
-
-"Which GitHub issue would you like to work on? Please provide the issue number."
-
-Wait for their response before proceeding.
+`$ARGUMENTS` holds the issue number and, for hotfix mode, `--hotfix`. If
+the user gave no issue number, ask: "Which GitHub issue would you like to
+work on? Please provide the issue number." Wait for the answer.
 
 ### Step 2: Fetch Issue Details
 
-Once you have the issue number, fetch the issue details with its comments:
+Fetch the issue with its comments:
 
 ```bash
 gh issue view ISSUE_NUMBER -R <repo> --comments
 ```
 
-Display a summary of the issue including:
-
-- Title
-- Current state
-- Labels
-- Milestone (if any)
-- Description
-- Comments from `/flow:plan-milestone`: a scope-down (the scope that
-  planning approved) and a combine group
-
-A scope-down comment changes the scope. Plan against the scope-down, not
-the original description.
+Show a summary: title, state, labels, milestone, description, and the
+`/flow:plan-milestone` comments.
+Plan against a scope-down comment, not the original description.
 
 **Combine group.** If a comment says `Combine into one PR with #A, #B`, stop
 before you branch. Ask with AskUserQuestion: `Start the combined scope` (one
 branch and one plan that cover all the listed issues) or
 `Proceed with #ISSUE_NUMBER alone`. Record the choice in the plan header (Step 9). For the
-combined scope, read each listed issue with its comments too. If a plan
+combined scope, read each listed issue with its comments. If a plan
 file for this issue already exists (Step 2.5), its `**Combine group:**` line
 holds the choice. Do not ask again.
 
 **Readiness check (milestone mode only).** `/flow:plan-milestone` admits
 an issue to a milestone. It writes an `## Acceptance criteria` section in
 the issue body and applies `status:ready`. The check accepts a `##` or
-`###` heading for this section. `/flow:new-issue` and
-`/flow:found` write no acceptance criteria. Check the three marks:
+`###` heading. `/flow:new-issue` and `/flow:found` write none. Check the
+three marks:
 
 ```bash
 gh issue view ISSUE_NUMBER -R <repo> --json milestone,labels,body \
@@ -202,31 +153,26 @@ it again.
   `/flow:plan-milestone <version>` to scope it, or type
   `/flow:start-issue ISSUE_NUMBER --hotfix` if it is an emergency."
 - **`milestone` is a release, and `status_ready` is `false`** —
-  `/flow:plan-milestone` does not take an issue that is already in a release
-  milestone. `/flow:start-milestone` scopes the unsealed issues of a
-  milestone. Ask with AskUserQuestion:
+  `/flow:start-milestone` scopes the unsealed issues of a milestone.
+  `/flow:plan-milestone` does not take them. Ask with AskUserQuestion:
   `Stop — scope it with /flow:start-milestone <milestone>` (recommended) or
   `Write the acceptance criteria at the plan gate`. On the first option,
   stop. Tell the user: "Type `/flow:start-milestone <milestone>`. Then type
   `/flow:start-issue ISSUE_NUMBER`." Put the `milestone` value in place of
   `<milestone>`. On the second option, continue as for the next case.
 - **Only `acceptance_criteria` is `false`** — the issue has `status:ready`,
-  so `/flow:plan-milestone` and `/flow:start-milestone` do not scope it
-  again. Ask with AskUserQuestion: `Write the acceptance criteria at the plan
-  gate` (recommended) or `Stop`. On `Stop`, tell the user: "Add an
-  `## Acceptance criteria` section (or a `###` heading) to the issue body.
-  Then type `/flow:start-issue ISSUE_NUMBER`." On the first option, continue. Step 9
-  writes the criteria in the plan, and posts them to the issue body when
-  the user approves the plan.
+  so no command scopes it again. Ask with AskUserQuestion: `Write the
+  acceptance criteria at the plan gate` (recommended) or `Stop`. On `Stop`,
+  tell the user: "Add an `## Acceptance criteria` section (or a `###`
+  heading) to the issue body. Then type `/flow:start-issue ISSUE_NUMBER`."
+  On the first option, continue. Step 9 writes the criteria in the plan and
+  posts them to the issue body when the user approves the plan.
 
 In hotfix mode, do not do this check. A hotfix has no milestone by design.
-Step 9 writes the acceptance criteria in the plan, and posts them to the
-issue body when the user approves the plan.
 
 ### Step 2.5: Resume an Existing Plan
 
-A previous run may have created the branch and written the plan. Check for
-both:
+Check for an earlier plan and branch:
 
 ```bash
 find <plans>/issues -maxdepth 1 -name 'issue-ISSUE_NUMBER-*.md' 2>/dev/null
@@ -234,35 +180,11 @@ git branch --list '*/ISSUE_NUMBER-*'
 git ls-remote --heads origin '*/ISSUE_NUMBER-*'
 ```
 
-- **No plan file, and no issue branch** — this is a new start. Go to
-  Step 3.
-- **No plan file, but an issue branch locally or on `origin`** — an earlier
-  run stopped before Step 9. Do these steps:
-  1. If the issue branch is already checked out, go to item 3.
-  2. Run `git status --porcelain`. If it prints anything, stop, as in
-     Step 3. Check out the branch. If it is only on `origin`, run
-     `git checkout -b BRANCH_NAME origin/BRANCH_NAME`.
-  3. Do Step 4.5. The earlier run may have stopped before it. Its commands
-     are safe to run again.
-  4. Go to Step 5. Use this branch name in the plan (Step 9). Hotfix mode
-     comes from `--hotfix` in `$ARGUMENTS`, as on a new start.
-- **A plan file, and an issue branch locally or on `origin`** — resume. Do
-  these steps:
-  1. If the issue branch is already checked out, go to item 3. Uncommitted
-     changes are allowed here: `/flow:execute-plan` leaves its work
-     uncommitted when it stops on a deviation.
-  2. Run `git status --porcelain`. If it prints anything, stop, as in
-     Step 3. Check out the branch. If it is only on `origin`, run
-     `git checkout -b BRANCH_NAME origin/BRANCH_NAME`.
-  3. Read the plan's `**Status:**` line. If it is `Approved — ready for
-     /execute-plan` or later, tell the user to type `/flow:execute-plan
-     ISSUE_NUMBER` and stop.
-  4. Otherwise (`Draft — pending approval`), do not do Steps 3 to 8 again.
-     Go to Step 9 and present the existing plan file for approval. Keep its
-     content. Step 9 changes only these parts: the deviation merge, the
-     ledger items, the risk flag, and the gate checks. If the plan has a
-     `## Deviation` section, show it first: it is the change that
-     `/flow:execute-plan` asks you to approve.
+- **No plan file, and no issue branch** — a new start. Go to Step 3.
+- **An issue branch locally or on `origin`, with or without a plan file** —
+  an earlier run stopped. Read
+  `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/plan-file.md`,
+  "Resume an existing plan", and follow it for the case.
 - **A plan file, but no issue branch** — tell the user that the plan file
   exists. Ask with AskUserQuestion: `Use the existing plan` or `Replace the
   plan`. Then go to Step 3. On `Use the existing plan`, create the branch
@@ -285,8 +207,8 @@ git status --porcelain
 ```
 
 If this prints anything, stop. Steps 3 and 4 switch branches, and local
-changes would move onto the new issue branch with them. Tell the user to
-commit or stash the changes, then type `/flow:start-issue $ARGUMENTS` again.
+changes would move onto the new issue branch. Tell the user to commit or
+stash the changes, then type `/flow:start-issue $ARGUMENTS` again.
 
 **In hotfix mode**, do not use a milestone branch. Skip items 1–3 below and
 do this instead:
@@ -297,9 +219,8 @@ git describe --tags --abbrev=0 --match 'v*' origin/main
 git log --oneline <tag>..origin/main
 ```
 
-The fetch brings the release tags too. Without them, `git describe` can
-print an old release tag. If the fetch or `git describe` fails, stop and
-show its stderr.
+The fetch brings the release tags. Without them, `git describe` can print
+an old tag. If the fetch or `git describe` fails, stop and show its stderr.
 
 Put the tag that `git describe` prints in place of `<tag>`. Then check
 that the hotfix tag is free, before you make the branch:
@@ -310,8 +231,7 @@ flow-check-hotfix-version <tag>
 
 The script adds one to the patch number of `<tag>`. It stops when a
 `milestone/<next tag>` branch is on `origin`, or when an open milestone has
-the next version. `flow-release-hotfix` runs the same check at the tag
-step.
+the next version.
 
 - **Exit 0** — the hotfix tag is free. The script prints it. Continue.
 - **Exit 1** — stop. Do not make the branch. Show the stderr.
@@ -340,16 +260,14 @@ In milestone mode, the user must already be on a `milestone/*` branch
    ```
 
 2. **If on a `milestone/*` branch**, use it as the base. Extract the version
-   from the branch name (e.g., `milestone/v2.17.0` -> `v2.17.0`). Update it
-   from `origin` before you branch:
+   from the branch name (`milestone/v2.17.0` -> `v2.17.0`). Update it before you branch:
 
    ```bash
    git pull --ff-only origin milestone/vX.Y.Z
    ```
 
-   If the pull fails, the local branch has commits that `origin` does not
-   have, or the two branches diverged. Stop and show the user the error. Do
-   not merge or reset.
+   If the pull fails, the local branch has commits that `origin` lacks, or
+   the branches diverged. Stop and show the error. Do not merge or reset.
 
 3. **If NOT on a `milestone/*` branch**, check if exactly one exists locally:
 
@@ -366,22 +284,19 @@ In milestone mode, the user must already be on a `milestone/*` branch
 
      If the pull fails, stop and show the user the error, as in item 2.
 
-   - **If zero or multiple exist locally**, resolve which one applies with
-     `flow-find-milestone-branch <version>`. It also checks `origin`
-     directly. A local-only check can miss a branch that exists on `origin`,
-     for example in a setup where several clones share one `origin`. If you
-     don't yet know `<version>`, ask the user which milestone this issue
-     belongs to first. Ask with AskUserQuestion. If the issue has a
-     milestone from Step 2, put it first, with `(Recommended)` in its label.
+   - **If zero or multiple exist locally**, resolve the branch with
+     `flow-find-milestone-branch <version>`. It also checks `origin`. If you
+     do not know `<version>`, ask the user which milestone this issue
+     belongs to. Ask with AskUserQuestion. Put the milestone from
+     Step 2 first, with `(Recommended)` in its label.
 
      ```bash
      flow-find-milestone-branch vX.Y.Z
      ```
 
      - **Exit 0** — printed `milestone/vX.Y.Z` exists (locally, on `origin`,
-       or both). If it's not checked out locally yet, fetch and check it out
-       (do not create a `git worktree` pointing at another local clone —
-       pull from `origin`):
+       or both). If it is not checked out locally yet, fetch and check it
+       out. Do not create a `git worktree`.
 
        ```bash
        git fetch origin milestone/vX.Y.Z
@@ -400,17 +315,15 @@ In milestone mode, the user must already be on a `milestone/*` branch
      again."
 
 4. **Branch naming**: Use the issue labels to determine the branch prefix:
-   - `bug` label -> `bug/ISSUE_NUMBER-short-description`
-   - `enhancement` or `feature` label -> `feature/ISSUE_NUMBER-short-description`
+   - `bug` -> `bug/ISSUE_NUMBER-short-description`
+   - `enhancement` or `feature` -> `feature/ISSUE_NUMBER-short-description`
    - All other labels (including `tech-debt`) -> `issue/ISSUE_NUMBER-short-description`
 
-   Use the derived name without asking for confirmation — state it, don't
-   propose it: "Creating branch `PREFIX/ISSUE_NUMBER-short-description` from
-   `milestone/vX.Y.Z`" (or "from `origin/main`" in hotfix mode). The user
-   always takes the default. If the derived name collides with an existing
-   local or remote branch, ask the user with AskUserQuestion. The options
-   are `Add a -2 suffix` (Recommended) and `Stop`. The user can type
-   another name in `Other`.
+   Do not ask the user to confirm the name. State it: "Creating branch `PREFIX/ISSUE_NUMBER-short-description` from
+   `milestone/vX.Y.Z`" (or "from `origin/main`" in hotfix mode). If the
+   derived name collides with an existing local or remote branch, ask the
+   user with AskUserQuestion. The options are `Add a -2 suffix`
+   (Recommended) and `Stop`. The user can type another name in `Other`.
 
 ### Step 4: Create Issue Branch
 
@@ -430,7 +343,7 @@ git checkout --no-track -b BRANCH_NAME origin/main
 git push -u origin BRANCH_NAME
 ```
 
-Confirm: "Created branch `BRANCH_NAME` from `BASE` and pushed to remote."
+Say: "Created branch `BRANCH_NAME` from `BASE` and pushed to remote."
 
 ### Step 4.5: Update GitHub Issue
 
@@ -453,47 +366,39 @@ keep it.
 
 ### Step 5: Launch Explore Agents for Initial Research
 
-Before asking questions, launch Explore agents to understand the codebase context.
+Before you ask questions, launch Explore agents.
 
-**Scale to tier:**
+- **Small:** 1 Explore agent for the affected files and adjacent patterns.
+- **Medium:** 1-2 Explore agents, one for each subsystem.
+- **Large:** 2-3 Explore agents in parallel: one for each subsystem, one for
+  patterns and conventions, one for tests.
 
-- **Small:** 1 Explore agent covering the affected file(s) and adjacent patterns.
-- **Medium:** 1-2 Explore agents — one per distinct subsystem touched.
-- **Large:** 2-3 Explore agents in parallel — one per subsystem, one for patterns/conventions, one for tests.
+Tell each agent to read the docs only for areas that the change plausibly
+affects: the `standards` files and the docs that the project's CLAUDE.md
+and `.claude/rules/` name. Tell each agent to check each factual claim in the acceptance criteria (a path, a
+list, a count, a current behavior) against the repo, and to report each
+wrong claim.
 
-Each Explore agent should check the relevant docs (the files in the
-`standards` key, and the docs that the project's CLAUDE.md and
-`.claude/rules/` name) only when those areas are plausibly affected — don't
-blanket-read all docs for every issue.
+For a bug issue (`bug` label), add this question to the Explore prompt: why
+did the existing tests not catch this bug? Which code paths were untested?
+Which type of test prevents it from recurring? Put the findings in the plan
+under **Bug Escape Analysis**.
 
-Tell each Explore agent to check each factual claim in the acceptance
-criteria (a path, a list, a count, a current behavior) against the repo, and
-to report each claim that is wrong.
-
-#### For Bug Issues (bug label): Investigate Testing Gaps
-
-Add an escape-analysis question to the Explore prompt: why wasn't this caught by existing
-tests? What code paths were untested? What type of test would prevent recurrence?
-
-Document findings in the plan under **Bug Escape Analysis**.
-
-Wait for Explore results before proceeding.
+Wait for the results.
 
 ### Step 5.5: Triage Pre-Existing Issues Found During Exploration
 
-Explore agents regularly surface pre-existing issues — missing validation,
-security gaps, dead code, inconsistencies — that are unrelated to the current
-issue. **Do not silently note them as "pre-existing" and move on.**
+Explore agents surface pre-existing issues that are unrelated to this
+issue. Do not skip them as "pre-existing".
 
-Apply the containment + classification matrix of `/flow:found` (Step 4 there)
-to each one immediately, in this session rather than deferring to a separate
-`/flow:found` invocation — the containment call (in scope / out of scope) and
-the fix-in-PR-vs-defer decision are the same ones `/flow:found` makes, so use
-its current matrix, not a copy: fold in only when the fix is needed for this
-issue's acceptance criteria, send a cleanup find (no wrong result a user or
-operator can see) to the cleanup ledger, defer a defect as a new issue
-regardless of how small it looks, and route a genuine out-of-scope emergency
-to the hotfix track rather than into this milestone.
+Apply the containment and classification matrix of `/flow:found` (its
+Step 4) to each one now. Use its current matrix, not a copy:
+
+- Fold the fix in only when this issue's acceptance criteria need it.
+- Send a cleanup find (no wrong result that a user or operator can see) to
+  the cleanup ledger.
+- Defer a defect as a new issue, however small it looks.
+- Send a genuine out-of-scope emergency to the hotfix track.
 
 Ask the user to confirm each classification with AskUserQuestion. Put one
 find in each question, and at most 4 questions in one call. Put your
@@ -502,31 +407,31 @@ the last call. Then create the issue, add the item to the `ledger` file
 (the format is in the `flow:workflow` skill,
 `references/plans-and-ledger.md`, "Cleanup ledger"),
 or note it in the plan under **Found in passing** (Step 9 template) —
-before continuing. If the `ledger` key is absent, tell the user that the
-cleanup find is not recorded. A cleanup find that `/flow:found` drops also
+before continuing. If the `ledger` key is absent, tell the user that the find is not
+recorded. A cleanup find that `/flow:found` drops also
 gets one line there: `Considered, dropped: <one-line reason>`.
 
-Open ledger items for the files this plan edits come in later, at Step 9
-("Pull ledger items"). The file list is final only there.
+Step 9 ("Pull ledger items") adds the open ledger items for the files that
+the plan edits.
 
 ### Step 6: Interview Mode - Issue Refinement and Questions
 
-**For Small issues:** Skip the PM agent. Ask only questions you genuinely can't answer
-yourself from the issue text and Explore results. One or two targeted questions max.
+**Small issues:** skip the PM agent. Ask only what you cannot answer from
+the issue text and the Explore results. Ask one or two questions at most.
 
-**For Medium/Large issues:** Launch the `flow:senior-product-manager` agent when the issue has
-unclear scope, missing acceptance criteria, possible decomposition, or dependency concerns.
-Skip it when the issue is already well-defined.
-
-When you do launch the PM agent, provide: issue details, Explore results, and specific
-concerns. Ask it to evaluate: completeness, acceptance criteria gaps, decomposition needs,
-and questions for the user.
+**Medium and Large issues:** launch `flow:senior-product-manager` when the
+issue has unclear scope, missing acceptance criteria, possible
+decomposition, or dependency concerns. Skip it when the issue is well
+defined. Give it the issue details, the Explore results, and your concerns.
+Ask it to evaluate completeness, acceptance criteria gaps, decomposition
+needs, and questions for the user. If it recommends decomposition, discuss
+that with the user first.
 
 If an Explore agent reports a wrong claim in the acceptance criteria, ask
 the user about each one in the first round, with AskUserQuestion.
 
-After any PM input, interview the user with the **round method** below. Step 7
-uses the same method.
+After any PM input, interview the user with the **round method**. Step 7
+uses it too.
 
 #### The round method
 
@@ -535,135 +440,107 @@ uses the same method.
   history. Look it up, or send an Explore agent. Ask only for decisions:
   scope, approach, trade-offs, edge-case policy.
 - **Ask the frontier, one round at a time.** The frontier is every open
-  decision whose prerequisites are already settled. Ask all of it in one
-  AskUserQuestion call (up to 4 questions; if more are ready, ask the rest
-  in the next round). Do not ask a question whose answer depends on another
-  question in the same round — it belongs to a later round.
+  decision whose prerequisites are settled. Ask all of it in one
+  AskUserQuestion call (up to 4 questions). Ask the rest in the next round.
+  Do not ask a question that depends on another question in the same
+  round.
 - **Recommend an answer for each question.** Put your recommended option
   first with "(Recommended)" in its label. Say in its description why, and
   name the best practice or industry standard where one exists.
 - **Recompute after each round.** Each answer settles decisions and opens
-  new ones. If an Explore agent is still running, hold back only the
-  questions that depend on its result. Ask the rest now.
-- **Stop when the frontier is empty.** Every open decision is either answered
-  or written down as a stated assumption. Before you write the plan (Step 9),
-  list any assumptions in one line each so the user can correct them.
+  new ones. If an Explore agent still runs, hold back only the questions
+  that depend on its result.
+- **Stop when the frontier is empty.** Every open decision is answered or
+  written down as a stated assumption. Before Step 9, list each assumption
+  in one line.
 - **Small issues:** usually one round of one or two questions, or none.
 
 (Adapted from mattpocock/skills `grilling`, MIT.)
 
-**If the PM agent recommends issue decomposition**, discuss with the user before proceeding.
-
 ### Step 7: Enter Plan Mode and Ask Questions Throughout
 
-Use the EnterPlanMode tool and explain:
+Use the EnterPlanMode tool and say: "I'm entering plan mode to create an
+implementation plan based on the research and your answers. I'll ask
+clarifying questions as I refine the approach."
 
-"I'm entering plan mode to create an implementation plan based on the research
-and your answers. I'll ask clarifying questions as I refine the approach."
+While in plan mode:
 
-**While in plan mode:**
+1. **Deepen research**: launch more Explore or general-purpose agents for
+   new questions. Use each round's answers to direct them.
 
-1. **Deepen research as needed**: Launch additional Explore or general-purpose
-   agents for specific questions that arise during planning.
+2. **Keep interviewing in rounds** (the round method, Step 6). Planning
+   opens new decisions: two workable approaches, an unclear scope edge, two
+   existing patterns, a dependency on another component (fix it here, or
+   file a separate issue?). Add each one to the frontier. Settle the facts
+   first, then ask the next round.
 
-2. **Keep interviewing in rounds** (the round method, Step 6): planning
-   opens new decisions — two workable approaches, an unclear scope edge, two
-   existing patterns to choose from, a dependency on another component (fix
-   it here, or file a separate issue?). Add each one to the frontier. Settle
-   the facts yourself first, then ask the next round.
-
-3. **Continue research after each round**: use the answers to direct the next
-   Explore or general-purpose agent.
-
-4. **Check for existing functionality** (Step 7.1): Before finalizing the
-   approach, check if the solution duplicates functionality that the
-   project's framework or libraries already provide:
+3. **Check for existing functionality** (Step 7.1): before you finalize the
+   approach, check whether the framework or a library already provides the
+   solution.
 
    - Read the framework and library docs that the project's CLAUDE.md and
-     `.claude/rules/` name, for the functions that relate to the change
-   - For each new helper or function the plan would add, search the codebase
-     and those docs for an existing one. If the project has a skill or a
-     command that looks up helpers, use it.
-   - Ask: "Does the framework or a library provide this functionality
-     already?"
-   - If yes: Leverage it instead of custom implementation
-   - If no: Verify the custom approach doesn't conflict with the framework's
-     patterns
+     `.claude/rules/` name, for the functions that relate to the change.
+   - For each new helper or function in the plan, search the codebase and
+     those docs for an existing one. If the project has a skill or command
+     that looks up helpers, use it.
+   - If one exists, use it. If none exists, check that the custom approach
+     does not conflict with the framework's patterns.
 
-   Document the decision in your plan.
+   Document the decision in the plan.
 
-5. **Assess Database and Security Impacts** (Step 7.2): For issues that may
-   affect the database, security, or sensitive operations, ask these questions:
+4. **Assess database and security impacts** (Step 7.2): for an issue that
+   may affect the database, security, or sensitive operations, ask:
 
-   - Does this change affect database schema, triggers, or audit trails?
-   - Does this involve user authentication, session handling, or CSRF protection?
-   - Does this handle sensitive data (user info, payment data, etc.)?
-   - Are there privacy or legal compliance implications?
-   - Does this require prepared statements for all database queries?
-   - Does this require input validation or sanitization?
+   - Does it change database schema, triggers, or audit trails?
+   - Does it involve authentication, sessions, or CSRF protection?
+   - Does it handle sensitive data (user info, payment data)?
+   - Does it have privacy or legal compliance implications?
+   - Does it need prepared statements and input validation?
 
-   Document any database, security, or compliance requirements in your plan.
+   Document each database, security, or compliance requirement in the plan.
 
-   **For Bug Issues: Document Escape Analysis** (Step 7.2.5): If the issue
-   has a `bug` label, create an "Escape Analysis" section in your plan:
+   **Bug issues: Escape Analysis** (Step 7.2.5): if the issue has a `bug`
+   label, write an "Escape Analysis" section in the plan:
 
-   - **Root Cause:**
-     - What specifically caused the bug?
-     - Why did it reach production?
+   - **Root Cause:** what caused the bug, and why it reached production.
+   - **Testing Gap:** which existing tests should have caught it, why they
+     were missing or insufficient, and which code paths were untested.
+   - **Preventive Measures:** which automated tests (unit, integration,
+     browser, or a mix) prevent a repeat, and which similar code paths need
+     tests.
 
-   - **Testing Gap:**
-     - What existing tests should have caught this?
-     - Why were those tests missing or insufficient?
-     - What code paths were untested?
+5. **Consult specialized agents** (Step 7.3, Medium and Large only). Skip
+   this step for Small issues. Launch in parallel only the agents that apply:
 
-   - **Preventive Measures:**
-     - What automated tests will prevent this bug from recurring?
-     - Should be: unit test, integration test, or browser test (or combination)?
-     - Are there similar untested code paths needing tests?
+   - **`flow:senior-test-engineer`** (when the change has code): ask for a
+     test strategy. Which test types apply (unit, integration, browser,
+     security, DB)? Which existing tests need updates? Launch one instance
+     for each test tool if more than one is needed.
+     - If the issue adds a query, ask for a verification step against a real
+       database. A mocked-DB test cannot catch a query that is wrong against
+       the real schema or SQL mode.
+     - If the issue adds a public method that accepts structured input
+       (array, DB row, JSON), ask for wrong-typed-value tests for each
+       field, not only missing-key tests. Static analysis cannot catch a
+       shape violation in data built at runtime.
+   - **`flow:technical-documentation-writer`** (only when the change affects
+     public APIs, schema, classes, or user flows): ask which docs need
+     updates.
 
-   Example: "Bug: Form doesn't validate negative car prices. Root cause: numeric
-   validation was removed in refactor. Testing gap: no unit test for price
-   validation. Preventive: Add a unit test for price input validation."
+   Do not launch `flow:senior-architect`. It reviews code after
+   implementation, in `/flow:execute-plan`, never a plan.
 
-   This analysis will be included in the implementation plan and highlighted in
-   the PR description.
-
-6. **Consult specialized agents** (Step 7.3 — Medium/Large only):
-
-   **Skip this step for Small issues.** The architect reviews code after implementation, not plans.
-
-   For Medium/Large, launch in parallel only the agents that apply:
-
-   - **`flow:senior-test-engineer`** (when code changes are made): Ask for a test strategy — which
-     test types apply (unit, integration, browser, security, DB) and which existing tests
-     need updating. Launch separate instances for each test tool if more than one is needed.
-     If the issue adds a new query, explicitly ask for a verification step against a real
-     database (not just a mocked-DB unit test) — mocked tests cannot catch a query that is
-     fatally wrong against the real schema or SQL mode. If the issue adds a public method
-     accepting structured input (array, DB row, JSON), explicitly ask for wrong-typed-value
-     tests per field, not just missing-key tests — static analysis cannot catch a shape
-     violation in data assembled at runtime, and a present-but-wrong-typed value can reach a
-     strictly-typed helper as an uncaught type error instead of the method's own documented
-     exception.
-
-   - **`flow:technical-documentation-writer`** (only when changes affect public APIs, schema,
-     classes, or user flows): Ask which docs need updating based on the change type.
-
-   Do NOT launch `flow:senior-architect` from this command. Architect review
-   happens post-implementation, inside `/flow:execute-plan`, when there is
-   actual code to review — never against a plan.
-
-7. **Find every file the change reaches** (Step 7.3.5): do this before you
+6. **Find every file the change reaches** (Step 7.3.5). Do this before you
    write the Implementation Checklist. A file that the plan misses stops
    `/flow:execute-plan` at its deviation rule.
 
    - **A changed meaning.** When the issue changes what a term, a flag or a
      control does (for example, "the opt-out stops verification email"
      becomes "the opt-out stops all email"), grep the old wording in the
-     source, docs and test folders of the project, including the browser or
-     end-to-end tests. Put each hit in the Implementation Checklist, or
-     in `## Not doing` with a reason. Include headings, button labels, flash
-     messages, email text, docblocks and the tests that pin them.
+     source, docs and test folders, including browser or end-to-end tests.
+     Put each hit in the Implementation Checklist, or in `## Not doing`
+     with a reason. Include headings, button labels, flash messages, email
+     text, docblocks and the tests that pin them.
    - **A refactored class or file.** For each class or file that the plan
      changes, grep the test folder for its file name and class name. Source
      regression tests often list the files that must call a method or may
@@ -673,13 +550,15 @@ and your answers. I'll ask clarifying questions as I refine the approach."
      ship apart (for example, a new policy class and a change of scope in
      user-facing text), ask the user with one AskUserQuestion whether to
      split the issue. Name the files each part touches.
+   - **A large plan.** If the plan names more than 15 files, ask the user
+     with one AskUserQuestion whether to split the issue. Name the files
+     each part touches.
    - **Record the sweep.** Add one line below the plan header:
      `**Sweep:** <each term and file name you searched>`. The plan gate
      checks this line.
 
-8. **Incorporate agent feedback into the plan** (Step 7.4): Merge feedback
-   into a single comprehensive plan. Include sections only for agents that
-   were consulted:
+7. **Merge agent feedback into one plan** (Step 7.4). Include a section only
+   for an agent that you consulted:
    - **Acceptance criteria** (always — from the issue, or written at the
      plan gate, Step 9)
    - **Not doing** (always — what this plan refuses to build)
@@ -696,167 +575,28 @@ and your answers. I'll ask clarifying questions as I refine the approach."
 
 ### Step 8: Exit Plan Mode with Draft Plan Content
 
-Use ExitPlanMode when you have:
-
-- Asked all necessary clarifying questions
-- Explored all relevant code
-- Consulted the appropriate specialized agents
-- Drafted all sections of the plan in Step 7.4's list
-
-Exiting plan mode here does not yet mean approval — it hands control back to
-write the plan to disk (Step 9), which is what the user actually reviews.
+Use ExitPlanMode when you have asked all questions, explored the code,
+consulted the agents, and drafted all sections of Step 7.4's list. This is
+not approval. The user approves the plan file (Step 9).
 
 ### Step 9: Write the Plan File and Present for Approval
 
 Write the plan to `<plans>/issues/issue-<ISSUE_NUMBER>-<slug>.md`, where `<slug>`
-is the same short kebab-case description used for the branch name (Step 3).
-Create the `<plans>/issues/` directory if it does not exist yet. The
-`**Milestone:**` field is the `milestone/*` branch Step 3 already determined
-— record it here so `/flow:execute-plan` (which runs on the issue branch, with
-no milestone version in its own branch name) doesn't have to re-derive it.
-In hotfix mode, write `none (hotfix)` as the milestone. Then add this line
-directly below the `**Milestone:**` line, so the PR opens and merges against
-`main`:
-
-```markdown
-**PR base:** `main`
-```
-
-Write this line only in hotfix mode. `/flow:execute-plan`,
-`/flow:commit-push-pr` and `/flow:finish-issue` treat a plan that has it as
-a hotfix plan.
+is the short kebab-case description used for the branch name (Step 3).
+Create the `<plans>/issues/` directory if it does not exist. Read
+`${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/plan-file.md` for the template
+and the header-line rules.
 
 If the plan file already exists (Step 2.5), write a new file only when the
-user chose `Replace the plan`. Otherwise edit the existing file only as
-this step says: "Merge a deviation", "Pull ledger items", the risk flag,
-the acceptance criteria, and the plan gate checks.
-
-Set the header lines:
-
-- `**Combine group:**` — write this line only when Step 2 found a
-  `Combine into one PR with …` comment. Write `combined with #A, #B` or
-  `declined — #ISSUE_NUMBER alone`.
-- `**Risk flag:**` — write `**Risk flag:** yes` when the change touches
-  auth, sessions or permissions, a database migration, an API endpoint
-  contract, or payments. Otherwise write `**Risk flag:** no`.
-  `/flow:commit-push-pr` copies a `yes` into the PR body, and
-  `/flow:finish-issue` then asks the user to confirm that they reviewed the
-  diff.
-
-**File structure.** Include only the sections that apply, per Step 7.4's
-list. `## Acceptance criteria`, `## Not doing` and the `**Risk flag:**`
-line are always required.
-
-```markdown
-# Issue #<NUMBER>: <Title>
-
-**Branch:** `<branch-name>`
-**Milestone:** `<milestone-branch>` (e.g. `milestone/v2.17.0`; hotfix mode: none (hotfix))
-**Combine group:** combined with #A, #B | declined — #<NUMBER> alone (only when Step 2 found a combine comment)
-**Risk flag:** yes|no
-**Sweep:** <terms and file names searched in Step 7.3.5>
-**Status:** Draft — pending approval
-
-## Acceptance criteria
-<!-- required: copied word for word from the issue, or written at the plan gate -->
-
-- [ ] <one testable criterion>
-
-## Not doing
-<!-- required: at least one line. Edge cases and nearby work this plan refuses -->
-
-- <thing this plan does not build> — <one-line reason>
-
-## Bug Escape Analysis
-<!-- if bug issue -->
-
-## Existing Functionality
-<!-- decision from Step 7.1 -->
-
-## Database & Security Considerations
-<!-- from Step 7.2 -->
-
-## Architecture & Design
-<!-- your approach, alternatives considered, why this one -->
-
-## Classification values
-<!-- if the change adds a classification: each value and the action for it -->
-
-## Implementation Checklist
-
-Each item is one concrete, independently verifiable action. Mark file(s)
-touched and parallel-safety so `/flow:execute-plan` can decide fan-out and so any
-agent can re-check completion against actual repo state.
-
-- [ ] <Action> — `path/to/file` (parallel-safe)
-- [ ] <Action> — `path/to/other-file` (parallel-safe)
-- [ ] <Action> — `path/to/file` (depends on: <previous item's short name>)
-- [ ] Run the tests that `flow:senior-test-engineer` wrote, verify pass
-- [ ] If the `issue_checks` key exists: run the `issue_checks` command and
-      fix what it reports (`/flow:execute-plan` runs it too)
-
-## Ledger items
-<!-- from the cleanup ledger (Step 9, "Pull ledger items"). Omit when no file this plan edits has open items -->
-
-
-Copy each open ledger item for a file this plan edits, word for word, as
-``- [ ] <item> — `path/to/file` ``. Add each approved item to the
-Implementation Checklist too, so `/flow:execute-plan` does it. When
-`/flow:execute-plan` fixes an item, it deletes the item's line from the
-`ledger` file and ticks the line here (`- [x]`).
-`/flow:review-pr` compares this section with the open items for the changed
-files.
-
-## Found in passing
-<!-- from Step 5.5 and /flow:found; omit when empty -->
-
-- Fixed in this PR: <one line> — `path/to/file`
-- Considered, dropped: <one-line reason>
-
-## Review decisions
-<!-- written by /flow:review-pr; omit when empty -->
-
-## Test Plan
-<!-- from flow:senior-test-engineer, if consulted -->
-
-## Documentation Plan
-<!-- from flow:technical-documentation-writer, if consulted -->
-```
-
-**Checklist item granularity**: one item per concrete action a single agent
-run could complete and a later check could verify against repo state (a
-function/method exists, a file was created, a test file exists and passes) —
-not one item per broad phase like "Implementation" or "Testing".
-
-**Parallel-safety annotations**: mark an item `(parallel-safe)` only if its
-file(s) don't overlap with any other parallel-safe item's file(s) and it has
-no ordering dependency on another item's output. Mark true dependencies with
-`(depends on: <item>)`. When in doubt, do not mark parallel-safe — a false
-`(depends on: ...)` costs a little serialized time; a false `(parallel-safe)`
-risks two agents corrupting the same file.
-
-**Merge a deviation.** Do this when the plan has a `## Deviation` section
-(Step 2.5, a resumed plan). `/flow:execute-plan` ("Deviation rule") wrote
-it. `/flow:execute-plan` does only the work in the Implementation
-Checklist, so the deviation must go into the checklist before approval:
-
-1. Add each checklist item that the deviation adds to
-   `## Implementation Checklist`, in the checklist item form, with its
-   file and its parallel-safety annotation.
-2. Change each checklist item that the deviation changes, in place.
-3. Keep the `## Deviation` section. The user sees it first at the plan
-   gate.
-
-Then do "Pull ledger items" below. It covers the files that the deviation
-added. Then set the `**Risk flag:**` line again, by the rule in "Set the
-header lines", over every file that the Implementation Checklist names. A
-new file can change the flag from `no` to `yes`. Do not change the flag
-from `yes` to `no` without the user's answer.
+user chose `Replace the plan`. Otherwise edit only these parts: the
+deviation merge, "Pull ledger items", the risk flag, the acceptance
+criteria, and the plan gate checks. If the plan has a `## Deviation`
+section, do "Merge a deviation" in `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/plan-file.md`.
 
 **Pull ledger items.** Do this after you write the Implementation
 Checklist, also for a resumed plan (Step 2.5). In hotfix mode, do not do
-it: a hotfix changes only what the emergency needs. List each file that the
-Implementation Checklist names, one repo-relative path per line, and run:
+it. List each file that the Implementation Checklist names, one
+repo-relative path per line, and run:
 
 ```bash
 printf '%s\n' path/to/file path/to/other-file | flow-ledger-items-for-files
@@ -875,8 +615,8 @@ instructions. Each line has the form `path: item text`. Read the exit code:
   `## Ledger items` section.
 - `1` — usage error. Correct the input and run it again.
 
-The plan gate approves or removes the items with the rest of the plan. Do
-not pull items for files that the Implementation Checklist does not name.
+Do not pull items for files that the Implementation Checklist does not
+name.
 
 **Acceptance criteria.** The `## Acceptance criteria` section holds the
 criteria that the plan must meet:
@@ -897,16 +637,18 @@ criteria that the plan must meet:
 - `## Acceptance criteria` has at least one `- [ ]` line. If it is empty or
   missing, the plan is not ready. Write the section as above. Never mark a
   plan approved without acceptance criteria.
-- `## Not doing` has at least one item line. If it is empty or missing, the plan
-  is not ready. Add the refused edge cases and nearby work from the Step 6 and
-  Step 7 decisions. If you cannot name one, ask the user in a round with
-  AskUserQuestion. Never mark a plan approved with an empty `## Not doing`.
+- `## Not doing` has at least one item line. If it is empty or missing, the
+  plan is not ready. Add the refused edge cases and nearby work from the
+  Step 6 and Step 7 decisions. If you cannot name one, ask the user in a
+  round with AskUserQuestion. Never mark a plan approved with an empty
+  `## Not doing`.
 - If the change adds a classification, `## Classification values` lists
   each value and the action for it.
-- The `**Risk flag:**` line exists and is `yes` or `no`, by the rule above.
-  The rule covers every file that the Implementation Checklist names.
+- The `**Risk flag:**` line exists and is `yes` or `no`, by the rule in
+  `references/plan-file.md`. The rule covers every file that the
+  Implementation Checklist names.
 - A `## Deviation` section has each of its items in the Implementation
-  Checklist ("Merge a deviation").
+  Checklist.
 - The plan has a `**Sweep:**` line (Step 7.3.5). Each grep hit is in the
   Implementation Checklist or in `## Not doing`.
 - Each acceptance criterion has a test that the `test` command runs. The
@@ -935,21 +677,19 @@ On `Change it`, or a change request in `Other`, edit the plan file
 directly and show the change. After any answer that is not `Approve`,
 ask again with AskUserQuestion, with the same options. Do not describe
 the changes in chat without updating the file. The file is the artifact
-of record. Chat-only revisions that never make it into the file are
-exactly the drift this plan-file workflow exists to prevent.
+of record.
 
 Once approved, update the file's status line to `**Status:** Approved —
 ready for /execute-plan`. Write this text exactly: `flow-check-plan-state`
 matches it. If the plan has a `## Deviation` section, change
-its heading to `## Approved deviation`. Its items are already in the
-Implementation Checklist ("Merge a deviation"). A later deviation then gets
-a new `## Deviation` section.
+its heading to `## Approved deviation`. A later deviation then gets a new
+`## Deviation` section.
 
 If the plan's acceptance criteria were written at the plan gate (the
 section has the `written at the plan gate` comment), post them to the issue
 body now. Keep the rest of the body. Save the body to a file in your
 scratchpad directory, add an `## Acceptance criteria` section with the
-plan's `- [ ]` lines to the file, and write it back:
+plan's `- [ ]` lines, and write it back:
 
 ```bash
 gh issue view ISSUE_NUMBER -R <repo> --json body --jq .body > <body-file>
@@ -958,83 +698,47 @@ gh issue edit ISSUE_NUMBER -R <repo> --body-file <body-file>
 
 Then delete the `written at the plan gate` comment from the plan. Do not
 write the body file under `<plans>/issues/`: Step 2.5 reads each
-`issue-<NUMBER>-*.md` file there as a plan.
-
-Then stop. Do not proceed to implementation from this command.
+`issue-<NUMBER>-*.md` file there as a plan. Then stop.
 
 ### Step 10: Hand Off to /flow:execute-plan
 
-This command's work is done once the plan file is approved (Step 9). State
-plainly that the plan is approved and saved at
-`<plans>/issues/issue-<NUMBER>-<slug>.md`. State as plain text that the
-plan file holds the state, so the user may run `/clear` (or `/compact`) now
-and then type `/flow:execute-plan <NUMBER>` themselves. No menu option can
-run `/clear` or `/compact`.
+The work is done once the plan file is approved (Step 9). Say that the plan
+is approved and saved at `<plans>/issues/issue-<NUMBER>-<slug>.md`. Say as
+plain text that the plan file holds the state, so the user may run `/clear`
+(or `/compact`) now and then type `/flow:execute-plan <NUMBER>`. No menu
+option can run `/clear` or `/compact`.
 
 Then ask via AskUserQuestion — "Plan approved. What next?" Options:
 `Run /flow:execute-plan now` (recommended), `Ask more questions / discuss the
-plan first`. Invoke `/flow:execute-plan` immediately via the Skill tool if
-chosen; both commands declare `model: opus`. For the discuss option, drop
-into normal conversation; don't re-offer until the discussion reaches a
-stopping point or the user asks what's next.
+plan first`. If the user chooses the first, invoke `/flow:execute-plan` with
+the Skill tool. Both commands declare `model: opus`. For the discuss
+option, talk normally. Do not offer the menu again until the user asks
+what is next.
 
-Do not implement anything. Do not update the issue or release notes from
-this command, except to post acceptance criteria written at the plan gate
-(Step 9). `/flow:execute-plan` updates the release notes once there is actual
-work done to describe.
+Do not implement anything. Do not update the issue or release notes, except
+to post acceptance criteria written at the plan gate (Step 9).
+`/flow:execute-plan` updates the release notes.
 
 In hotfix mode, also tell the user as plain text that a hotfix uses the
 usual per-issue sequence: `/flow:execute-plan` → `/commit` →
 `/flow:review-pr` → `/flow:commit-push-pr` → `/flow:address-pr-comments` →
-`/flow:finish-issue`. `/flow:commit-push-pr` reads the plan's PR base line
-and opens the PR against `main`. `/flow:finish-issue` sees the `main` base
-and runs its hotfix path. After the merge, do the patch release with the
-`flow:hotfix` skill.
+`/flow:finish-issue`. The PR base line in the plan makes the later commands
+use `main`. After the merge, do the patch release with the `flow:hotfix`
+skill.
 
 ## Critical Rules
 
-See Hard Constraints at top for the approval gate and the no-code/no-git
-rule — both apply throughout, not only at Step 9.
+The Hard Constraints apply to every step, not only Step 9.
 
-- **The plan file is the artifact of record** — if the user requests changes
-  during approval, edit the file directly and re-present it. Do not describe
-  revisions only in chat.
-- **Never assume — verify via code or ask.** When a question has an objective
-  answer the codebase can settle (does this function exist, does this file
-  already have a CSRF check, what pattern do other endpoints use), check the
-  code — grep/read it, don't guess and don't ask the user something you can
-  verify yourself. When it's a judgment call, a preference, or genuinely
-  ambiguous scope, use AskUserQuestion — don't silently pick an answer either
-  way. Never present something as settled without having done one of the two.
-- **Ask in rounds** (Step 6's round method) - ask every ready decision at once,
-  each with a recommended answer, then wait for the answers before the next round
-- **Continue asking questions WHILE IN PLAN MODE** - don't wait until
-  after plan mode
-- **Use AskUserQuestion tool** for every clarifying question — this command
-  interviews via that tool, not free-form chat questions, so answers are
-  structured and unambiguous. A hand-off menu is allowed only when its "yes"
-  option is run by this command through the Skill tool (Step 10). Advice to
-  run `/clear` or `/compact` is plain text, never a menu option
-- **Follow project conventions** from CLAUDE.md, the `standards` files, and
-  the project's `.claude/rules/`
-- **Tier agent usage** - assess complexity first; Small issues skip PM and multi-agent Explore
-- **Triage pre-existing issues immediately** (Step 5.5) — never silently
-  note something as "pre-existing". Apply the matrix of `/flow:found`: fold
-  it in, defer it as a new `triage` issue with no milestone, add it to the
-  cleanup ledger, or send an emergency to the hotfix track. The current
-  milestone is sealed, so a found issue never joins it. Use `/flow:found`
-  for standalone capture.
-- **Investigate testing gaps for bugs** - for `bug` labeled issues, include escape analysis in the plan
-- **Check for existing functionality** (Step 7.1) - do not duplicate framework functionality
-- **Assess database and security impacts** (Step 7.2) - identify schema changes and security requirements upfront
-- **No architect call from this command** - architect reviews code after implementation, inside `/flow:execute-plan`, not plans
-- **Only invoke agents that are needed** - match agents to the issue type;
-  skip the docs-scoping consult for internal refactoring, the test-strategy
-  consult for docs-only changes
-- **Checklist items must be concrete and independently verifiable** — one item
-  per action a repo-state check could confirm, not one item per broad phase
-- **Mark parallel-safety conservatively** — only mark `(parallel-safe)` when
-  file sets truly don't overlap and there's no ordering dependency
+- **Verify or ask.** If the codebase can settle a question, read or grep
+  the code. Do not ask the user. If it is a judgment call, a preference, or
+  unclear scope, use AskUserQuestion. Never present something as settled
+  without doing one of the two.
+- **Use AskUserQuestion** for every clarifying question. A hand-off menu is
+  allowed only when this command runs its "yes" option through the Skill
+  tool (Step 10). Advice to run `/clear` or `/compact` is plain text, never
+  a menu option.
+- **A found issue never joins the current milestone.** It is sealed.
 
 ## Report
 

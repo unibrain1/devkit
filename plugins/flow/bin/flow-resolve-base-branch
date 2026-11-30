@@ -1,11 +1,10 @@
 #!/bin/bash
 #
 # Prints the review/diff base ref for a branch: the milestone branch it
-# forked from, or origin/main if none applies. Several commands
-# (security-review.md, review-pr.md, address-pr-comments.md) each derived
-# this ref with their own ad hoc shell, mostly a simpler, less-tested version
-# of _pick_closest_base(). This script gives every caller the same,
-# already-regression-tested logic instead (tests/bin/test-flow-pick-closest-base.sh).
+# forked from, or origin/main if none applies. Commands such as
+# review-pr.md and address-pr-comments.md call this script. Each caller gets
+# the same logic from _pick_closest_base(), which a regression test covers
+# (tests/bin/test-flow-pick-closest-base.sh).
 #
 # Usage: flow-resolve-base-branch [branch]
 #   branch  Optional. The branch to resolve a base for. Defaults to the

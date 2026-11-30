@@ -2,8 +2,8 @@
 #
 # Reports the state of an issue's plan file: its path, whether it is
 # approved, and its checklist progress. execute-plan.md Step 1 and
-# finish-issue.md's plan-file lookup each repeated the same ls/grep pattern
-# separately — this script gives both one shared, tested check.
+# finish-issue.md use this script, so the plan-file check has one shared,
+# tested copy.
 #
 # Usage: flow-check-plan-state [issue-number]
 #   issue-number  Optional. If omitted, this script derives it from the

@@ -9,6 +9,8 @@ work in every repo that uses `flow`. A project fact comes from
 - Keep `description`, `model`, `argument-hint`, and `allowed-tools` from the
   source. In `allowed-tools`, use the `flow-*` script names.
 - Do not change `model:`. The hand-off rule depends on it.
+- Write `model:` as an alias (`opus`, `sonnet`, `haiku`, or `fable`), not a
+  full model ID.
 
 ## First step: project facts
 
@@ -73,6 +75,15 @@ Step 0b comes before each write command.
 - The method is in the `flow:workflow` skill. Cite it as
   "the `flow:workflow` skill, `<file>`, `<heading>`". Do not cite
   `ISSUE_WORKFLOW.md` or a CLAUDE.md section of a project.
+- A rare branch of a command can move to
+  `skills/workflow/references/<command>-branches.md`. A rare branch is one
+  that most runs skip: an error exit, a recovery path, or a rare mode. The
+  command keeps the condition, each decision gate on the normal path, and
+  each phrase that a test checks. At the branch point, the command says:
+  "Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/<file>`,
+  "`<heading>`", and follow it." The full path lets a session in a project
+  folder find the file. `tests/commands/test-models-and-drops.sh` checks
+  that each such pointer names a file and a `##` heading that exist.
 - Coding standards come from the `standards` key and the project's
   `.claude/rules/`. Do not cite `CODING_STANDARDS.md`.
 - The hotfix procedure is the `flow:hotfix` skill.
@@ -125,8 +136,8 @@ Plain text is correct only for three cases:
    question. An instruction that is not a question says "tell the user",
    not "ask".
 
-`tests/commands/test-ask-gates.sh` scans each paragraph of each command
-for the ask phrases in `ASK_WORDS`, and checks each section in its `GATES`
+`tests/commands/test-ask-gates.sh` scans each paragraph of each command,
+and of each `references/*-branches.md` file, for the ask phrases in `ASK_WORDS`, and checks each section in its `GATES`
 list. Each match must name AskUserQuestion or say `as plain text`.
 
 ## Style

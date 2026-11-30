@@ -2,7 +2,7 @@
 
 ## 3. Build
 
-Build works one issue at a time. The plan approval is the human checkpoint. The diff is not reviewed by default. The exception is in "Risk flag" below.
+Build works one issue at a time. The plan approval is the human checkpoint. The user does not review the diff, except under "Risk flag review" below.
 
 ## The plan gate
 
@@ -10,7 +10,7 @@ Build works one issue at a time. The plan approval is the human checkpoint. The 
 
 ### Readiness check
 
-Before planning, `/flow:start-issue` checks the issue. The issue needs three marks: a milestone, the `status:ready` label, and an `## Acceptance criteria` section. The check accepts a `##` or `###` heading.
+Before planning, `/flow:start-issue` checks the issue for a milestone, the `status:ready` label, and an `## Acceptance criteria` section (`##` or `###`).
 
 | Missing | Action |
 | --- | --- |
@@ -27,29 +27,20 @@ The plan names the problem, the approach, the files, the tests, the data and sec
 - Acceptance criteria: an `## Acceptance criteria` section of `- [ ]` lines. The command copies them from the issue. If the issue has none, the command writes them and posts them to the issue body on approval. No approval while the section is empty.
 - Not doing: a `## Not doing` section with at least one line. It lists the edge cases and nearby ideas that the plan refuses. No approval while the section is empty.
 - Risk flag: the header has `**Risk flag:** yes` or `**Risk flag:** no`. Set `yes` when the change touches auth, sessions, or permissions, a database migration, an API endpoint contract, or payments.
-- Classification values: when the change adds a classification (a status, a type, a set of codes), a `## Classification values` section lists each value and the action for it.
-- Risk flag review: `/flow:commit-push-pr` copies the flag into the PR body. `/flow:finish-issue` reads it. When the flag is `yes`, `unknown`, or missing, the user must answer `I reviewed the diff` before merge. This is the only case where the user reviews the diff.
+- Classification values: when the change adds a classification (a status, a type, a set of codes), a `## Classification values` section lists each value and its action.
+- Risk flag review: `/flow:commit-push-pr` copies the flag into the PR body. `/flow:finish-issue` reads it. When the flag is `yes`, `unknown`, or missing, the user must answer `I reviewed the diff` before merge.
 
 If the issue is in a combine group, `/flow:start-issue` asks whether to plan the combined scope. One branch, one plan, and one PR cover all the issues. The plan header records the choice.
 
 ### Execute the plan
 
-After approval, `/flow:execute-plan` builds the work. It does this in order:
+After approval, `/flow:execute-plan` checks the checklist, implements it, writes tests, runs `issue_checks`, updates the draft release notes (not for a hotfix), runs the `/simplify` pass, runs one review round, and sets the plan status to `Implemented — pending commit/PR`. Its steps are in the command file. Tests follow "Prove each test can fail" in the `senior-test-engineer` agent.
 
-1. Checks the plan checklist against the repo.
-2. Implements the checklist. Runs parallel work where the plan allows.
-3. Writes and runs tests, by "Prove each test can fail" in the `senior-test-engineer` agent. The plan file records the result.
-4. Runs the `issue_checks` command, if the key exists. Checks the cleanup ledger for the edited files.
-5. Updates the draft release notes. Skip this step for a hotfix.
-6. Runs the `/simplify` pass. The review in the next step then checks the simplified code.
-7. Runs one review round. Records the review fingerprint.
-8. Sets the plan status to `Implemented — pending commit/PR`.
-
-`/flow:execute-plan` never commits, pushes, or opens a PR. It ends by telling the user to type `/commit`, then `/flow:review-pr`. `/flow:review-pr` refuses uncommitted changes.
+`/flow:execute-plan` never commits, pushes, or opens a PR. It tells the user to type `/commit`, then `/flow:review-pr`. `/flow:review-pr` refuses uncommitted changes.
 
 ### Deviation
 
-Work outside the approved plan is a deviation. It includes a file the plan does not list, a different approach, a dropped requirement, or a new dependency.
+Work outside the approved plan is a deviation. Examples: a file the plan does not list, a different approach, a dropped requirement, a new dependency.
 
 When a deviation appears, `/flow:execute-plan` stops:
 
@@ -58,14 +49,7 @@ When a deviation appears, `/flow:execute-plan` stops:
 3. It sets the plan status to `Draft — pending approval`.
 4. It leaves the work uncommitted.
 
-The user types `/flow:start-issue <N>`. The command shows the deviation and resumes at the approval step. There it:
-
-1. Merges the deviation items into `## Implementation Checklist`.
-2. Pulls the ledger items for the files the deviation adds.
-3. Sets the risk flag again over all files. It does not change `yes` to `no` without the user's answer.
-4. Renames `## Deviation` to `## Approved deviation` when the user approves.
-
-The user then types `/flow:execute-plan <N>`.
+The user types `/flow:start-issue <N>`. The command shows the deviation and resumes at the approval step. It merges the deviation as `plan-file.md`, "Merge a deviation" says. When the user approves, it renames `## Deviation` to `## Approved deviation`. The user then types `/flow:execute-plan <N>`.
 
 ### Delta from plan
 
@@ -79,13 +63,7 @@ An N/A item keeps its `[ ]` and ends with this form:
 
 ## Merge an issue
 
-`/flow:finish-issue` runs its steps in a fixed order. It skips no step.
-
-1. Reads the CI results. A red check stops the command.
-2. Runs the `issue_checks` command, if the key exists.
-3. Reads the risk flag. A `yes`, `unknown`, or missing flag needs the user's answer. See "Risk flag review".
-4. Asks for the merge confirmation: `Merge` or `Stop`.
-5. Squash-merges the PR. Merges only when the user answered `Merge` in the same run.
+`/flow:finish-issue` runs these steps in order. It skips none: read the CI results (a red check stops it), run `issue_checks`, read the risk flag (see "Risk flag review"), ask `Merge` or `Stop`, and squash-merge only when the user answered `Merge` in the same run.
 
 If the PR changes a CI review workflow file, the review cannot post before the merge. The command asks the user to choose `Proceed without the CI review` or `Stop`. Without that approval, the PR does not merge.
 
@@ -129,8 +107,7 @@ Each change type has a standing test obligation. Do not negotiate coverage per i
 - Any other test needs a named reason in the plan.
 - Never test a branch that a real user cannot reach.
 - Each test follows "Prove each test can fail" in the `senior-test-engineer` agent.
-- Run the `test` command before the PR opens. Report the real output.
-- During an issue, run the `test_quick` command for fast feedback. If the key is missing, run `test`. The full `test` command always runs before the PR opens.
+- During an issue, run `test_quick` (or `test` if the key is missing). Run the full `test` command before the PR opens. Report the real output.
 
 ## Definition of done
 

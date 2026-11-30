@@ -401,12 +401,19 @@ assert_exit \
 git checkout -b __test_scratch_dryrun >/dev/null 2>&1
 SYNTH_BRANCHES+=("__test_scratch_dryrun")
 BEFORE_SHA="$(git rev-parse HEAD)"
-bash "$SCRIPT" --dry-run --message-file "$MESSAGE_FILE" --title "t" --body-file "$BODY_FILE" >/dev/null 2>&1
+OUTPUT_S6="$(bash "$SCRIPT" --dry-run --message-file "$MESSAGE_FILE" --title "t" --body-file "$BODY_FILE" 2>&1)"
 AFTER_SHA="$(git rev-parse HEAD)"
 if [ "$BEFORE_SHA" = "$AFTER_SHA" ]; then
     pass "Scenario 6: --dry-run does not create a commit"
 else
     fail "Scenario 6: --dry-run does not create a commit" "HEAD moved from $BEFORE_SHA to $AFTER_SHA"
+fi
+# The push output goes to a temp file on a real run. A dry run must still
+# show the push command line.
+if printf '%s\n' "$OUTPUT_S6" | grep -q '^\[dry-run\] git push -u origin __test_scratch_dryrun$'; then
+    pass "Scenario 6: --dry-run prints the git push line"
+else
+    fail "Scenario 6: --dry-run prints the git push line" "$OUTPUT_S6"
 fi
 git checkout "$ORIGINAL_BRANCH" >/dev/null 2>&1
 
@@ -546,6 +553,50 @@ STUB_GH_FAIL=1 assert_exit \
     -- --dry-run --message-file "$MESSAGE_FILE" --title "t" --body-file "$BODY_FILE" --base main
 
 unset STUB_PRS
+git checkout "$ORIGINAL_BRANCH" >/dev/null 2>&1
+
+# --- Scenario 12: git push output is trimmed -------------------------------
+# Hook output on a push can be long. A failed push prints the last 40 lines
+# and "git push failed". A good push prints none of the push output. The
+# wrapper stands in for `git push` only and passes every other subcommand
+# to the real git.
+
+S12_BIN="$SCRATCH_PARENT/git-push-stub-bin"
+mkdir -p "$S12_BIN"
+cat > "$S12_BIN/git" <<EOF2
+#!/bin/bash
+if [ "\$1" = "push" ]; then
+    i=1
+    while [ "\$i" -le 100 ]; do echo "push line \$i"; i=\$((i + 1)); done
+    exit "\${STUB_PUSH_EXIT:-0}"
+fi
+exec "$REAL_GIT" "\$@"
+EOF2
+chmod +x "$S12_BIN/git"
+
+git checkout -b __test_scratch_push >/dev/null 2>&1
+SYNTH_BRANCHES+=("__test_scratch_push")
+OUTPUT_S12="$(STUB_PUSH_EXIT=1 PATH="$S12_BIN:$PATH" bash "$SCRIPT" --message-file "$MESSAGE_FILE" --title "t" --body-file "$BODY_FILE" --base main 2>&1)"
+ACTUAL_S12=$?
+if [ "$ACTUAL_S12" = 2 ] \
+    && printf '%s\n' "$OUTPUT_S12" | grep -qx 'push line 100' \
+    && printf '%s\n' "$OUTPUT_S12" | grep -qx 'push line 61' \
+    && ! printf '%s\n' "$OUTPUT_S12" | grep -qx 'push line 60' \
+    && printf '%s\n' "$OUTPUT_S12" | grep -qx 'git push failed'; then
+    pass "Scenario 12a: a failed push prints the last 40 lines and 'git push failed', exit 2"
+else
+    fail "Scenario 12a: a failed push prints the last 40 lines and 'git push failed', exit 2" \
+        "exit: $ACTUAL_S12 (want 2)" "output: [$OUTPUT_S12]"
+fi
+
+OUTPUT_S12="$(STUB_PUSH_EXIT=0 PATH="$S12_BIN:$PATH" bash "$SCRIPT" --message-file "$MESSAGE_FILE" --title "t" --body-file "$BODY_FILE" --base main 2>&1)"
+ACTUAL_S12=$?
+if [ "$ACTUAL_S12" = 0 ] && ! printf '%s\n' "$OUTPUT_S12" | grep -q 'push line'; then
+    pass "Scenario 12b: a good push prints none of the push output"
+else
+    fail "Scenario 12b: a good push prints none of the push output" \
+        "exit: $ACTUAL_S12 (want 0)" "output: [$OUTPUT_S12]"
+fi
 git checkout "$ORIGINAL_BRANCH" >/dev/null 2>&1
 
 # --- Scenario 4c: a changed file under a private path is refused ----------
