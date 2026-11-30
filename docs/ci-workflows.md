@@ -451,7 +451,8 @@ at the merge base of the head and the default branch:
   the default branch. The `Gate` step passes with a warning,
   so the PR that edits the caller is not stuck. `Post review` posts no
   note. A person reviews that PR. The flow scripts still find no verdict
-  line for it.
+  line for it. `/flow:review-milestone` and `/flow:release-milestone` then
+  ask the user to confirm the person review.
 - **Only the default branch changed the file.** The PR branch has an old
   copy, for example a branch cut from a release tag, or a branch cut
   before a change to the file merged. `Post review` posts a note, and the
