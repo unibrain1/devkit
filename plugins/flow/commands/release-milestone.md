@@ -292,8 +292,8 @@ this command again.
 If the `release_checks` key is absent, add "release_checks: no key in
 .claude/project.md" to the skipped list. Go to Step 4.5.
 
-Run the value of `release_checks` as a shell command from the repo root, on
-the milestone branch.
+Replace `{version}` in the `release_checks` value with the version. Run the
+result as a shell command from the repo root, on the milestone branch.
 
 - **Exit 0** — the checks pass. Proceed.
 - **Non-zero exit** — stop. Show the output. Do not go to Step 5. End with

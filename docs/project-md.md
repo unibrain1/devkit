@@ -49,8 +49,8 @@ other exceptions. Else git does not see the file.
 | `private_paths` | Optional | A list of paths, separated by spaces | Skip the check | Paths that must never go into a commit. |
 | `milestone_setup` | Optional | A command | Skip the step | A command that `start-milestone` runs after it makes the branch. |
 | `issue_checks` | Optional | A command | Skip the step | A command that `execute-plan` runs after the code changes, and `review-pr` and `finish-issue` run before the merge. It gets the changed file names on stdin, one name on each line. |
-| `milestone_checks` | Optional | A command | Skip the step | A command that `finish-milestone` runs before the milestone PR. |
-| `release_checks` | Optional | A command | Skip the step | A command that `release-milestone` runs before the merge. |
+| `milestone_checks` | Optional | A command. It can contain `{version}` | Skip the step | A command that `finish-milestone` runs before the milestone PR, and `review-milestone` runs again. `{version}` is the milestone version. |
+| `release_checks` | Optional | A command. It can contain `{version}` | Skip the step | A command that `release-milestone` runs before the merge. `{version}` is the milestone version. |
 | `required_checks` | Optional | A list of check names, separated by commas | Skip the step | The CI checks that must pass before `finish-issue` and `release-milestone` merge a PR. Write each name as `gh pr checks --json name` prints it, for example `Test & Coverage, secrets-scan / trufflehog`. Spaces around a name have no effect. A name can contain spaces, `&`, and `/`, but not a comma. A check that is missing, skipped, pending, failed, or cancelled stops the merge. Use this key when GitHub does not require the checks, for example in a private repo on GitHub Free. `flow-check-required-checks` reads it. |
 | `vault` | Optional, v1.1 | A path | No effect. No command reads it yet | The hub note path in the Baalda vault. |
 
@@ -103,6 +103,6 @@ To add a key, add it to this table and to `KNOWN_KEYS` in
 - ledger: `docs/development/CLEANUP_LEDGER.md`
 - private_paths: `docs/plans _noupload`
 - issue_checks: `scripts/check-baseline-hygiene.sh`
-- milestone_checks: `scripts/check-deploy-sheet-fresh.sh`
-- release_checks: `scripts/check-deploy-sheet-fresh.sh`
+- milestone_checks: `scripts/check-deploy-sheet-fresh.sh {version}`
+- release_checks: `scripts/check-deploy-sheet-fresh.sh {version}`
 ```

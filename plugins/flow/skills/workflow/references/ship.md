@@ -19,7 +19,7 @@ Release when the theme sentence is true. Do not wait for an empty list.
 3. Runs the `verify` command on the merged tree.
 4. Runs `flow-check-milestone-scope-drift`. It compares the milestone's issues with the release notes.
 5. Finalizes the release notes. Asks the retrospective questions.
-6. Runs the `milestone_checks` command, if the key exists.
+6. Runs the `milestone_checks` command, if the key exists. `{version}` in the value is the milestone version.
 7. Updates the docs that the change needs.
 8. Runs the cross-PR security check, a local multi-agent review, and a milestone-level deep review.
    - Each Medium or Low finding goes to the cleanup ledger (no behavior change) or to a new issue (a defect).
@@ -32,7 +32,6 @@ Release when the theme sentence is true. Do not wait for an empty list.
 `/flow:review-milestone <version>` checks the branch again. It stops in these cases:
 
 - The release notes have a `WIP:` entry.
-- The deploy sheet is missing.
 - The marker is missing.
 - The marker's commit is not the branch tip.
 
@@ -53,7 +52,6 @@ It checks that the CI review posted and CI is green. `flow-verify-ci-review` acc
 - No Blocking or Important finding is open. If one is open, the command fixes nothing. It tells the user to run `/flow:review-milestone <version>`.
 - The milestone scope matches the release notes.
 - The version is newer than the last tag. Run `flow-check-version-newer <version>`. The version must start with `v`. The last tag may lack it.
-- The deploy sheet is fresh.
 
 After the user approves, `flow-release-milestone` merges the PR, tags the merge commit, creates a GitHub release, and closes the milestone. It removes the `milestone/*` branch. Before the merge, it waits until the required checks of `main` pass on the PR head that it pushed.
 
@@ -70,7 +68,9 @@ The `release` key sets the release type:
 - `draft`: the release is a draft. The deploy procedure publishes it.
 - Any other value: the script exits 2 before the merge and the tag.
 
-Run the `release_checks` command before the merge, if the key exists.
+Run the `release_checks` command before the merge, if the key exists. `{version}` in the value is the milestone version.
+
+No flow command makes or checks a deploy sheet. A project can check one with `milestone_checks` or `release_checks`. Put `{version}` in the value if the check needs the milestone version.
 
 Run `flow-check-required-checks` on the milestone PR before the merge, if the `required_checks` key exists. Each listed check must pass. A skipped check does not pass.
 
@@ -82,7 +82,7 @@ Update the `release_notes` file in a PR before the release.
 
 - `/flow:finish-milestone` starts at the top after a stop or a branch change. It skips each step whose result exists for the current branch tip.
 - A new commit runs the review steps again.
-- The retrospective and a fresh deploy sheet are not redone.
+- The retrospective is not redone.
 - `/flow:release-milestone` skips the work it already completed. It does not repeat the merge, the tag, or the release.
 - If the script stopped after the merge, the milestone branch and its release notes are gone. `/flow:release-milestone <version>` finds the merged PR and resumes at the tag step.
 - `/flow:review-milestone` reuses an open PR.
