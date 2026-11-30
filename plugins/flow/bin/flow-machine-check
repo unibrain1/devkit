@@ -1,0 +1,70 @@
+#!/bin/bash
+#
+# Checks that this machine has the tools that the flow commands use. A new
+# machine often has no gh, jq, or pre-commit, and a command then fails in the
+# middle of a step. This script finds each gap before the first command runs
+# and prints the fix.
+#
+# Usage: flow-machine-check
+#   Prints one line for each problem, and nothing when there is no problem:
+#     missing <tool>  install: <install>
+#     optional <tool>  install: <install>
+#     not-logged-in gh  fix: gh auth login
+#   Needed tools: git, gh, jq, pre-commit. gh must also be logged in.
+#   Optional tool: op. Only the secret step uses it.
+#   On macOS (uname -s is Darwin), <install> is a brew command. On another
+#   OS, it is the URL of the install docs.
+#
+# Exit codes:
+#   0  No needed tool is missing and gh is logged in. "optional" lines can
+#      show.
+#   1  One or more needed tools are missing, or gh is not logged in.
+#   2  Usage error (any argument).
+
+set -uo pipefail
+
+prog="${0##*/}"
+if [ "$#" -ne 0 ]; then
+    echo "Usage: ${prog}" >&2
+    exit 2
+fi
+
+os="$(uname -s 2>/dev/null || true)"
+
+# install_hint <tool>: print the install command or docs URL for <tool>.
+install_hint() {
+    if [ "$os" = "Darwin" ]; then
+        case "$1" in
+            op) echo "brew install --cask 1password-cli" ;;
+            *) echo "brew install $1" ;;
+        esac
+        return
+    fi
+    case "$1" in
+        git) echo "https://git-scm.com/downloads" ;;
+        gh) echo "https://cli.github.com/" ;;
+        jq) echo "https://jqlang.github.io/jq/download/" ;;
+        pre-commit) echo "https://pre-commit.com/#install" ;;
+        op) echo "https://developer.1password.com/docs/cli/get-started/" ;;
+    esac
+}
+
+rc=0
+for tool in git gh jq pre-commit; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "missing ${tool}  install: $(install_hint "$tool")"
+        rc=1
+    fi
+done
+
+# gh auth status needs gh. A missing gh already has its own line.
+if command -v gh >/dev/null 2>&1 && ! gh auth status >/dev/null 2>&1; then
+    echo "not-logged-in gh  fix: gh auth login"
+    rc=1
+fi
+
+if ! command -v op >/dev/null 2>&1; then
+    echo "optional op  install: $(install_hint op)"
+fi
+
+exit "$rc"
