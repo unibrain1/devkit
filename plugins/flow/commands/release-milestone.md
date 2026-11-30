@@ -170,10 +170,37 @@ merge any other commit.
   After it ends, type `/flow:release-milestone <version>`.
 - **Exit 2** — can't verify: no review comment with a verdict for the head
   commit was found, or the `gh` call failed. Treat as "can't
-  verify," not "clean." Stop and report the error. If no review comment
-  posted, tell the user to type `/flow:review-milestone <version>`. It reuses
-  the open PR and starts the CI review. For a `gh` failure, tell the user
-  to fix the cause, then type `/flow:release-milestone <version>`.
+  verify," not "clean." Stop and report the error. For a `gh` failure, tell
+  the user to fix the cause, then type `/flow:release-milestone <version>`.
+  If the stderr says "No review comment with a verdict", first do the
+  self-review check below. If that check does not continue the release,
+  tell the user to type `/flow:review-milestone <version>`. It reuses the
+  open PR and starts the CI review.
+
+**Self-review check.** A milestone PR that changes a review workflow file
+gets no Claude verdict (the self-review limit, `docs/ci-workflows.md` in
+devkit, "When the caller file changes"). A person reviews that PR. This is
+the same check as `/flow:review-milestone` Step 4, Exit 4. Run it on the
+milestone branch, because `flow-review-workflow-files` reads the caller
+from the work tree:
+
+```bash
+git checkout milestone/<version>
+git pull --ff-only origin milestone/<version>
+files=$(flow-review-workflow-files) \
+  && pr_files=$(gh api "repos/$REPO/pulls/<number>/files" --paginate --jq '.[].filename') \
+  && grep -Fx -f <(printf '%s\n' "$files") <<< "$pr_files"
+```
+
+- **A file path prints** — ask with AskUserQuestion: "PR #`<number>` changes
+  `<file>`, so it has no Claude review. Did a person review the PR?" The
+  options are `A person reviewed the PR — continue` and `Stop`. On
+  `A person reviewed the PR — continue`, go on to the scope check below.
+  The person review replaces the Blocking and Important findings check,
+  because no Claude verdict exists. Step 5 shows this choice. On `Stop`,
+  stop.
+- **Nothing prints, only a warning prints, or an error prints** — stop.
+  Show the output, and tell the user as above.
 
 This is a second, independent check on the same requirement
 `/flow:review-milestone` Step 4 already enforces — it exists so a PR that
@@ -341,6 +368,8 @@ Display:
 - Number of commits that will be merged
 - Version that will be tagged
 - Release notes file path (`NOTES_PATH`)
+- After `A person reviewed the PR — continue` in Step 2: "CI review: none
+  (self-review limit). A person reviewed the PR."
 - Remind: "This will merge the PR, delete the `milestone/<version>` branch,
   create a tag, push to origin, and create a GitHub release." Then add the
   merge method and the release case:
