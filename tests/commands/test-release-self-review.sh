@@ -63,6 +63,20 @@ else
         "no AskUserQuestion or no option text [$OPTION]"
 fi
 
+if grep -qF 'Do this check only when `flow-check-blocking-findings`' <<< "$STEP2" \
+    && grep -qF 'On Exit 0, go to the scope' <<< "$STEP2"; then
+    pass "Step 2: the self-review check runs only on Exit 2 with no verdict"
+else
+    fail "Step 2: the self-review check runs only on Exit 2 with no verdict" \
+        "no condition line before the self-review check"
+fi
+
+if grep -qF 'as above' <<< "$STEP2"; then
+    fail "Step 2: no 'as above' pointer to text that moved out of the command"
+else
+    pass "Step 2: no 'as above' pointer to text that moved out of the command"
+fi
+
 STEP5="$(section "$RELEASE" "Step 5")"
 if grep -qF 'A person reviewed the PR.' <<< "$STEP5"; then
     pass "Step 5: the summary shows the person review"

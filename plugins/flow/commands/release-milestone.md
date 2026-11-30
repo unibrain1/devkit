@@ -141,7 +141,9 @@ merge any other commit.
 - **Exit 2** — the script could not check. This is not "clean." Stop and
   report the error. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "release-milestone Step 2: Exit 2, check failed", and follow it.
 
-**Self-review check.** A milestone PR that changes a review workflow file
+**Self-review check.** Do this check only when `flow-check-blocking-findings`
+exits 2 with "No review comment with a verdict". On Exit 0, go to the scope
+check below. A milestone PR that changes a review workflow file
 gets no Claude verdict (the self-review limit, `docs/ci-workflows.md` in
 devkit, "When the caller file changes"). A person reviews that PR. This is
 the same check as `/flow:review-milestone` Step 4, Exit 4. Run it on the
@@ -164,7 +166,8 @@ files=$(flow-review-workflow-files) \
   because no Claude verdict exists. Step 5 shows this choice. On `Stop`,
   stop.
 - **Nothing prints, only a warning prints, or an error prints** — stop.
-  Show the output, and tell the user as above.
+  Show the output. Tell the user to type `/flow:review-milestone <version>`.
+  It reuses the open PR and starts the CI review.
 
 This check is independent of `/flow:review-milestone` Step 4. It catches a
 PR that sat open, or reached this command by another path.
