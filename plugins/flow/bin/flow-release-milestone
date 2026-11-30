@@ -326,9 +326,9 @@ notes_removal_commit() {
 # Runs gh and sets GH_STATUS, GH_OUT (stdout) and GH_ERR (stderr). A gh
 # warning on stderr then cannot change the value that the caller matches.
 # The `|| exit $?` inside the substitution keeps the ERR trap quiet. On
-# bash 3.2.57, when a command in the substitution has its stderr sent to a
-# file and exits non-zero, the inherited trap runs in the subshell, also
-# when `||` follows the substitution. Bash 5 does not do this.
+# bash 3.2.57, when the last command in the substitution exits non-zero,
+# the inherited trap runs in the subshell, also when `||` follows the
+# substitution. Bash 5 does not do this.
 gh_capture() {
   local err
   err="$(mktemp)"
@@ -392,10 +392,11 @@ require_reviewed() {
 }
 
 # --- Check that the PR head is the reviewed commit ---
-# Runs before Step 6, so exit 1 still means that nothing changed. The head
-# is read into a variable first: a failed gh call inside the argument of
-# require_reviewed does not stop the script, and the empty SHA then gives
-# the wrong message "a commit landed after the review".
+# Runs before Step 6, so exit 1 still means that nothing changed. Read the
+# head with gh_capture, not as a "$(...)" argument: set -e ignores a failed
+# substitution in an argument, so a gh failure would reach require_reviewed
+# as an empty SHA and give the wrong message "a commit landed after the
+# review". With gh_capture, a gh failure gives exit 2 with the gh error.
 if [ -n "$REVIEWED_SHA" ] && [ "$PR_STATE" = "OPEN" ]; then
   step "Check the reviewed commit"
   gh_capture pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid

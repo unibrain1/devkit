@@ -195,8 +195,10 @@ files=$(flow-review-workflow-files) \
 - **A file path prints** — ask with AskUserQuestion: "PR #`<number>` changes
   `<file>`, so it has no Claude review. Did a person review the PR?" The
   options are `A person reviewed the PR — continue` and `Stop`. On
-  `A person reviewed the PR — continue`, continue with Step 2. Step 5 shows
-  this choice. On `Stop`, stop.
+  `A person reviewed the PR — continue`, go on to the scope check below.
+  The person review replaces the Blocking and Important findings check,
+  because no Claude verdict exists. Step 5 shows this choice. On `Stop`,
+  stop.
 - **Nothing prints, only a warning prints, or an error prints** — stop.
   Show the output, and tell the user as above.
 
