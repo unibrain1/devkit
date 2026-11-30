@@ -35,6 +35,9 @@ set -u
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 COMMANDS_DIR="${COMMANDS_DIR:-$REAL_REPO/plugins/flow/commands}"
 CONVENTIONS_FILE="${CONVENTIONS_FILE:-$REAL_REPO/docs/command-conventions.md}"
+# A command moves a rare branch to a <command>-branches.md file here. The
+# scan reads those files too, so a moved ask keeps its check.
+REFERENCES_DIR="${REFERENCES_DIR:-$REAL_REPO/plugins/flow/skills/workflow/references}"
 
 # One gate on each line: <file>|<heading>. The scan finds some of these
 # gates. This list also pins each gate by section, so the check holds when
@@ -155,26 +158,36 @@ bad_gates() {
     done
 }
 
-# bad_phrases <dir>
-# Prints each line in <dir> that has an old plain-text approval phrase. The
-# scan finds an "Ask for approval." with no tool in its paragraph.
+# bad_phrases <file...>
+# Prints each line that has an old plain-text approval phrase. The scan
+# finds an "Ask for approval." with no tool in its paragraph.
 bad_phrases() {
-    grep -nE "$OLD_PHRASES" "$1"/*.md | sed 's|^|plain-text phrase: |'
+    grep -nE "$OLD_PHRASES" "$@" | sed 's|^|plain-text phrase: |'
 }
 
-# bad_scan <dir>
-# Prints each paragraph in <dir> that asks the user with no AskUserQuestion
-# and no `as plain text`.
+# bad_scan <file...>
+# Prints each paragraph that asks the user with no AskUserQuestion and no
+# `as plain text`.
 bad_scan() {
-    awk -v ask="$ASK_WORDS" -v notask="$NOT_ASK_WORDS" "$SCAN_AWK" "$1"/*.md
+    awk -v ask="$ASK_WORDS" -v notask="$NOT_ASK_WORDS" "$SCAN_AWK" "$@"
+}
+
+# bad_branches <dir>
+# Runs the phrase check and the scan on the <dir>/*-branches.md files.
+bad_branches() {
+    # An unmatched glob stays literal, and grep and awk then print to stderr
+    # only. Say so on stdout, or the check passes with nothing scanned.
+    [ -e "$(set -- "$1"/*-branches.md; echo "$1")" ] || { echo "no *-branches.md file in $1"; return; }
+    bad_phrases "$1"/*-branches.md
+    bad_scan "$1"/*-branches.md
 }
 
 # bad_commands <dir>
 bad_commands() {
     bad_plan_gate "$1"
     bad_gates "$1"
-    bad_phrases "$1"
-    bad_scan "$1"
+    bad_phrases "$1"/*.md
+    bad_scan "$1"/*.md
 }
 
 # bad_conventions <file>
@@ -195,6 +208,13 @@ if [ -z "$out" ]; then
     pass "each decision gate asks with AskUserQuestion"
 else
     fail "each decision gate asks with AskUserQuestion" "$out"
+fi
+
+out=$(bad_branches "$REFERENCES_DIR")
+if [ -z "$out" ]; then
+    pass "each ask in a command's branch reference names AskUserQuestion or plain text"
+else
+    fail "each ask in a command's branch reference names AskUserQuestion or plain text" "$out"
 fi
 
 out=$(bad_conventions "$CONVENTIONS_FILE")
@@ -281,13 +301,13 @@ append() {
     echo "$dir"
 }
 
-dir=$(append bare security-review.md 'Show the diff. Ask for approval.')
-expect_fail "a bare 'Ask for approval.' fails" 'plain-text ask: security-review\.md' "$dir"
+dir=$(append bare new-issue.md 'Show the diff. Ask for approval.')
+expect_fail "a bare 'Ask for approval.' fails" 'plain-text ask: new-issue\.md' "$dir"
 
-# security-review.md is not in GATES. Only the scan can find this ask.
-dir=$(append new-ask security-review.md 'If more than one file matches, stop and ask the
+# new-issue.md is not in GATES. Only the scan can find this ask.
+dir=$(append new-ask new-issue.md 'If more than one file matches, stop and ask the
 user which file to review.')
-expect_fail "a new plain-text ask in a file not in GATES fails" 'plain-text ask: security-review\.md' "$dir"
+expect_fail "a new plain-text ask in a file not in GATES fails" 'plain-text ask: new-issue\.md' "$dir"
 
 # The release-milestone.md Step 5 text before the fix.
 dir=$(append old-step5 release-milestone.md '**Ask the user to confirm before proceeding. This is the point of no
@@ -297,7 +317,7 @@ expect_fail "the old release-milestone.md Step 5 confirmation fails" 'plain-text
 
 # A negation, the plain-text marker, a code fence, and AskUserQuestion on
 # another line of the same list item pass the scan.
-dir=$(append scan-ok security-review.md 'Do not ask the user for the branch name.
+dir=$(append scan-ok new-issue.md 'Do not ask the user for the branch name.
 
 Ask the user as plain text for the title.
 
@@ -307,7 +327,7 @@ stop and ask the user
 
 - If two files match, ask the user which one to use, with
   AskUserQuestion.')
-out=$(bad_scan "$dir" | grep 'security-review\.md' || true)
+out=$(bad_scan "$dir"/*.md | grep 'new-issue\.md' || true)
 if [ -z "$out" ]; then
     pass "the scan passes a negation, the marker, a code fence, and a wrapped AskUserQuestion"
 else
@@ -316,6 +336,16 @@ fi
 
 dir=$(mutate heading found.md 's/^### Step 3b: Classify/### Step 3c: Classify/')
 expect_fail "a renamed gate heading fails" "found.md: no section" "$dir"
+
+refs="$TMPROOT/refs"
+mkdir -p "$refs"
+cp "$REFERENCES_DIR"/*-branches.md "$refs"/
+printf '\nIf two files match, ask the user which one to use.\n' >> "$refs/found-branches.md"
+if bad_branches "$refs" | grep -q 'plain-text ask: found-branches\.md'; then
+    pass "a plain-text ask in a branch reference fails"
+else
+    fail "a plain-text ask in a branch reference fails"
+fi
 
 conv="$TMPROOT/conventions.md"
 sed '/^## Questions$/,/^## Style$/{/^## Style$/!d;}' "$CONVENTIONS_FILE" > "$conv"

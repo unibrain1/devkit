@@ -7,7 +7,7 @@
 # that a review posted. Three failure modes can each give a successful job with
 # no review:
 #   1. GitHub's abuse or rate throttle can drop the webhook event, so no run
-#      starts (PR Registry #1718, Registry #1724).
+#      starts.
 #   2. The action skips a PR when a review workflow file at the PR head
 #      differs from the copy on the default branch. These files are the
 #      caller and each reusable workflow that the caller calls with
@@ -82,10 +82,6 @@
 # differs from main cannot get a review before the merge, or before the PR
 # branch gets the main copy. The script then prints why and exits 4. It
 # does not loop.
-#
-# History: Registry #1724 (a throttle dropped the review event of PR Registry #1718), Registry #2314
-# (a review for an older head counted), Registry #2506 (the old heading test missed a
-# review that had no anchor heading).
 
 set -uo pipefail
 
@@ -184,7 +180,7 @@ head_verdicts() {
 # --- End of verdict rule ----------------------------------------------------
 
 # Does a verdict for the PR head commit exist? A verdict for an older SHA
-# reviewed an earlier head, so a later run must not accept it (Registry #2314).
+# reviewed an earlier head, so a later run must not accept it.
 # Returns 0 = fresh, 1 = no verdict for the head, 2 = could not verify.
 review_is_fresh() {
   local verdicts
@@ -316,7 +312,7 @@ else
   # re-running the workflow cannot clear a skip caused by the workflow file
   # itself not yet being the one merged to main.
   if [ "$TRIGGER" = "workflow" ]; then
-    # The caller and each local reusable workflow it calls (#76). Fail
+    # The caller and each local reusable workflow it calls. Fail
     # closed: with no list, the guard cannot be checked.
     if ! REVIEW_FILES=$("$SCRIPT_DIR/flow-review-workflow-files"); then
       echo "flow-verify-ci-review: could not verify: flow-review-workflow-files failed, so the workflow-file guard cannot be checked." >&2
@@ -404,7 +400,7 @@ else
 
   echo "Recovery trigger sent (--trigger=${TRIGGER}); re-polling once."
   # Capture the status before testing it: `if ! poll; then s=$?` stores the
-  # negated result, which is always 0 (Registry #2222).
+  # negated result, which is always 0.
   poll_status=0
   poll || poll_status=$?
   if [ "$poll_status" -ne 0 ]; then

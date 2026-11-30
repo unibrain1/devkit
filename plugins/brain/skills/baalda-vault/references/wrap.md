@@ -1,6 +1,6 @@
 # Wrap: record the session in UniBrain
 
-Use these steps when Jim says "wrap", "wrap up", or "end the session", or
+Use these steps when the user says "wrap", "wrap up", or "end the session", or
 types `/wrap` in Claude Code. A step marked **Claude Code** applies only when
 you can run shell commands. Skip it in the desktop and phone apps.
 
@@ -14,7 +14,7 @@ you can run shell commands. Skip it in the desktop and phone apps.
 5. Do not invent a number, date, name, PR number, or commit hash. If a fact
    is not known, write `unknown`.
 6. Do not commit, push, or merge in a repo. Wrap writes to the vault only.
-7. If the session did no work worth a record, tell Jim. Write nothing.
+7. If the session did no work worth a record, tell the user. Write nothing.
 8. Hold the vault lock for all writes. Follow `references/lock.md`.
 
 ## Steps
@@ -43,7 +43,7 @@ you can run shell commands. Skip it in the desktop and phone apps.
    3. If no section exists, append
       `## [[<Hub>]] <activity> (session end)`.
    4. Write at most 10 bullets: what was done, what merged or deployed (PR
-      numbers, short commit hashes), Jim's decisions, and the next step.
+      numbers, short commit hashes), the user's decisions, and the next step.
 5. **Daily index.** `Daily/AGENTS.md` has one row for each day.
    1. If today's row exists, edit it. If not, add it.
    2. Keep the summary at 200 characters or fewer: the hubs touched as
@@ -57,8 +57,8 @@ you can run shell commands. Skip it in the desktop and phone apps.
       `Projects/In progress.md`: State, Stage, Next step, Waiting on,
       Resume prompt, Prompt note, Updated.
    2. If the work started in this session, add a row.
-   3. If Jim says that the work ended, delete its row. Do not decide this
-      yourself: ask Jim if it is not clear. Add a log line to the hub. Set
+   3. If the user says that the work ended, delete its row. Do not decide this
+      yourself: ask the user if it is not clear. Add a log line to the hub. Set
       the prompt's `status: done`. Move the prompt to
       `Archive/Resume prompts/`. Update the index of the old folder and of
       `Archive/Resume prompts/AGENTS.md`.
@@ -66,7 +66,7 @@ you can run shell commands. Skip it in the desktop and phone apps.
       into `Dashboards/Home.html`.
 8. **Open questions.** In `Inbox/Open questions.md`:
    1. Append one line for each fact that you wrote as `unknown` and that
-      only Jim knows. Use the format
+      only the user knows. Use the format
       `- [ ] <question> (asked <date>) → [[<Note>]]`.
    2. Find the open lines that link to a hub of this session. If the
       session answered one, write the answer in the note that owns the
@@ -79,8 +79,8 @@ you can run shell commands. Skip it in the desktop and phone apps.
     Put it in `Inbox/` and update `Inbox/AGENTS.md`.
 11. **Check.** Read each note that you wrote again. Make sure that each new
     section, row, and line is there. If one is missing, write it again,
-    then read again. If it is still missing, tell Jim which write failed.
+    then read again. If it is still missing, tell the user which write failed.
 12. **Lock.** Release the vault lock (`references/lock.md`, "Release the
     lock").
-13. Tell Jim each note that you created or changed, with its path. Give the
+13. Tell the user each note that you created or changed, with its path. Give the
     next step in one line.

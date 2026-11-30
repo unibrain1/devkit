@@ -10,7 +10,7 @@ change in each of those repos. The design is in
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `devkit` marketplace: `flow`, and `asd-ste100` from upstream at a pinned SHA |
-| `plugins/flow/commands/` | The 17 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
+| `plugins/flow/commands/` | The 16 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
 | `plugins/flow/agents/` | 13 generic agents. Stack rules stay in each project |
 | `plugins/flow/skills/` | `workflow` (the full method) and `hotfix` |
 | `plugins/flow/bin/` | The `flow-*` scripts. On the command path in a session. `flow-template` copies a family template, and `flow-plugins` checks the enabled plugins |
@@ -50,7 +50,7 @@ that opens sets its ref for all projects.
 
 ## Rules
 
-- **Merge:** each devkit PR waits for Jim's approval in chat, also when all
+- **Merge:** each devkit PR waits for the owner's approval in chat, also when all
   checks pass.
 - **No project facts in flow.** A project command, path, or name comes from
   `.claude/project.md`, never from a command, agent, or script. To add a key,

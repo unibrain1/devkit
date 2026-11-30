@@ -2,7 +2,7 @@
 
 ## Backlog hygiene
 
-Free capture makes the backlog grow faster than it drains. Old ideas start to look like commitments. These rules keep the backlog small.
+Free capture makes the backlog grow faster than it drains. These rules keep it small.
 
 `/flow:groom-backlog` applies these rules on demand. It proposes each action. It changes nothing until the user approves.
 
@@ -18,8 +18,8 @@ Free capture makes the backlog grow faster than it drains. Old ideas start to lo
 ### Age from creation, not from last activity
 
 - Age an issue from `created_at`.
-- Label, milestone, and title changes are not activity. Bulk housekeeping resets `updated_at`.
-- Only a human comment or a new signal counts as a rescue. A bot comment does not. The `Marked stale:` warning does not count.
+- Label, milestone, and title changes are not activity.
+- Only a human comment or a new signal counts as a rescue. A bot comment or the `Marked stale:` warning does not.
 
 ### Gate-critical issues bypass the theme test
 
@@ -56,7 +56,7 @@ A project command, if the project has one, reviews the test suite. Run it before
 
 ## Tracking
 
-GitHub holds the state. The state is the milestone, the derived state, and one manual label. Do not keep a board or a state file. A second source of truth decays.
+GitHub holds the state. Do not keep a board or a state file.
 
 | State | Shown by |
 | --- | --- |

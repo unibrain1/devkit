@@ -404,7 +404,7 @@ near "$BASELINE_DOC" "Public repo" "branch protection" 2 \
     "docs/baseline.md names branch protection near the public repo rule"
 near "$BASELINE_DOC" "public repo" "push protection" 2 \
     "docs/baseline.md names push protection near the public repo text"
-need "$BASELINE_DOC" "docs/baseline.md names 'Jim adds'" F "Jim adds"
+need "$BASELINE_DOC" "docs/baseline.md names 'The owner adds'" F "The owner adds"
 need "$BASELINE_DOC" "docs/baseline.md names 'CLAUDE_CODE_OAUTH_TOKEN'" F "CLAUDE_CODE_OAUTH_TOKEN"
 need "$SETUP_MD" "setup.md runs flow-baseline --status" F "flow-baseline --status"
 need "$SETUP_MD" "setup.md runs flow-baseline --apply" F "flow-baseline --apply"

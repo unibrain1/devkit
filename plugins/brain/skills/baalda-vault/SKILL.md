@@ -1,11 +1,11 @@
 ---
 name: baalda-vault
-description: Rules for Jim's second brain, the Baalda vault "UniBrain". Use this skill every time you use the Baalda connector or tools, and when Jim says "my second brain", "my vault", "my brain", "my inbox", "add to my notes", "remember this in Baalda", "daily note", "wrap", "wrap up", "end the session", "pick up" followed by an activity name, "tidy" or "clean up the vault", or asks about the status of one of his projects.
+description: Rules for the user's Baalda vault "UniBrain" (second brain). Use it with the Baalda connector or tools, and when the user says "my second brain", "my vault", "my brain", "my inbox", "add to my notes", "remember this in Baalda", "daily note", "wrap", "wrap up", "end the session", "pick up" and an activity name, "tidy", or "clean up the vault", or asks for the status of a project.
 ---
 
 # Baalda vault: UniBrain
 
-UniBrain is Jim's second brain. It is a Baalda vault of Markdown notes. People and AI assistants read and edit it together.
+UniBrain is the user's second brain. It is a Baalda vault of Markdown notes. People and AI assistants read and edit it together.
 
 ## Before you write
 
@@ -28,7 +28,7 @@ UniBrain is Jim's second brain. It is a Baalda vault of Markdown notes. People a
 
 ## Sensitive folders
 
-Do not read or search `Areas/Health/` or `Areas/Personal/` unless Jim asks for it in this chat. Do not copy their content into other notes.
+Do not read or search `Areas/Health/` or `Areas/Personal/` unless the user asks for it in this chat. Do not copy their content into other notes.
 
 ## How to edit
 
@@ -42,7 +42,7 @@ Do not read or search `Areas/Health/` or `Areas/Personal/` unless Jim asks for i
 
 Each command has one procedure file in this skill. Read the file, then follow it step by step. Claude Code runs the same files through `/wrap`, `/pickup`, and `/tidy`.
 
-| Jim says | Read and follow |
+| The user says | Read and follow |
 |---|---|
 | "wrap", "wrap up", "end the session" | `references/wrap.md` |
 | "pick up <activity>", "resume <activity>" | `references/pickup.md` |
@@ -58,4 +58,4 @@ Wrap and tidy hold a vault lock while they write, so that only one session write
 
 ## When you finish
 
-Tell Jim which notes you created or changed, with their paths.
+Tell the user which notes you created or changed, with their paths.

@@ -10,10 +10,9 @@ model: sonnet
 
 1. Run `flow-project-check`. If it fails, show its output. Tell the user to
    fix `.claude/project.md` or run `/flow:setup`. Stop.
-2. Read each fact that this command needs with `flow-project-fact <key>`.
-   This command needs these keys: `plans`, `release_notes`, `ledger`. Each
-   key is optional here. Keep the list of keys that are absent. The final
-   report uses it.
+2. Read each fact with `flow-project-fact <key>`: `plans`, `release_notes`,
+   `ledger`. Each key is optional here. Keep the list of absent keys for the
+   final report.
 
 ## Context
 
@@ -23,26 +22,22 @@ model: sonnet
 
 ## Your task
 
-`flow-commit-push-pr` does the git and `gh` work. Your job is to write
-the commit message and the PR title and body. The script does not write
-prose.
+`flow-commit-push-pr` does the git and `gh` work. You write the commit
+message and the PR title and body.
 
-1. Write the commit message to a temp file (for example, one from
-   `mktemp`).
+1. Write the commit message to a temp file from `mktemp`.
 2. Check the plan status. Run:
 
    ```bash
    flow-check-plan-state
    ```
 
-   Exit codes `1` (no plan), `2` (plan not approved) and `3` (no issue
-   number) are normal here. Exit code `10` (no `plans` key) is also normal.
-   For exit code `10`, add "plan checks: no `plans` key in
-   .claude/project.md" to the skipped list, and treat the branch as having
-   no plan. Use only the `path:` line. If there is no `path:` line, or it is
-   `(none)`, there is no plan. This is normal for an ad-hoc branch. Go to
-   step 3. If the line lists more than one file, use the first one. This is
-   "the plan" in the steps below.
+   Exit codes `1` (no plan), `2` (plan not approved), `3` (no issue number)
+   and `10` (no `plans` key) are normal. For exit code `10`, add "plan
+   checks: no `plans` key in .claude/project.md" to the skipped list. Use
+   only the `path:` line. If there is no `path:` line, or it is `(none)`,
+   there is no plan (normal for an ad-hoc branch). Go to step 3. If the line
+   lists more than one file, use the first one. This is "the plan" below.
 
    Check for a hotfix first. If the plan has the line
    ``**PR base:** `main` ``, this is a hotfix (`/flow:start-issue --hotfix`).
@@ -55,58 +50,49 @@ prose.
    pending commit/PR`. Commit anyway?" Options: `Commit anyway`, `Stop`. On
    `Stop`, stop. Tell the user the next command, as plain text:
 
-   - If the status starts with `Draft`, type `/flow:start-issue <N>`. A Draft
-     plan needs approval again, for example after a deviation.
+   - If the status starts with `Draft`, type `/flow:start-issue <N>`.
    - Otherwise, type `/flow:execute-plan <N>`.
 
    `<N>` is the issue number in the plan file name.
-3. List the files that this branch changes. First update the remote
+3. List the files that this branch changes. If any command in this step
+   fails, show the stderr, write `- unknown (file list failed)` in
+   `## Delta from plan` in step 5, and go to step 5. First update the remote
    branches. Run:
 
    ```bash
    git fetch --prune origin
    ```
 
-   If the exit code is not `0`, show the stderr. Write `- unknown (file list
-   failed)` in `## Delta from plan` in step 5. Go to step 5.
-   1. Find out if an open PR for this branch exists. Put the current branch
-      in place of `<branch>`. Run:
+   1. Find an open PR for this branch. Put the current branch in place of
+      `<branch>`. Run:
 
       ```bash
       gh pr list --head <branch> --state open --json url,baseRefName --jq '.[0] | select(. != null) | .url + " " + .baseRefName'
       ```
 
-      Do not use `gh pr view`. It also finds a merged or closed PR for the
-      same branch name.
-
-      If the exit code is not `0`, show the stderr. Write `- unknown (file
-      list failed)` in `## Delta from plan` in step 5. Go to step 5.
+      Do not use `gh pr view`. It also finds a merged or closed PR.
 
       If it prints a URL and a branch name, the PR exists. The base ref is
-      `origin/<branch name>`. Go to step 3.3. If it prints no URL, there is
-      no PR. Go to step 3.2.
+      `origin/<branch name>`. Go to step 3.3. If it prints no URL, go to
+      step 3.2.
    2. Find the base ref. Run:
 
       ```bash
       flow-resolve-base-branch
       ```
 
-      If the exit code is not `0`, show the stderr. Write `- unknown (file
-      list failed)` in `## Delta from plan` in step 5. Go to step 5.
-
-      If it prints `origin/main`, check that this is right. Before the
-      commit, HEAD can still be at the milestone branch tip, and then the
-      resolver picks `origin/main`, which pulls in every file already merged
-      into the milestone. Run:
+      If it prints `origin/main`, check it. Before the commit, HEAD can be at
+      the milestone branch tip. Then the resolver picks `origin/main`, which
+      pulls in every file already merged into the milestone. Run:
 
       ```bash
       git branch -r --list 'origin/milestone/*' --sort=-version:refname
       ```
 
-      The list starts with the highest version. Keep each listed branch for
-      which `git merge-base --is-ancestor <branch> HEAD` exits `0`. If the
-      plan's `**Milestone:**` field names one of them, use it. Otherwise use
-      the first kept branch in the list. If none is kept, keep `origin/main`.
+      The highest version is first. Keep each branch for which
+      `git merge-base --is-ancestor <branch> HEAD` exits `0`. If the plan's
+      `**Milestone:**` field names one of them, use it. Otherwise use the
+      first kept branch. If none is kept, keep `origin/main`.
    3. Make a temp file for the file list with `mktemp`. Put the base ref in
       place of `<base-ref>` and the temp file in place of `<files-list>`.
       Run these two commands, in two separate Bash calls:
@@ -119,12 +105,9 @@ prose.
       git ls-files --others --exclude-standard >> <files-list>
       ```
 
-      If a command exits with a code that is not `0`, show the stderr.
-      Write `- unknown (file list failed)` in `## Delta from plan` in
-      step 5. Go to step 5.
-4. Find the open cleanup-ledger items for these files. This is
-   information for the final summary only. Do not ask the user about the
-   items, and do not put them in the PR body. Run:
+4. Find the open cleanup-ledger items for these files. They are for the
+   final summary only. Do not ask the user about them, and do not put them
+   in the PR body. Run:
 
    ```bash
    flow-ledger-items-for-files < <files-list>
@@ -137,19 +120,17 @@ prose.
    form `path: item text`. Keep the lines for step 7. If the exit code is
    not `0`, keep the line "Ledger: could not query" and the stderr for
    step 7.
-5. Write the PR body to a second temp file. Keep it brief. Add these
-   sections:
+5. Write the PR body to a second temp file. Keep it brief. Add these:
 
    - **Summary.** Write `Closes #<issue>` on the first line. Then write at
      most 3 bullets. Each bullet is one short sentence that states what
-     changed and why. Do not write a test-results section, a file list, or
-     a restatement of the plan. The diff and CI show those facts.
+     changed and why. Do not write test results, a file list, or a
+     restatement of the plan.
    - **Risk flag.** If the plan has a `**Risk flag:**` line, copy it into
      the body word for word (`**Risk flag:** yes` or `**Risk flag:** no`).
      `/flow:finish-issue` reads it from the PR body. If there is no plan, or
      the plan has no such line, write `**Risk flag:** unknown (no plan)`.
-     Write it at the start of its own line: `/flow:finish-issue` matches
-     `^**Risk flag:**`.
+     Write it at the start of its own line.
    - **Red first.** If the plan has a `**Red first:**` line, copy it into
      the body word for word, at the start of its own line. Otherwise write
      nothing.
@@ -169,11 +150,14 @@ prose.
        `- [ ] <item> — N/A: <reason>`. Write the item and its reason.
 
      Write one bullet for each. If there are none, write `- none`. If there
-     is no plan, write `- none (no plan)`. If step 3 failed, keep the line
-     that step 3 gave.
-   - If the plan has a `## Review decisions` section or a `## Found in
-     passing` section, copy each one into the body, word for word, after
-     `## Delta from plan`.
+     is no plan, write `- none (no plan)`. If step 3 failed, keep its line.
+   - If the plan has a `## Review decisions` section, do not copy it. Write
+     one count line after `## Delta from plan`, for example "Review
+     decisions: N recorded in the plan (F false positive, S skipped, D
+     deferred)". Under it, copy each `Deferred:` line, word for word.
+   - If the plan has a `## Found in passing` section, copy it into the body,
+     word for word, after that. Its `Fixed in this PR:` lines reach the PR
+     body this way.
 
    If a PR already exists (step 3.1), the script does not change its body.
    Write the body anyway.
@@ -189,28 +173,24 @@ prose.
    For a hotfix (step 2), add `--base main`.
 
    Pass `--branch <name>` only if the script refuses with exit code 1
-   because the current branch is `main`, `master`, or `milestone/*`. Read
-   its stderr message, choose a short descriptive branch name, and run it
-   again with `--branch`.
+   because the current branch is `main`, `master`, or `milestone/*`. Choose
+   a short descriptive branch name, and run it again with `--branch`.
 
 7. Read the script's exit code:
    - `0` — done. Print the PR URL from its stdout.
 
      If step 4 printed items, list them under "Open ledger items for
-     touched files". Say that they stay in the `ledger` file and that a
-     later PR can fix them. If step 4 failed, print "Ledger: could not
+     touched files". Say that they stay in the `ledger` file. If step 4 failed, print "Ledger: could not
      query" and the stderr.
 
      If a PR already existed (step 3.1), tell the user that the PR body did
      not change. Show the `**Risk flag:**` line and the `## Delta from
-     plan` section that step 5 wrote, so that the user can add them by
-     hand.
+     plan` section from step 5, so that the user can add them by hand.
 
-     Then tell the user, as plain text, the next step: wait for CI and the
-     automated review to post, run `/clear`, then type
-     `/flow:address-pr-comments`. Do not start it through the Skill tool:
-     it declares `model: opus` and this command declares `model: sonnet`
-     (the `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands").
+     Then tell the user, as plain text: wait for CI and the automated review
+     to post, run `/clear`, then type `/flow:address-pr-comments`. Do not
+     start it through the Skill tool, because its `model:` differs (the
+     `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands").
    - `1` — refused. The stderr gives one of these reasons:
      - usage error (a missing `--message-file`, `--title` or `--body-file`)
      - unknown argument
@@ -220,13 +200,12 @@ prose.
      - a forbidden path under one of the `private_paths`
 
      For a bad branch, use `--branch` as step 6 says. For each other reason,
-     stop and report the stderr to the user. Do not retry with `--branch`.
-     Tell the user to fix the cause, then type `/flow:commit-push-pr` again.
-     The script is safe to run again.
-   - `2` — a `git` or `gh` command failed. Stop and report the script's
-     stderr to the user. Tell the user to fix the cause, then type
-     `/flow:commit-push-pr` again. The script is safe to run again: it
-     reuses a PR that already exists.
+     stop and report the stderr. Do not retry with `--branch`. Tell the user
+     to fix the cause, then type `/flow:commit-push-pr` again. The script is
+     safe to run again.
+   - `2` — a `git` or `gh` command failed. Stop and report the stderr. Tell
+     the user to fix the cause, then type `/flow:commit-push-pr` again. The
+     script reuses a PR that already exists.
    - `3` — the base branch could not be resolved. Stop and ask the user which
      branch to use, with AskUserQuestion. Put each `milestone/*` branch and
      `main` in an option. Use at most 4 options. The user types another one in
@@ -236,10 +215,8 @@ Do not run `git add`, `git commit`, `git push`, or `gh pr create` directly.
 The script owns those steps, including which files it stages, so it can
 refuse to stage a path in `private_paths`.
 
-PRs in this project open as draft so review and fix cycles
-(`/flow:address-pr-comments`) do not send notifications to watchers.
-`/flow:finish-issue` marks the PR ready for review when it is clean and
-about to merge.
+PRs open as draft, so review and fix cycles send no notifications.
+`/flow:finish-issue` marks the PR ready for review before it merges.
 
 ## Report
 
@@ -250,6 +227,5 @@ Skipped steps:
 - <step>: <reason>
 ```
 
-Write "Skipped steps: none" when no step skipped. Add each absent optional
-key from Step 0 that caused a skip. Then state the next command from
-step 7.
+Write "Skipped steps: none" when no step skipped. Add each absent key from
+Step 0 that caused a skip. Then state the next command from step 7.

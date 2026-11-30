@@ -24,9 +24,8 @@ Each issue gets one signal label:
 
 ### The signal records origin, not every later measurement
 
-- Set the label once, at capture. Use the origin of the idea.
-- A later measurement corroborates or refutes the issue. It does not change the label.
-- Record a corroborating measurement as a comment on the issue.
+- Set the label once, at capture, from the origin of the idea.
+- A later measurement corroborates or refutes the issue. Record it as a comment. It does not change the label.
 - Change a label in two cases only:
   1. A rescue. A new signal reopens the issue. The issue takes that signal's label.
   2. A mis-classification, proven by evidence. Not by impression.

@@ -13,14 +13,12 @@ model: opus
    This command needs no key.
 3. Run `flow-repo`. Keep the result as `<repo>` in the `gh` commands below.
 
-Keep output brief — terse status lines, no preamble, no restating of steps.
+Keep output brief: terse status lines, no preamble.
 
 This command captures an issue. It does not scope it. Capture records four
 things: a title, one signal label, a one-line beneficiary, and the quote or
 evidence (the `flow:workflow` skill, `references/capture.md`,
-"1. Capture"). Acceptance criteria, approach, and estimates are planning
-work: `/flow:plan-milestone` writes acceptance criteria for the issues it
-selects. Never suppress a capture. The filter is at planning.
+"1. Capture"). Never suppress a capture. The filter is at planning.
 
 Do not launch the PM or expert agents. Do not write acceptance criteria, a
 proposed solution, or a complexity estimate. Do not set a milestone.
@@ -95,9 +93,8 @@ AskUserQuestion round (up to 4 questions).
 
 - **Title** — a Conventional-Commits preamble. If the project's CLAUDE.md
   or its `.claude/rules/` name other title rules, follow them. A defect is
-  `bug:`, because it has no acceptance criteria yet. Otherwise use the
-  closest type: `feat:`, `chore:`, `docs:`, `tech-debt:`, `security:`,
-  `test:`, `refactor:`.
+  `bug:`. Otherwise use the closest type: `feat:`, `chore:`, `docs:`,
+  `tech-debt:`, `security:`, `test:`, `refactor:`.
 - **Signal** — exactly one label. Use the table in the `flow:workflow`
   skill, `references/capture.md`, "1. Capture": `signal:owner`,
   `signal:analytics`, `signal:operator`, `signal:defect`, `signal:forced`,
@@ -150,9 +147,7 @@ After Step 2.1, say instead: "Issue #NUMBER reopened: URL. It is in the
 backlog. The next `/flow:plan-milestone` weighs it. No command to type
 now."
 
-Do not offer `/flow:start-issue`. With no milestone, `/flow:start-issue`
-would put the issue on whichever milestone branch is checked out and skip
-the planning gate.
+Do not offer `/flow:start-issue`. It would skip the planning gate.
 
 **Exception: a production break.** If the issue is `signal:defect` and
 production is broken, data is at risk, or there is a security exposure, say

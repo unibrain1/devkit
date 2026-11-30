@@ -258,9 +258,20 @@ fi
 
 # --- Push --------------------------------------------------------------
 
-if ! run git push -u origin "$CURRENT_BRANCH"; then
-    echo "git push failed" >&2
-    exit 2
+# Push hooks can print many lines. Keep the output in a file: print nothing on
+# success, and only the last 40 lines on failure. A dry run prints its
+# command line, so it skips the file.
+if [ "$DRY_RUN" -eq 1 ]; then
+    run git push -u origin "$CURRENT_BRANCH"
+else
+    PUSH_LOG="$(mktemp)" || { echo "mktemp failed" >&2; exit 2; }
+    if ! git push -u origin "$CURRENT_BRANCH" > "$PUSH_LOG" 2>&1; then
+        tail -n 40 "$PUSH_LOG" >&2
+        rm -f "$PUSH_LOG"
+        echo "git push failed" >&2
+        exit 2
+    fi
+    rm -f "$PUSH_LOG"
 fi
 
 # --- Resolve base branch -------------------------------------------------

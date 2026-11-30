@@ -45,7 +45,7 @@ with the Registry agents.
 ## Global agents
 
 Phase 1 step 5 compared the five agents in `~/.claude/agents` with the flow
-versions. The flow versions were more complete. Jim approved these global
+versions. The flow versions were more complete. The maintainer approved these global
 lines on 2026-10-27:
 
 | Agent | Lines merged into flow |
@@ -72,7 +72,7 @@ These repos are not frozen.
 | unibrain1/HomeLab | `f90f4f0` | 4 commands |
 | elan-registry/elan-registry-monitoring | `7b440bf` | 8 commands |
 
-Jim approved three extras on 2026-10-26: merge only the reviewed head
+The maintainer approved three extras on 2026-10-26: merge only the reviewed head
 (MyGunLog), delete the local issue branch after a squash merge (MyGunLog and
 TheSommelier, a bug in the Registry original), and read back the milestone
 state after the close (Monitoring).

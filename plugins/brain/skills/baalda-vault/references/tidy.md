@@ -1,18 +1,18 @@
 # Tidy: weekly clean-up of UniBrain
 
-Use these steps when Jim says "tidy" or "clean up the vault", or types
+Use these steps when the user says "tidy" or "clean up the vault", or types
 `/tidy` in Claude Code. Do a tidy once a week. Wrap adds to the vault, and
 tidy keeps the notes small enough to read.
 
 ## Rules
 
-1. Move, do not delete. Old text goes to `Archive/`. Ask Jim before you
+1. Move, do not delete. Old text goes to `Archive/`. Ask the user before you
    delete a note.
 2. Read a note before you write it. Pass its `revision` as
    `expectedRevision`.
 3. Copy text word for word when you move it. Do not summarize text that
    you move to `Archive/`.
-4. Do not change a State in `Projects/In progress.md` without Jim's word.
+4. Do not change a State in `Projects/In progress.md` without the user's word.
 5. Hold the vault lock for all writes. Follow `references/lock.md`.
 
 ## Steps
@@ -26,10 +26,10 @@ tidy keeps the notes small enough to read.
       Create the note if it does not exist, and add it to
       `Archive/AGENTS.md`.
    2. Make a list of the open lines that are more than 30 days old. Ask
-      Jim for each line: keep, answer, or drop. Move a dropped line to the
+      the user for each line: keep, answer, or drop. Move a dropped line to the
       archive note with `Dropped <date>`.
 3. **Work in progress.** In `Projects/In progress.md`, make a list of the
-   rows whose Updated date is more than 7 days old. Ask Jim which to set to
+   rows whose Updated date is more than 7 days old. Ask the user which to set to
    `waiting` or `paused`, and which ended.
 4. **Finished prompts.** Find each resume prompt outside `Archive/` with
    `status: done` or `status: closed`. Move it to `Archive/Resume prompts/`.
@@ -49,12 +49,12 @@ tidy keeps the notes small enough to read.
 7. **Indexes.** For each folder `AGENTS.md`, compare the table with the
    notes in the folder (`list_notes` with the folder path). Add a row for
    each note with no row. Remove each row whose note does not exist. Tell
-   Jim each change.
+   the user each change.
 8. **Inbox.** List the notes in `Inbox/` that are more than 7 days old,
-   except `Open questions.md` and `AGENTS.md`. Ask Jim where each one
+   except `Open questions.md` and `AGENTS.md`. Ask the user where each one
    goes.
 9. Append one section to today's daily note: `## Vault tidy`. Write the
    counts: lines moved, prompts archived, logs trimmed, index rows fixed.
 10. **Lock.** Release the vault lock (`references/lock.md`, "Release the
     lock").
-11. Tell Jim each note that you created, changed, or moved, with its path.
+11. Tell the user each note that you created, changed, or moved, with its path.

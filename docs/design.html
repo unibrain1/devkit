@@ -118,7 +118,7 @@ td code { white-space: nowrap; }
   <h1>Devkit: one source for Claude workflows and CI</h1>
   <p class="lede">One public repo holds one Claude plugin and five reusable CI workflows. Private repos use the latest version. Registry pins a tag because it has outside contributors.</p>
   <div class="meta">
-    <span><b>Owner</b> Jim Boone</span>
+    <span><b>Owner</b> The maintainer</span>
     <span><b>Date</b> 2026-10-26</span>
     <span><b>Status</b> Draft</span>
     <span><b>Repo</b> <a href="https://github.com/unibrain1/devkit"><code>unibrain1/devkit</code></a> (public)</span>
@@ -205,7 +205,7 @@ td code { white-space: nowrap; }
 
 <div class="callout">
   <span class="label">Changes from draft 4</span>
-  <p>Draft 5 records Jim's answers to the open decisions. <a href="#decide">Section 14</a> lists them.</p>
+  <p>Draft 5 records the answers to the open decisions. <a href="#decide">Section 14</a> lists them.</p>
   <ul>
     <li>The second brain ships in v1.1, after the pilot. Section 13 and rollout phase 4 say so.</li>
     <li>trufflehog is the secret scanner. Draft 4 used it for private repos. From v1.4.0, every repo runs it. See <a href="baseline.md">the baseline</a>.</li>
@@ -756,7 +756,7 @@ skip this step. Do not stop the command.</code></pre>
   `~/Documents/Baalda Vaults/UniBrain`.
 - Read vault notes on demand. Do not load a note at session start.
 - The repo is the source for code facts. Do not copy a README into the vault.
-- Do not read or search `Areas/Health/` or `Areas/Personal/` unless Jim asks
+- Do not read or search `Areas/Health/` or `Areas/Personal/` unless the user asks
   for it in this session. Do not copy their content into other notes.</code></pre>
 
 <h3>What the vault holds for devkit</h3>
@@ -773,13 +773,13 @@ skip this step. Do not stop the command.</code></pre>
 
 <h3>Check before you build</h3>
 <ul class="verify">
-  <li><strong>Tool detection.</strong> Baalda tools load on demand through tool search. Check that a command can find out if the tools are present, and load them, without a long search. On 2026-10-26, one session on this machine had no Baalda tools, while another session had them. The guard rule must cover this case.</li>
+  <li><strong>Tool detection.</strong> Baalda tools load on demand through tool search. Check that a command can find out if the tools are present, and load them, without a long search. One session can have no Baalda tools while another session on the same machine has them. The guard rule must cover this case.</li>
   <li><strong>Plugin with no MCP.</strong> Check that <code>brain@devkit</code> works with the user-scope Baalda server and does not need its own <code>.mcp.json</code>.</li>
   <li><strong>Local folder and MCP writes.</strong> The Baalda app keeps a local copy of the vault. In the trial, a file write to that folder at the same time as an MCP move gave a conflict copy. Commands write through MCP only.</li>
 </ul>
 
 <h2 id="decide">Decisions</h2>
-<p>Jim made these decisions on 2026-10-26.</p>
+<p>The maintainer made these decisions on 2026-10-26.</p>
 <div class="tbl">
 <table>
   <tr><th>Question</th><th>Decision</th></tr>

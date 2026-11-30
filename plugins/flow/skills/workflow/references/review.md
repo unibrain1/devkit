@@ -2,7 +2,7 @@
 
 ## Review and CI
 
-Review runs once, on a finished artifact, before the push. Each review pass stays in the workflow. The review fingerprint stops a pass from running twice on the same code.
+Review runs once, on a finished artifact, before the push. The review fingerprint stops a pass from running twice on the same code.
 
 ## One review round
 
@@ -51,7 +51,7 @@ Record each declined finding under `## Review decisions` in the plan. Use one of
 
 - `/flow:review-pr` asks all Recommendation decisions in one round (see "Decision rounds"). It writes a line for each deferred or skipped item. It also writes a line for each Blocking item the user rules a false positive.
 - When a PR exists, `/flow:review-pr` also writes the line to the PR body.
-- `/flow:commit-push-pr` copies the plan section into a new PR body.
+- `/flow:commit-push-pr` writes a count line and each `Deferred:` line into a new PR body. The plan file keeps the full section.
 - `/flow:address-pr-comments` writes the same lines to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips.
 
 ## Decision rounds
@@ -64,7 +64,7 @@ These steps ask all the decisions of a list in one round:
 - `/flow:finish-milestone` Step 6.5: the retrospective questions.
 - `/flow:new-project` Steps 2, 3, 4, and 5: the setup questions, the family, the family questions, and the commands.
 
-Each of these steps cites this section. Some other steps still ask about each item by itself. A step that you change to this rule cites this section and goes in this list. A step with two lists asks the false-positive round first, because a `Fix it` answer adds a Blocking fix.
+Each of these steps cites this section. A step that you change to this rule cites this section and goes in this list. A step with two lists asks the false-positive round first, because a `Fix it` answer adds a Blocking fix.
 
 1. Collect every decision of the list before you ask.
 2. Ask with AskUserQuestion. Put one decision in each question, and at most 4 questions in one call (the tool limit).
@@ -76,16 +76,16 @@ Do not ask a follow-up question for a decision. Give each question all the optio
 
 ## The local gate is the CI gate
 
-A change that passes locally and fails in CI means the two gates differ. Treat the difference as a defect in the gates. Close the gap. Do not retry CI.
+A change that passes locally and fails in CI means the two gates differ. Treat that as a defect in the gates. Close the gap. Do not retry CI.
 
 - The `lint` and `test` commands run locally before a review.
 - Run the project's full `verify` command before a milestone review or release.
 
 ## CI review is a backstop
 
-- The CI review on an issue PR is a second opinion. Local reviewers already saw the code.
+- The CI review on an issue PR is a second opinion.
 - The CI review on a milestone PR to `main` is the deep review. It blocks.
-- A CI Blocking finding follows the same test as any other finding. It must be verified, reproducible, and in this diff.
+- A CI Blocking finding follows the same test as any other finding.
 
 ## The test suite is production code
 

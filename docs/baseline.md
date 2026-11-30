@@ -96,7 +96,7 @@ Each repo needs these GitHub Apps:
 - **GitGuardian.** It scans each push and each PR for secrets, and runs
   the `GitGuardian Security Checks` check.
 
-An app does not add a new repo automatically. Jim adds each repo in each
+An app does not add a new repo automatically. The owner adds each repo in each
 app, in the app's settings.
 
 The Claude callers also need these items:
@@ -125,7 +125,7 @@ change.
 After the files are in the repo, do the manual steps:
 
 1. Run `pre-commit install` in each clone.
-2. Ask Jim to add the repo in the Semgrep and GitGuardian apps.
+2. Ask the owner to add the repo in the Semgrep and GitGuardian apps.
 3. Install the Claude GitHub App on the repo. Add the
    `CLAUDE_CODE_OAUTH_TOKEN` repo secret.
 4. In a public repo, turn on secret scanning and push protection. Set the

@@ -1,10 +1,10 @@
 # Where am I? What do I run next?
 
-Each command stores its state in GitHub, the repo, or the plan file. The user can stop at any point, run `/clear`, and continue.
+Each command stores its state in GitHub, the repo, or the plan file. The user can stop, run `/clear`, and continue.
 
-Find the current state in the first column. Run the command in the second column. Check the third column before the next run.
+Find the state in the first column. Run the command in the second. Check the third before the run.
 
-The user types the command. A command starts the next command only under the hand-off rule in `SKILL.md`, "Hand-offs between commands".
+A command starts the next command only under `SKILL.md`, "Hand-offs between commands".
 
 | State | Run next | `/clear` first? |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ The user types the command. A command starts the next command only under the han
 | PR clean | `/flow:finish-issue <N>` (the issue number, not the PR number) | Yes |
 | `/flow:finish-issue` stopped (CI red, risk flag, failed step) | Fix the cause, then `/flow:finish-issue <N>`. If the PR already merged, it continues at the close step. | No |
 | User answered `Stop` at the merge confirmation | `/flow:finish-issue <N>` when ready to merge. Nothing merged. | No |
-| Hotfix merged | `flow-release-hotfix <PR>` (tag and GitHub release). Then deploy (`deploy` key). Then merge `main` into the open milestone branch. Then the command that `/flow:finish-issue` names. See `interrupts.md`. | Yes |
+| Hotfix merged | See `interrupts.md`, "After the hotfix merges". | Yes |
 | Issue merged, open issues remain | `/flow:start-issue <next>` | Yes |
 | Issue merged, every open issue blocked | Remove `status:blocked` from an issue whose blocker closed, then `/flow:start-issue <N>`. If the blocked issues can wait, `/flow:finish-milestone <version>`. | Yes |
 | Issue merged, no open issues remain | `/flow:finish-milestone <version>` | Yes |
@@ -36,5 +36,4 @@ The user types the command. A command starts the next command only under the han
 | `/flow:release-milestone` stopped before the merge | Fix the cause, then `/flow:release-milestone <version>`. It skips the steps it already completed. | No |
 | `/flow:release-milestone` stopped after the merge | `/flow:release-milestone <version>`. It finds the merged PR and resumes at the tag step. | No |
 | Release created | Deploy with the `deploy` procedure. If `release` is `draft`, publish the draft release at deploy. Then `/flow:plan-milestone` for the next release. | Yes |
-| Production broken, no issue in progress | `/flow:new-issue` (`signal:defect`). Its last step names `/flow:start-issue <N> --hotfix`. | Yes |
-| Production broken, issue in progress | `/flow:found`. Save the paused work on its branch. Then `/clear`. Then `/flow:start-issue <N> --hotfix`. | After the user saves the work |
+| Production broken | See `interrupts.md`, "Entry points". | After the user saves the work |
