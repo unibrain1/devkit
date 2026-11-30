@@ -19,10 +19,14 @@ name: Claude Code Review
 #
 # pr-to-milestone-review skips PR titles with [skip-review] or [WIP].
 # milestone-review skips [skip-review] titles and drafts. comment-deep-review
-# runs on each request from an OWNER, MEMBER, or COLLABORATOR. Dependabot
-# PRs are skipped: claude-code-action rejects bot actors unless listed in
-# allowed_bots, and a Dependabot-triggered run gets only Dependabot secrets,
-# so CLAUDE_CODE_OAUTH_TOKEN is empty there (Registry #1937, Registry #1938).
+# runs on each request from an OWNER, MEMBER, or COLLABORATOR.
+#
+# Bot actors: claude-code-action rejects a bot actor unless allowed_bots
+# lists it. pr-to-milestone-review lists only github-actions[bot], the
+# author of upstream-sync PRs (issues #91, #127). Dependabot PRs are
+# skipped in the job if:, because a Dependabot-triggered run gets only
+# Dependabot secrets, so CLAUDE_CODE_OAUTH_TOKEN is empty there (Registry
+# #1937, Registry #1938). See docs/ci-workflows.md, "Bot actors".
 #
 # Untrusted input (Registry #1688):
 #   A PR title and branch name are attacker-controlled on a fork PR. Never
@@ -457,6 +461,8 @@ jobs:
         uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Only this bot, never '*' (issue #91). See "Bot actors" above.
+          allowed_bots: "github-actions[bot]"
           # Do NOT set track_progress — it forces "tag mode" (waits for an
           # @claude comment trigger) and stops the prompt from running
           # automatically. Omitting it lets the action detect agent mode

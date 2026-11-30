@@ -150,6 +150,27 @@ is not `true` or `false`.
 `pr-to-milestone-review` and `comment-deep-review` check out the head SHA
 that they resolve at the start, not the moving PR ref.
 
+### Bot actors
+
+`claude-code-action` stops a run when the actor is a bot that its
+`allowed_bots` input does not list. The review accepts one bot:
+`github-actions[bot]`, in `pr-to-milestone-review` only (issue #91).
+
+- `upstream-sync.yml` opens its PR with `GITHUB_TOKEN`, so
+  `github-actions[bot]` is the actor. A person's **Approve and run
+  workflows** click does not change the actor.
+- Only workflows in the same repo act as `github-actions[bot]`. When a bot
+  acts on a PR that a person opened, the action checks the write access of
+  that person, so an outsider's fork PR gets no review.
+- The value is never `*`. A test fails on `*` and on another bot.
+- `milestone-review` and `comment-deep-review` list no bot. An
+  upstream-sync PR does not start them.
+- Dependabot PRs stay skipped in the job `if:`. A Dependabot run gets only
+  Dependabot secrets, so `CLAUDE_CODE_OAUTH_TOKEN` is empty there.
+
+A caller repo gets the same value. In a caller, a `github-actions[bot]` PR
+comes only from a workflow of that repo.
+
 ### Comment trust
 
 Each review prompt reads the earlier PR comments before it reviews, so
@@ -855,7 +876,8 @@ until a person approves it. The required checks `lint` and
 `test (ubuntu-24.04)` come from those runs. To merge an upstream-sync PR:
 
 1. Read each upstream diff. The checks do not read it.
-2. On the PR, click **Approve and run workflows**.
+2. On the PR, click **Approve and run workflows**. The Claude review runs
+   too, and accepts `github-actions[bot]` (see [Bot actors](#bot-actors)).
 3. Merge when the required checks pass.
 
 A GitHub App token would start the runs with no approval. Issue #127
