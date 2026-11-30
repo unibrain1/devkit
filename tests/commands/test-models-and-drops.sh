@@ -5,6 +5,7 @@
 # and a dropped command must not stay named in a prompt or a doc.
 #
 # The test checks that:
+#   - the agents folder holds at least one agent.
 #   - each agent declares `model: sonnet`.
 #   - no command declares a full `claude-` model ID.
 #   - commands/security-review.md is absent, and no prompt or live doc names
@@ -56,6 +57,12 @@ check() {
     fi
 }
 
+# grep -L on an unmatched glob prints nothing, so an empty folder would pass.
+if ls "$AGENTS"/*.md > /dev/null 2>&1; then
+    pass "the agents folder holds at least one agent"
+else
+    fail "the agents folder holds at least one agent" "no .md file in $AGENTS"
+fi
 check_none "each agent declares model: sonnet" "$(grep -Lx 'model: sonnet' "$AGENTS"/*.md)"
 check_none "no command declares a full claude- model ID" "$(grep -n '^model: claude-' "$CMDS"/*.md)"
 

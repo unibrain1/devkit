@@ -5,6 +5,7 @@
 # comment that tells the story of a past session, reads as wrong to them.
 #
 # The test checks that:
+#   - each path in the scope exists.
 #   - no file under plugins/, docs/ (not docs/releases/ or docs/plans/),
 #     CLAUDE.md, README.md or .github/scripts/ names "Jim". The fixtures in
 #     tests/scripts/test-package-skills.sh are outside this scope.
@@ -40,6 +41,15 @@ scan() {
     # shellcheck disable=SC2086 # the paths are a word list on purpose
     grep -rnE --exclude-dir=releases --exclude-dir=plans "$pattern" "$@" 2>/dev/null
 }
+
+# scan hides grep errors, so a renamed path in SCOPE would pass with no hits.
+for path in $SCOPE; do
+    if [ -e "$path" ]; then
+        pass "scope path $path exists"
+    else
+        fail "scope path $path exists" "missing: $ROOT/$path"
+    fi
+done
 
 # shellcheck disable=SC2086
 hits=$(scan '\bJim\b' $SCOPE)
