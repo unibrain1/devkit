@@ -20,7 +20,8 @@
 #   - SKILL.md names the six header keys.
 #   - tidy has a Headers step between the Inbox step and the lock release. It
 #     renames `status` to `state`, adds title, description and generated,
-#     and skips Areas/Health/ and Areas/Personal/.
+#     and skips Areas/Health/, Areas/Personal/ and the lock note.
+#   - lock.md says that the lock note has no header.
 #
 # ROOT points the test at a copy of the repo.
 #
@@ -133,6 +134,10 @@ has "the Headers step adds title, description and generated" \
     'If `title`, `description` or `generated` is missing, add it.' "$REF/tidy.md"
 has "the Headers step skips the sensitive folders" \
     '`Areas/Health/` or `Areas/Personal/`.' "$REF/tidy.md"
+has "the Headers step skips the lock note" \
+    '`Vault lock.md`. It has no header (`references/lock.md`).' "$REF/tidy.md"
+has "the lock note has no header" \
+    'The note has no header. Do not add one.' "$REF/lock.md"
 has "the Headers step does not change the body of a note" \
     'Do not change the body of a note in this step.' "$REF/tidy.md"
 has "the Headers step keeps an existing generated" \

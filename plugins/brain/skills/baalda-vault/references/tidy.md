@@ -82,7 +82,8 @@ tidy keeps the notes small enough to read.
    except `Open questions.md` and `AGENTS.md`. Ask the user where each one
    goes.
 9. **Headers.** Fix each note whose header is out of date. Do not read or
-   write a note in `Areas/Health/` or `Areas/Personal/`.
+   write a note in `Areas/Health/` or `Areas/Personal/`. Do not fix
+   `Vault lock.md`. It has no header (`references/lock.md`).
    1. List the notes with `list_notes`, with `limit` 200, and each
       `nextCursor`. Keep each note's `updatedAt`.
    2. Read each note. Fix its header by `references/header.md`:
