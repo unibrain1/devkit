@@ -55,7 +55,7 @@ has "step 5 selects lines older than the age limit" \
 has "step 5 selects the oldest lines for the size limit" \
     'select the oldest remaining log lines, one at a time,'
 has "step 5 counts the summary lines in the size" \
-    'Count the summary lines of item 4 in the size.'
+    'Count the summary lines of item 5 in the size.'
 
 # Archive copy and hub summary.
 has "step 5 copies the lines word for word" 'Copy the selected lines word for word to'
@@ -66,7 +66,10 @@ has "step 5 leaves one summary line with range and count" \
 has "the summary line links to the Archive section" \
     '[[<Hub> log <YYYY>#<first date> to <last date>]]`'
 has "rule 3 allows only the step 5 summary" 'The only summary is the hub line of step 5.'
-has "step 5 does not select a summary line" 'Do not select'
+has "step 5 does not select a summary line" \
+    'A summary line of an earlier tidy is'
+has "step 5 adds a new Archive note to the index" \
+    'and add it to `Archive/AGENTS.md`.'
 for old in 'Do not summarize text that' 'Older log lines: [['; do
     if grep -qF -- "$old" "$TIDY" 2>/dev/null; then
         fail "tidy.md has no old text: $old" "found in tidy.md"
@@ -77,9 +80,13 @@ done
 
 # No line lost, and the hub ends under the limit.
 has "step 5 checks each line in the Archive note" \
-    'line is in the Archive note word for word, and that the hub is'
-has "step 5 copies a missing line before more removal" \
-    'If a line is missing, copy it again before you'
+    'that each selected line is in the Archive note word for word.'
+has "step 5 copies a missing line again" 'line is missing, copy it again.'
+has "step 5 changes the hub only after the check" \
+    'Do not change the hub until all the'
+has "step 5 checks the hub size at the end" \
+    'Read the hub again. Check that it is smaller than 20 KB.'
+has "step 5 moves no other text" 'user. Do not move other text.'
 has "step 5 keeps status lines and open questions" \
     'Keep the status lines and the open questions in the hub.'
 has "step 5 tells the user when the hub stays too large" \
