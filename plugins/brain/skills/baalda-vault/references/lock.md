@@ -12,6 +12,8 @@ at the end. `pickup.md` gets the lock only for its one write.
 - Path: `Vault lock.md` at the vault root.
 - The body has one lock line. The line is `free`, or
   `held by <name> <id> for <command> since <time>`.
+- The note has no header. Do not add one. The header rules of
+  `references/header.md` do not apply to this note.
 - `<name>`: the Claude Code session name if you know it. If not, the name
   of the repo folder. In the desktop and phone apps, use `claude.ai`.
 - `<id>`: 4 random hex characters, for example `a3f9`. Make the id once,

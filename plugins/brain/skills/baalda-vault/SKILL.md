@@ -26,6 +26,21 @@ UniBrain is the user's second brain. It is a Baalda vault of Markdown notes. Peo
 | A weekly or milestone review | `Reviews/` |
 | Finished work | `Archive/`. A finished resume prompt goes in `Archive/Resume prompts/`. |
 
+## Note header
+
+Each note starts with a frontmatter header that follows the Open Knowledge Format (OKF) spec v0.2. The full rules are in `references/header.md`. Read it before you create, change, or move a note.
+
+| Key | Meaning |
+|---|---|
+| `status` | The OKF lifecycle of the note: `draft`, `stable`, or `deprecated`. An absent `status` means `stable`. A note that moves to `Archive/` gets `deprecated`. |
+| `state` | The work state: `active` or `done`. Older notes can keep other values, for example `closed`. Never put a work state in `status`. |
+| `generated` | `{ by, at }`: the actor and the UTC time (with `Z`) of the last real change. Actors: `human:jim`, `claude-code/<model>`, `claude-ai/<model>`, `process:<id>`. |
+| `sources` | `{ id, resource, title }` for each source of the facts in the note. Write it only when the user asks. |
+| `verified` | `{ by, at }`: who checked the note against its sources. Only the vault owner adds it. Never write `verified`. |
+| `stale_after` | The UTC time after which the note is out of date. Write it only when the user asks. |
+
+Each new note also gets `type`, `title`, and `description`.
+
 ## Sensitive folders
 
 Do not read or search `Areas/Health/` or `Areas/Personal/` unless the user asks for it in this chat. Do not copy their content into other notes.
@@ -48,13 +63,15 @@ Each command has one procedure file in this skill. Read the file, then follow it
 | "pick up <activity>", "resume <activity>" | `references/pickup.md` |
 | "tidy", "clean up the vault" | `references/tidy.md` |
 
-Wrap and tidy hold a vault lock while they write, so that only one session writes at a time. The steps are in `references/lock.md`.
+Wrap and tidy hold the vault lock while they write, so that only one session writes at a time. Pickup holds it for its one write. The steps are in `references/lock.md`. All three commands write note headers by `references/header.md`.
 
 ## Work in progress
 
 1. `Projects/In progress.md` has one row for each activity that runs over more than one session.
 2. Each activity has one resume prompt note, named `<activity> resume prompt`, in the folder of the hub that owns the work. The hub can be a project hub in `Projects/` or an Area hub, for example `[[Home Assistant]]` in `Areas/Home & HomeLab/`.
-3. When the work ends, the prompt moves to `Archive/Resume prompts/`.
+3. When the work ends, the prompt gets `state: done` and `status: deprecated`, and moves to `Archive/Resume prompts/`.
+4. The `Not before` column holds the first day that the next step can start. The cell is empty or one date `YYYY-MM-DD`, with no time (local date, America/Los_Angeles). An empty cell means no date. A row with a date of today or earlier is **due**, in each State. A row with a later date is **scheduled**. If the activity has more than one date, the cell holds the earliest open date, and the resume prompt lists the others.
+5. Do not rename a column. The GitHub Dashboard and the Herdr mod find the columns by their header names: Activity, Project, State, Stage, Next step, Not before, Waiting on, Resume prompt, Prompt note, Updated.
 
 ## When you finish
 

@@ -16,6 +16,8 @@ you can run shell commands. Skip it in the desktop and phone apps.
 6. Do not commit, push, or merge in a repo. Wrap writes to the vault only.
 7. If the session did no work worth a record, tell the user. Write nothing.
 8. Hold the vault lock for all writes. Follow `references/lock.md`.
+9. Write the header of each note that you create, change, or move by
+   `references/header.md`. Never write `verified`.
 
 ## Steps
 
@@ -36,7 +38,9 @@ you can run shell commands. Skip it in the desktop and phone apps.
       state is not known, write `unknown`.
 4. **Daily note.** Use today's real date.
    1. If `Daily/<YYYY-MM-DD>` does not exist, create it with the frontmatter
-      of the earlier daily notes.
+      of the earlier daily notes, and the header keys of a new note
+      (`references/header.md`). The description is
+      `Log of <YYYY-MM-DD>.`
    2. For each hub, look for a section of today for the same activity. If
       one exists, edit that section. Do not add a second section for the
       same activity on the same day.
@@ -53,16 +57,23 @@ you can run shell commands. Skip it in the desktop and phone apps.
 7. **Work in progress.** For each activity of the session:
    1. If the work continues, write or update its resume prompt in the
       hub's folder. Include what to read first, the current state, the
-      approvals, the next steps, and the rules. Then update its row in
-      `Projects/In progress.md`: State, Stage, Next step, Waiting on,
-      Resume prompt, Prompt note, Updated.
-   2. If the work started in this session, add a row.
-   3. If the user says that the work ended, delete its row. Do not decide this
+      approvals, the next steps, and the rules. A new prompt gets
+      `state: active`. Then update its row in
+      `Projects/In progress.md`: State, Stage, Next step, Not before,
+      Waiting on, Resume prompt, Prompt note, Updated.
+   2. **Not before.** If the next step can start only on or after a date,
+      write that date in `Not before`: one `YYYY-MM-DD`, with no time. Put
+      a time of day in Next step. If the activity has more than one date,
+      write the earliest open date, and list the others in the resume
+      prompt. When the dated step is done, clear the cell, or write the
+      next open date. Do not invent a date. If the user gave none, ask.
+   3. If the work started in this session, add a row.
+   4. If the user says that the work ended, delete its row. Do not decide this
       yourself: ask the user if it is not clear. Add a log line to the hub. Set
-      the prompt's `status: done`. Move the prompt to
+      the prompt's `state: done` and `status: deprecated`. Move the prompt to
       `Archive/Resume prompts/`. Update the index of the old folder and of
       `Archive/Resume prompts/AGENTS.md`.
-   4. The dashboard reads `Projects/In progress.md` live. Do not copy rows
+   5. The dashboard reads `Projects/In progress.md` live. Do not copy rows
       into `Dashboards/Home.html`.
 8. **Open questions.** In `Inbox/Open questions.md`:
    1. Append one line for each fact that you wrote as `unknown` and that
