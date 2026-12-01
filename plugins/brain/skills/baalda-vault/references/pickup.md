@@ -37,7 +37,8 @@ when you can run shell commands. Skip it in the desktop and phone apps.
    or to the resume prompt.
 7. If the row's Updated date is more than 7 days old, tell the user. Offer to
    set the State to `waiting`. If the user says yes, get the vault lock
-   (`references/lock.md`, command `pickup`), edit the row, then release
+   (`references/lock.md`, command `pickup`), edit the row, update the
+   note header (`references/header.md`, "Change a note"), then release
    the lock.
 8. **Claude Code.** Check the repo:
    1. If the current directory is not the project's repo, tell the user the
