@@ -109,4 +109,12 @@ else
     fail "baalda-vault.skill has the Not before text" "packing or unzip failed"
 fi
 
+# 10. The real baalda-vault.skill holds the hub log size limit (#168) in
+# references/tidy.md. Check 9 unpacked it.
+if grep -qF 'The size limit is 20 KB' "$d/x/baalda-vault/references/tidy.md" 2>/dev/null; then
+    pass "baalda-vault.skill has the hub log size limit"
+else
+    fail "baalda-vault.skill has the hub log size limit" "not found in the packed references/tidy.md"
+fi
+
 harness_report
