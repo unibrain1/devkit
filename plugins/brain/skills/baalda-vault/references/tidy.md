@@ -10,8 +10,8 @@ tidy keeps the notes small enough to read.
    delete a note.
 2. Read a note before you write it. Pass its `revision` as
    `expectedRevision`.
-3. Copy text word for word when you move it. Do not summarize text that
-   you move to `Archive/`.
+3. Copy text word for word when you move it. Do not summarize text in
+   `Archive/`. The only summary is the hub line of step 5.
 4. Do not change a State in `Projects/In progress.md` without the user's word.
 5. Hold the vault lock for all writes. Follow `references/lock.md`.
 6. Write the header of each note that you create, change, or move by
@@ -44,12 +44,31 @@ tidy keeps the notes small enough to read.
    `status: deprecated` (`references/header.md`, "Move a note to
    Archive"). Move it to `Archive/Resume prompts/`. Update the index of
    the old folder and of `Archive/Resume prompts/AGENTS.md`.
-5. **Hub logs.** For each hub note of more than 40 KB:
-   1. Move the log lines that are more than 30 days old to
-      `Archive/<Hub> log <YYYY>.md`. Append them in date order.
-   2. In the hub, add one line where the moved lines were:
-      `Older log lines: [[<Hub> log <YYYY>]]`.
-   3. Keep the status lines and the open questions in the hub.
+5. **Hub logs.** The age limit is 30 days. The size limit is 20 KB of
+   note text (20,000 characters). A summary line of an earlier tidy is
+   not a log line. For each hub note:
+   1. Select the log lines that are more than 30 days old.
+   2. If the hub is larger than 20 KB after you remove the selected
+      lines, also select the oldest remaining log lines, one at a time,
+      until the hub is smaller than 20 KB. Count the summary lines of
+      sub-step 5 in the size.
+   3. Copy the selected lines word for word to
+      `Archive/<Hub> log <YYYY>.md`, where `<YYYY>` is the year of the
+      lines. Put each block under a heading that names its date range:
+      `## <first date> to <last date>`. Append the blocks in date order.
+      Lines of two years make two blocks, one in each year's note. Create
+      the note if it does not exist, and add it to `Archive/AGENTS.md`.
+   4. Write the Archive note first. Read the Archive note again. Check
+      that each selected line is in the Archive note word for word. If a
+      line is missing, copy it again. Do not change the hub until all the
+      selected lines are in the Archive note.
+   5. Then, in the hub, replace each block with one summary line where
+      the lines were:
+      `Older log lines, <first date> to <last date> (<count> lines): <main outcomes, 200 characters or fewer>. [[<Hub> log <YYYY>#<first date> to <last date>]]`
+   6. Keep the status lines and the open questions in the hub. If the hub
+      is still larger than 20 KB when no log lines remain to move, tell the
+      user. Do not move other text.
+   7. Read the hub again. Check that it is smaller than 20 KB.
 6. **Daily index.** In `Daily/AGENTS.md`:
    1. Shorten each summary of more than 200 characters. Keep the hub links
       and the main outcome from the daily note.
