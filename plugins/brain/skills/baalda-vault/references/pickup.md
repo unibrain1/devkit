@@ -13,7 +13,10 @@ when you can run shell commands. Skip it in the desktop and phone apps.
 
 ## Steps
 
-1. Read the root `AGENTS.md` and `Projects/In progress.md`.
+1. Read the root `AGENTS.md` and `Projects/In progress.md`. Make a list of
+   the **due** rows: the rows whose `Not before` date is today or earlier
+   (local date, America/Los_Angeles). A row with a later date is
+   **scheduled**. A row with an empty cell has no date.
 2. Find the activity row:
    1. If the user named an activity, find the row whose Activity or Project
       matches it. If exactly one row matches, use it. Go to step 3.
@@ -22,9 +25,11 @@ when you can run shell commands. Skip it in the desktop and phone apps.
       for the current repo if the `repo:` key of its hub names the same
       GitHub repo.
    3. Ask the user to select a row. Show at most 4 rows with State `active` or
-      `waiting`: the current-repo rows first (Claude Code only), then
-      `active`, then `waiting`. Mark one row as recommended. Name the
-      other rows in the question text.
+      `waiting`: the due rows first, then the current-repo rows (Claude
+      Code only), then `active`, then `waiting`. Mark a due row with
+      "due since <date>" and a scheduled row with "scheduled for <date>".
+      Mark one row as recommended. Name the other rows in the question
+      text.
    4. If no row matches, search the vault for the hub. Tell the user that no
       resume prompt exists. Stop.
 3. Read the note in the Prompt note column. If the Resume prompt cell names
@@ -47,10 +52,14 @@ when you can run shell commands. Skip it in the desktop and phone apps.
       `gh pr list --author @me`.
    3. Compare the result with the Stage and Next step of the row. Tell the user
       each difference.
-9. Give the user a brief of six lines or fewer: the activity, the stage, the
+9. Give the user a brief of seven lines or fewer: the activity, the stage, the
    next step, each difference from step 8, the open questions from step 6,
-   and the first question of the resume prompt.
-10. Follow the resume prompt. If it says to ask the user first, ask and wait.
+   the first question of the resume prompt, and one line that names each
+   other due row from step 1.
+10. If the row is scheduled, say "scheduled for <date>". Ask the user
+    whether to start before that date, and wait for the answer. If the
+    user says no, stop.
+11. Follow the resume prompt. If it says to ask the user first, ask and wait.
     Outside Claude Code, if the work needs code changes, tell the user to start
     it in Claude Code in the project's repo.
-11. When the session ends, do the wrap steps (`references/wrap.md`).
+12. When the session ends, do the wrap steps (`references/wrap.md`).

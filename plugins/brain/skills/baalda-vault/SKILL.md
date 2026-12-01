@@ -70,6 +70,8 @@ Wrap and tidy hold the vault lock while they write, so that only one session wri
 1. `Projects/In progress.md` has one row for each activity that runs over more than one session.
 2. Each activity has one resume prompt note, named `<activity> resume prompt`, in the folder of the hub that owns the work. The hub can be a project hub in `Projects/` or an Area hub, for example `[[Home Assistant]]` in `Areas/Home & HomeLab/`.
 3. When the work ends, the prompt gets `state: done` and `status: deprecated`, and moves to `Archive/Resume prompts/`.
+4. The `Not before` column holds the first day that the next step can start. The cell is empty or one date `YYYY-MM-DD`, with no time (local date, America/Los_Angeles). An empty cell means no date. A row with a date of today or earlier is **due**, in each State. A row with a later date is **scheduled**. If the activity has more than one date, the cell holds the earliest open date, and the resume prompt lists the others.
+5. Do not rename a column. The GitHub Dashboard and the Herdr mod find the columns by their header names: Activity, Project, State, Stage, Next step, Not before, Waiting on, Resume prompt, Prompt note, Updated.
 
 ## When you finish
 

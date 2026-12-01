@@ -30,9 +30,13 @@ tidy keeps the notes small enough to read.
    2. Make a list of the open lines that are more than 30 days old. Ask
       the user for each line: keep, answer, or drop. Move a dropped line to the
       archive note with `Dropped <date>`.
-3. **Work in progress.** In `Projects/In progress.md`, make a list of the
-   rows whose Updated date is more than 7 days old. Ask the user which to set to
-   `waiting` or `paused`, and which ended.
+3. **Work in progress.** In `Projects/In progress.md`:
+   1. Make a list of the rows whose Updated date is more than 7 days old.
+      Ask the user which to set to `waiting` or `paused`, and which ended.
+   2. Make a list of the missed reminders: the rows whose `Not before` date
+      is more than 7 days before today, and whose Updated date is not later
+      than that date. Ask the user for each row: do the step now, set a new
+      date, or clear the cell. Change the cell only with the user's word.
 4. **Finished prompts.** Find each resume prompt outside `Archive/` with
    `state: done` or `state: closed`. Also find the older form, with the
    same value in `status`. For the older form, first rename `status` to
