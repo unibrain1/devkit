@@ -50,4 +50,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Brain skills (latest)" \
             --prerelease \
-            --notes "Skill files of plugins/brain/skills at ${GITHUB_SHA::7}. Upload each .skill file at claude.ai -> Settings -> Plugins -> <skill> -> ... -> Upload new version. An upload replaces all the files of the skill as a new version."
+            --notes "Skill files of plugins/brain/skills at ${GITHUB_SHA::7}. Upload each .skill file at claude.ai -> Settings -> Plugins -> Add, and accept the overwrite. An upload replaces all the files of the skill as a new version."
