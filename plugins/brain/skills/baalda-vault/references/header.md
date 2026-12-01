@@ -41,7 +41,8 @@ not remove a key that this table does not name.
 ## Create a note
 
 Write `type`, `title`, `description` and `generated`. For a resume prompt,
-also write `state: active`. Do not write `status`.
+also write `state: active`. Do not write `status`. Exception: a note that
+you create in `Archive/` gets `status: deprecated`.
 
 ```yaml
 ---
@@ -69,7 +70,8 @@ It keeps an existing `generated`.
 ## Move a note to Archive
 
 1. Set `status: deprecated`.
-2. When the work of the note ended, set `state: done`.
+2. When the work of the note ended and `state` is `active` or absent, set
+   `state: done`. Keep any other value, for example `closed`.
 3. Set `generated` as for a changed note.
 
 ## Never

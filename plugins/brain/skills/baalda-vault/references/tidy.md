@@ -37,8 +37,9 @@ tidy keeps the notes small enough to read.
    `state: done` or `state: closed`. Also find the older form, with the
    same value in `status`. For the older form, first rename `status` to
    `state` (`references/header.md`, "Change a note", step 3). Set
-   `status: deprecated` (`references/header.md`, "Move a note to Archive"). Move it to `Archive/Resume prompts/`. Update
-   the index of the old folder and of `Archive/Resume prompts/AGENTS.md`.
+   `status: deprecated` (`references/header.md`, "Move a note to
+   Archive"). Move it to `Archive/Resume prompts/`. Update the index of
+   the old folder and of `Archive/Resume prompts/AGENTS.md`.
 5. **Hub logs.** For each hub note of more than 40 KB:
    1. Move the log lines that are more than 30 days old to
       `Archive/<Hub> log <YYYY>.md`. Append them in date order.

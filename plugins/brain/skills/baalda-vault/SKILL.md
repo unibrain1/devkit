@@ -33,7 +33,7 @@ Each note starts with a frontmatter header that follows the Open Knowledge Forma
 | Key | Meaning |
 |---|---|
 | `status` | The OKF lifecycle of the note: `draft`, `stable`, or `deprecated`. An absent `status` means `stable`. A note that moves to `Archive/` gets `deprecated`. |
-| `state` | The work state: `active` or `done`. Never put a work state in `status`. |
+| `state` | The work state: `active` or `done`. Older notes can keep other values, for example `closed`. Never put a work state in `status`. |
 | `generated` | `{ by, at }`: the actor and the UTC time (with `Z`) of the last real change. Actors: `human:jim`, `claude-code/<model>`, `claude-ai/<model>`, `process:<id>`. |
 | `sources` | `{ id, resource, title }` for each source of the facts in the note. Write it only when the user asks. |
 | `verified` | `{ by, at }`: who checked the note against its sources. Only the vault owner adds it. Never write `verified`. |
