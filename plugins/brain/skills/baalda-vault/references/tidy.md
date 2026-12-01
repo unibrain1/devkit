@@ -35,8 +35,9 @@ tidy keeps the notes small enough to read.
    `waiting` or `paused`, and which ended.
 4. **Finished prompts.** Find each resume prompt outside `Archive/` with
    `state: done` or `state: closed`. Also find the older form, with the
-   same value in `status`. Set `status: deprecated` (`references/header.md`,
-   "Move a note to Archive"). Move it to `Archive/Resume prompts/`. Update
+   same value in `status`. For the older form, first rename `status` to
+   `state` (`references/header.md`, "Change a note", step 3). Set
+   `status: deprecated` (`references/header.md`, "Move a note to Archive"). Move it to `Archive/Resume prompts/`. Update
    the index of the old folder and of `Archive/Resume prompts/AGENTS.md`.
 5. **Hub logs.** For each hub note of more than 40 KB:
    1. Move the log lines that are more than 30 days old to
@@ -65,6 +66,7 @@ tidy keeps the notes small enough to read.
          `description` and `generated`.
       2. If `status` has a value that is not `draft`, `stable` or
          `deprecated`, rename the key `status` to `state`. Keep the value.
+         If the note already has `state`, delete `status` and keep `state`.
       3. If `title`, `description` or `generated` is missing, add it.
       4. If the note is in `Archive/` and has no `status`, add
          `status: deprecated`.

@@ -40,8 +40,8 @@ not remove a key that this table does not name.
 
 ## Create a note
 
-Write `type`, `title`, `description` and `generated`. For a resume prompt
-or a hub with open work, also write `state: active`. Do not write `status`.
+Write `type`, `title`, `description` and `generated`. For a resume prompt,
+also write `state: active`. Do not write `status`.
 
 ```yaml
 ---
@@ -59,7 +59,8 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-01T18:40:00Z }
 2. If `title` or `description` is missing, add it. Keep an existing
    `title` and `description`.
 3. If the note has `status` with a value that is not `draft`, `stable` or
-   `deprecated`, rename the key to `state`. Keep the value.
+   `deprecated`, rename the key to `state`. Keep the value. If the note
+   already has `state`, delete `status` and keep `state`.
 4. Do not change other keys.
 
 A header-only fix (the tidy Headers step) is not a change to the text.

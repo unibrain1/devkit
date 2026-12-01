@@ -63,7 +63,7 @@ Each command has one procedure file in this skill. Read the file, then follow it
 | "pick up <activity>", "resume <activity>" | `references/pickup.md` |
 | "tidy", "clean up the vault" | `references/tidy.md` |
 
-Wrap and tidy hold a vault lock while they write, so that only one session writes at a time. The steps are in `references/lock.md`. All three commands write note headers by `references/header.md`.
+Wrap and tidy hold the vault lock while they write, so that only one session writes at a time. Pickup holds it for its one write. The steps are in `references/lock.md`. All three commands write note headers by `references/header.md`.
 
 ## Work in progress
 

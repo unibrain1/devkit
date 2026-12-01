@@ -133,5 +133,11 @@ has "the Headers step adds title, description and generated" \
     'If `title`, `description` or `generated` is missing, add it.' "$REF/tidy.md"
 has "the Headers step skips the sensitive folders" \
     '`Areas/Health/` or `Areas/Personal/`.' "$REF/tidy.md"
+has "the Headers step does not change the body of a note" \
+    'Do not change the body of a note in this step.' "$REF/tidy.md"
+has "the Headers step keeps an existing generated" \
+    'Do not change a `generated` that exists.' "$REF/tidy.md"
+has "the rename keeps an existing state" \
+    'If the note already has `state`, delete `status` and keep `state`.' "$REF/tidy.md"
 
 harness_report
