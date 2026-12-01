@@ -50,7 +50,8 @@ tidy keeps the notes small enough to read.
    1. Select the log lines that are more than 30 days old.
    2. If the hub is larger than 20 KB after you remove the selected
       lines, also select the oldest remaining log lines, one at a time,
-      until the hub is smaller than 20 KB. Count the summary lines of item 5 in the size.
+      until the hub is smaller than 20 KB. Count the summary lines of
+      sub-step 5 in the size.
    3. Copy the selected lines word for word to
       `Archive/<Hub> log <YYYY>.md`, where `<YYYY>` is the year of the
       lines. Put each block under a heading that names its date range:

@@ -61,7 +61,7 @@ has "step 5 selects lines older than the age limit" \
 has "step 5 selects the oldest lines for the size limit" \
     'select the oldest remaining log lines, one at a time,'
 has "step 5 counts the summary lines in the size" \
-    'Count the summary lines of item 5 in the size.'
+    'sub-step 5 in the size.'
 
 # Archive copy and hub summary.
 has "step 5 copies the lines word for word" 'Copy the selected lines word for word to'
