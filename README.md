@@ -10,7 +10,8 @@ This repo will hold:
   [docs/ci-workflows.md](docs/ci-workflows.md).
 - `plugins/brain/skills/` — skills for the Claude desktop and phone apps.
   They are not a Claude Code plugin yet. Upload each one as a `.skill` file
-  at claude.ai → Settings → Plugins → the skill → ⋯ → Upload new version.
+  at claude.ai → Settings → Plugins → Add. Accept the overwrite of the
+  skill that has the same name. claude.ai sets its own version number.
 
 ## Brain skill files
 
