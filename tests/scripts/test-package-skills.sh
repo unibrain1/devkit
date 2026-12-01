@@ -91,4 +91,22 @@ else
     fail "real plugins/brain/skills" "$(cd "$REAL_REPO" && "$SCRIPT" --check 2>&1)"
 fi
 
+# 9. The real baalda-vault.skill holds the Not before text (#152) in each
+# file that the claude.ai skill reads.
+d="$TMPROOT/real"
+if (cd "$REAL_REPO" && "$SCRIPT" plugins/brain/skills "$d/dist") >/dev/null 2>&1 \
+    && mkdir -p "$d/x" && (cd "$d/x" && unzip -q "$d/dist/baalda-vault.skill"); then
+    missing=""
+    for f in SKILL.md references/wrap.md references/pickup.md references/tidy.md; do
+        grep -qF 'Not before' "$d/x/baalda-vault/$f" 2>/dev/null || missing="$missing $f"
+    done
+    if [ -z "$missing" ]; then
+        pass "baalda-vault.skill has the Not before text"
+    else
+        fail "baalda-vault.skill has the Not before text" "missing in:$missing"
+    fi
+else
+    fail "baalda-vault.skill has the Not before text" "packing or unzip failed"
+fi
+
 harness_report

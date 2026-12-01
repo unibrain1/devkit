@@ -59,15 +59,21 @@ you can run shell commands. Skip it in the desktop and phone apps.
       hub's folder. Include what to read first, the current state, the
       approvals, the next steps, and the rules. A new prompt gets
       `state: active`. Then update its row in
-      `Projects/In progress.md`: State, Stage, Next step, Waiting on,
-      Resume prompt, Prompt note, Updated.
-   2. If the work started in this session, add a row.
-   3. If the user says that the work ended, delete its row. Do not decide this
+      `Projects/In progress.md`: State, Stage, Next step, Not before,
+      Waiting on, Resume prompt, Prompt note, Updated.
+   2. **Not before.** If the next step can start only on or after a date,
+      write that date in `Not before`: one `YYYY-MM-DD`, with no time. Put
+      a time of day in Next step. If the activity has more than one date,
+      write the earliest open date, and list the others in the resume
+      prompt. When the dated step is done, clear the cell, or write the
+      next open date. Do not invent a date. If the user gave none, ask.
+   3. If the work started in this session, add a row.
+   4. If the user says that the work ended, delete its row. Do not decide this
       yourself: ask the user if it is not clear. Add a log line to the hub. Set
       the prompt's `state: done` and `status: deprecated`. Move the prompt to
       `Archive/Resume prompts/`. Update the index of the old folder and of
       `Archive/Resume prompts/AGENTS.md`.
-   4. The dashboard reads `Projects/In progress.md` live. Do not copy rows
+   5. The dashboard reads `Projects/In progress.md` live. Do not copy rows
       into `Dashboards/Home.html`.
 8. **Open questions.** In `Inbox/Open questions.md`:
    1. Append one line for each fact that you wrote as `unknown` and that
