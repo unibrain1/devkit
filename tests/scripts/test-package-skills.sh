@@ -92,7 +92,7 @@ else
 fi
 
 # 9. The real baalda-vault.skill holds the Not before text (#152) in each
-# file that the claude.ai skill reads.
+# file that uses it: SKILL.md, wrap.md, pickup.md and tidy.md.
 d="$TMPROOT/real"
 if (cd "$REAL_REPO" && "$SCRIPT" plugins/brain/skills "$d/dist") >/dev/null 2>&1 \
     && mkdir -p "$d/x" && (cd "$d/x" && unzip -q "$d/dist/baalda-vault.skill"); then

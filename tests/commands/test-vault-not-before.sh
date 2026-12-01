@@ -1,9 +1,9 @@
 #!/bin/bash
 #
 # Tests the `Not before` column rules of the baalda-vault skill (issue #152).
-# The GitHub Dashboard and the Herdr mod read the column by its header name,
-# and they accept only one YYYY-MM-DD date. So the skill text must keep the
-# header names and the date form.
+# The GitHub Dashboard and the Herdr mod find the column by its header name,
+# and the dashboard accepts only one YYYY-MM-DD date. So the skill text must
+# keep the header names and the date form.
 #
 # The test checks that:
 #   - SKILL.md names the column, the date form, and the due and scheduled
