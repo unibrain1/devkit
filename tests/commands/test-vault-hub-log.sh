@@ -12,8 +12,14 @@
 #   - copies the lines word for word under a date-range heading, writes the
 #     Archive note before the hub, and leaves one summary line that links to
 #     the Archive section.
-#   - reads both notes again to check that no line is lost and that the hub
-#     is smaller than the size limit.
+#   - checks the Archive note before it changes the hub, so no line is lost,
+#     and checks that the hub is smaller than the size limit at the end.
+#   - counts the summary lines in the size, does not treat a summary line as
+#     a log line, adds a new Archive note to Archive/AGENTS.md, keeps the
+#     status lines and the open questions, moves no other text, and tells the
+#     user when the hub stays too large.
+#   - lets rule 3 allow only the step 5 summary, and has no text of the old
+#     rule 3 or of the old link line.
 #
 # ROOT points the test at a copy of the repo.
 #
