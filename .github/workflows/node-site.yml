@@ -34,10 +34,15 @@ on:
           #node_modules
           #_site
       pages_functions:
-        description: "Also compile the Cloudflare Pages Functions in functions/. Needs no Cloudflare token."
+        description: "Also compile the Cloudflare Pages Functions. Needs no Cloudflare token."
         type: boolean
         required: false
         default: false
+      functions_directories:
+        description: "Folders that each hold a functions/ folder, one on each line, from the repo root. Used only with pages_functions."
+        type: string
+        required: false
+        default: "."
 
 permissions:
   contents: read
@@ -113,5 +118,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # npm ci runs at the repo root. Wrangler finds functions/ from the
+      # folder it runs in, so each site compiles in its own folder. The names
+      # reach the shell only through env, and the error does not print them.
+      # wrangler reads /dev/null so that it cannot take the rest of the list.
       - name: Compile Pages Functions
-        run: npx --yes wrangler@4 pages functions build --outdir "$RUNNER_TEMP/functions"
+        env:
+          FUNCTIONS_DIRECTORIES: ${{ inputs.functions_directories }}
+        run: |
+          count=0
+          while IFS= read -r dir; do
+            [ -n "$dir" ] || continue
+            if ! [[ "$dir" =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ ]] || [[ "/$dir/" == */../* ]]; then
+              echo "::error::functions_directories has a bad folder name. Use a path from the repo root with letters, digits, and _ . / - only, and no .. part."
+              exit 1
+            fi
+            count=$((count + 1))
+            (cd "$dir" && npx --yes wrangler@4 pages functions build --outdir "$RUNNER_TEMP/functions/$count" < /dev/null)
+          done <<< "$FUNCTIONS_DIRECTORIES"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::functions_directories names no folder."
+            exit 1
+          fi
