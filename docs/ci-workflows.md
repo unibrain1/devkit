@@ -679,7 +679,7 @@ integration. Another host deploys through a GitHub webhook.
 | --- | --- |
 | `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. |
 | `lint` | markdownlint on `markdown_globs`. |
-| `functions` | Compiles the Pages Functions in `functions/`. Runs only when `pages_functions` is true. |
+| `functions` | `npm ci` at the repo root, then compiles the Pages Functions in each folder of `functions_directories`. Runs only when `pages_functions` is true. |
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
@@ -688,6 +688,7 @@ integration. Another host deploys through a GitHub webhook.
 | `lint_script` | string | `""` | The npm script that lints the site. Empty skips the `Lint site` step. The name must match `^[A-Za-z0-9_][A-Za-z0-9:_.-]*$`, or the step fails. A name that starts with `-` is an npm option, so the check stops it. |
 | `markdown_globs` | string | `**/*.md`, `#node_modules`, `#_site` | markdownlint-cli2 globs, one on each line. |
 | `pages_functions` | boolean | `false` | Also compile the Pages Functions. |
+| `functions_directories` | string | `.` | The folders that each hold a `functions/` folder, one on each line, from the repo root. A name can use letters, digits, and `_ . / -`, with no `..` part and no leading `/` or `-`. |
 
 No secret.
 
@@ -706,6 +707,17 @@ jobs:
     uses: unibrain1/devkit/.github/workflows/node-site.yml@main
     with:
       pages_functions: true
+```
+
+A repo with more than one Pages site names each site folder. One job
+compiles all of them:
+
+```yaml
+    with:
+      pages_functions: true
+      functions_directories: |
+        sites/one
+        sites/two
 ```
 
 A site on another host sets `lint_script` and no `pages_functions`:
