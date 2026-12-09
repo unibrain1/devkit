@@ -1,0 +1,82 @@
+# Board contract
+
+The Repo Pulse board (the `unibrain1/GitHubDashboard` repo) shows the work
+of all repos as one kanban board. The board only reads. It gets each card
+and each column from GitHub, and the ideas from the Baalda vault. The flow
+commands make the GitHub state that the board reads.
+
+This document is the contract between the two. A change here changes the
+flow commands and the board together. Make the two changes in the same
+milestone.
+
+## Rows
+
+| Row | Repos | A card is |
+| --- | --- | --- |
+| Code | The product repos | A milestone, or one issue for a hotfix |
+| Ops | `HomeLab` | A milestone (a feature group, not a version), or one issue for a one-off task or a major dependency update |
+| Ideas | None. Ideas are in the vault | One row of `Ideas.md` |
+
+Each row has its own work in progress (WIP) limit. The limit counts the
+cards in Doing. In the Ideas row, the limit counts the ideas in Shaping. A
+card that waits on a date does not count.
+
+## Columns and their GitHub state
+
+| Column | Code and Ops card is in this column when |
+| --- | --- |
+| To decide | An open issue has the `triage` label and no milestone, and is 14 days old or less. Older issues show as one count with a link to GitHub |
+| Next | An open milestone has no `issue/` branch and no closed issue. At most one Next milestone for each repo |
+| Doing | An open milestone has an `issue/` branch or a closed issue. Also an open hotfix or task issue with a branch |
+| Ready, not live | See [Deploy models](#deploy-models). `merge` repos skip this column |
+| Live | See [Deploy models](#deploy-models). The board shows Live cards for 7 days |
+
+A milestone card shows the number of closed issues, and a badge for each PR
+that waits for the owner's merge. No column holds PRs.
+
+## Deploy models
+
+The `deploy_on` key in `.claude/project.md` gives the model. See
+[project-md.md](project-md.md).
+
+| `deploy_on` | Ready, not live | Live |
+| --- | --- | --- |
+| `merge` | Not used | The deploy workflow run on `main` for the release commit succeeded |
+| `image` | The newest image in the registry is not the image that the host runs | The host runs the newest image. The board reads the running containers through the socket proxy, read only |
+| `push` | The release is a draft (`release: draft`). The draft means: on the test remote | The release is published and Latest. The deploy procedure publishes it after the push to the prod remote |
+
+A failed deploy run shows on the card as a warning. The card does not move
+to Live.
+
+## Dates
+
+An issue or a milestone can wait on a date. Put one line in its
+description:
+
+```text
+not-before: YYYY-MM-DD
+```
+
+- Before the date, the card is in a "waiting on a date" fold at the end of
+  its cell. It does not count against the WIP limit.
+- On the date and after it, the card is at the top of its cell with a "Due"
+  mark.
+- For an idea, the date is in the `Not before` cell of its row in the vault.
+
+## Ideas
+
+Ideas are rows in the vault note `Ideas.md`. A row has these columns:
+Idea, Stage (`Captured` or `Shaping`), Notes, Not before, Updated. An idea
+leaves the note by one decision: an issue in a repo, a milestone in a repo,
+a project, or a drop. A dropped idea moves to the `Dropped` table of the
+note.
+
+## Rules for the flow commands
+
+- `plan-milestone` makes one milestone, the next one. It does not make
+  later milestones.
+- `groom-backlog` takes an issue out of To decide: it sets a milestone, or
+  removes `triage` to make a one-off task, or closes the issue.
+- The issue branch name starts with `issue/`. The board finds Doing by it.
+- `release-milestone` closes the milestone. In a `push` repo it makes a
+  draft release.

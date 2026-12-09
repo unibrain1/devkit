@@ -51,8 +51,21 @@ project_md_write "$REPO" 'test: `t`' 'test_quick: `q`' 'lint: `l`' 'format: `f`'
     'deploy: see docs/DEPLOY.md' 'standards: `a b`' 'plans: `p`' \
     'release_notes: `r/{version}.md`' 'ledger: `l.md`' 'private_paths: `p x`' \
     'milestone_setup: `s`' 'issue_checks: `i`' 'milestone_checks: `m`' \
-    'release_checks: `r`' 'required_checks: `a, b / c`' 'release: `publish`' 'vault: `Projects/X/X.md`'
+    'release_checks: `r`' 'required_checks: `a, b / c`' 'release: `publish`' 'vault: `Projects/X/X.md`' \
+    'deploy_on: `merge`'
 check "every known key exits 0" 0 ""
+
+for v in merge image push; do
+    project_md_write "$REPO" 'test: `t`' 'lint: `l`' "deploy_on: \`$v\`"
+    check "deploy_on $v exits 0" 0 ""
+done
+
+project_md_write "$REPO" 'test: `t`' 'lint: `l`' 'deploy_on: `release`'
+check "deploy_on with a bad value exits 1" 1 "deploy_on is 'release'"
+check "bad deploy_on names the allowed values" 1 "Allowed values: merge image push."
+
+project_md_write "$REPO" 'test: `t`' 'lint: `l`' 'deploy_ons: `merge`'
+check "typo deploy_ons names deploy_on" 1 "Did you mean 'deploy_on'?"
 
 project_md_write "$REPO" 'test: `t`' 'lint: `l`' 'release_check: `x`'
 check "typo release_check exits 1" 1 "unknown key 'release_check'"
