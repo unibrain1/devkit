@@ -13,7 +13,7 @@ milestone.
 
 | Row | Repos | A card is |
 | --- | --- | --- |
-| Code | The product repos | A milestone, or one issue for a hotfix |
+| Code | The product repos | A milestone, or one issue for a hotfix or a major dependency update |
 | Ops | `HomeLab` | A milestone (a feature group, not a version), or one issue for a one-off task or a major dependency update |
 | Ideas | None. Ideas are in the vault | One row of `Ideas.md` |
 
