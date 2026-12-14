@@ -21,7 +21,9 @@
 #         A settings file with more than 100 permissions.allow rules.
 #     npx <file> <server> <package>
 #         An MCP server whose command is npx (or a path that ends in /npx)
-#         and whose package has no @<version>, or has @latest. Files: .mcp.json,
+#         and whose package has no version. A tag such as @latest or @next is
+#         not a version. The package shows as <unknown-package> when the option
+#         list hides it. Files: .mcp.json,
 #         and in .claude.json the top-level mcpServers and the mcpServers of
 #         projects[<repo root>].
 #     gone-path <path>
@@ -54,8 +56,8 @@ fi
 # link to /private/tmp, so compare physical paths only.
 top="$(cd -P "$top" && pwd -P)"
 
-cfg="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
-claude_json="${CLAUDE_CONFIG_DIR:-${HOME}}/.claude.json"
+cfg="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
+claude_json="${CLAUDE_CONFIG_DIR:-${HOME:-}}/.claude.json"
 
 ALLOW_LIMIT=100
 found=0
@@ -100,7 +102,7 @@ def shown: if test("^(@[a-z0-9._-]+/)?[a-z0-9._-]+(@[A-Za-z0-9._+^~<>=*-]*)?$") 
 # Options of npx that take no value. Any other option with no "=" takes the
 # next item as its value, for example "--api-key <secret>". That value is not
 # the package, and it must never be printed.
-def flag: . as $a | ["--","-y","--yes","--no","--no-install","-q","--quiet","--prefer-online","--prefer-offline","--offline"] | index($a) != null;
+def flag: . as $a | ["--","-y","--yes","--no","--no-install","-q","--quiet","--prefer-online","--prefer-offline","--offline","--silent","--no-fund","--no-audit","--ignore-scripts","-f","--force","--verbose","--legacy-peer-deps","--no-progress","--ignore-existing","-d","-yq","-qy"] | index($a) != null;
 def package($args):
     reduce $args[] as $a ({skip: false, pkg: null};
         if .pkg != null then .
@@ -108,17 +110,25 @@ def package($args):
         elif ($a | startswith("-")) then
             (if ($a | contains("=")) or ($a | flag) then . else .skip = true end)
         else .pkg = $a end) | .pkg;
-def unpinned: endswith("@latest") or endswith("@") or ((ltrimstr("@") | contains("@")) | not);
+# A pin is a version or a range that starts with a digit ("pkg@1.2.3",
+# "pkg@^1.2") after an npm package name. A tag ("@latest", "@next"), "@*", and
+# a URL with user info are not.
+def unpinned: test("^(@[a-z0-9._-]+/)?[a-z0-9._-]+@[~^]?[0-9]") | not;
 def npx_findings($file):
     (.mcpServers? // {})
     | if type == "object" then to_entries[] else empty end
     | select(.value | type == "object")
     | select((.value.command? | type) == "string" and (.value.command | test("(^|/)npx$")))
     | .key as $name
-    | package((.value.args? // []) | if type == "array" then map(select(type == "string")) else [] end) as $pkg
-    | select($pkg != null)
-    | select($pkg | unpinned)
-    | "npx \($file) \($name | clean) \($pkg | shown)";
+    | ((.value.args? // []) | if type == "array" then map(select(type == "string" or type == "number") | tostring) else [] end) as $args
+    | package($args) as $pkg
+    # No package found while an argument exists: the option list is
+    # incomplete. Report it. A check that goes quiet here would hide drift.
+    | if $pkg == null then
+        (if ($args | map(select(startswith("-") | not)) | length) > 0
+         then "npx \($file) \($name | clean) <unknown-package>" else empty end)
+      elif ($pkg | unpinned) then "npx \($file) \($name | clean) \($pkg | shown)"
+      else empty end;
 def project_findings($file; $top):
     (.projects? // {}) | if type == "object" then (.[$top] // {}) else {} end
     | if type == "object" then npx_findings($file) else empty end;

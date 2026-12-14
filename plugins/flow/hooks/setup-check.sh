@@ -80,6 +80,9 @@ if [ -x "${root}/bin/flow-local-drift" ]; then
         if [ "${#kinds[@]}" -gt 0 ]; then
             joined="$(printf '%s, ' "${kinds[@]}")"
             parts+=("local config drift: ${joined%, }. Run flow-local-drift to list them.")
+        else
+            # A new finding kind has no count here yet. Say that drift exists.
+            parts+=("local config drift found. Run flow-local-drift to list it.")
         fi
     fi
 fi

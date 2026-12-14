@@ -234,4 +234,23 @@ else
     fail "whole: real repo" "exit: $rc" "stderr: [$err]"
 fi
 
+# 7. A symlinked .md file and a file with a NUL byte
+new_root
+printf 'Run /flow:ghost now.\n' > "$TMPROOT/target$N.md"
+ln -s "$TMPROOT/target$N.md" "$ROOT/plugins/flow/agents/link.md"
+run_check "symlinked .md file is scanned" 1 \
+    "plugins/flow/agents/link.md:1: retired-command: '/flow:ghost' has no plugins/flow/commands/ghost.md."
+new_root
+printf 'Run /flow:ghost now.\n\0\n' > "$ROOT/$CMD"
+run_check "file with a NUL byte is still scanned" 1 \
+    "$CMD:1: retired-command: '/flow:ghost' has no plugins/flow/commands/ghost.md."
+
+# 8. A missing scan folder is an error, not a pass
+for d in agents skills; do
+    new_root
+    mkdir -p "$ROOT/plugins/flow/$d"
+    rm -rf "$ROOT/plugins/flow/$d"
+    run_check "root with no $d folder" 2 "lint-flow-text: '${ROOT}' has no plugins/flow/${d} folder."
+done
+
 harness_report

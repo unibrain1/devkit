@@ -28,7 +28,8 @@
 # Exit codes:
 #   0  No finding.
 #   1  One or more findings.
-#   2  The root has no plugins/flow/commands folder, or a file cannot be read.
+#   2  The root has no plugins/flow/commands, agents or skills folder, or a
+#      file cannot be read.
 
 set -euo pipefail
 
@@ -40,6 +41,14 @@ if [ ! -d "$root/plugins/flow/commands" ]; then
 fi
 
 cd -- "$root" || exit 2
+
+# find hides a missing folder, so a removed agents or skills folder would pass.
+for d in plugins/flow/agents plugins/flow/skills; do
+    if [ ! -d "$d" ]; then
+        echo "lint-flow-text: '${root}' has no ${d} folder." >&2
+        exit 2
+    fi
+done
 
 bad=0
 
@@ -65,7 +74,7 @@ check_commands() {
             report "$file" "$lineno" retired-command "'/flow:${name}' has no plugins/flow/commands/${name}.md."
         fi
     done < <(sed 's#ready for /execute-plan#ready for execute-plan#' "$file" \
-        | grep -noE '(^|[^A-Za-z0-9_/.:~-])/flow:[a-z0-9-]+' \
+        | grep -anoE '(^|[^A-Za-z0-9_/.:~-])/flow:[a-z0-9-]+' \
         | sed -E 's/^([0-9]+):[^/]*/\1:/')
 
     while IFS= read -r m; do
@@ -75,7 +84,7 @@ check_commands() {
             report "$file" "$lineno" retired-command "'/${name}' is a flow command. Write '/flow:${name}'."
         fi
     done < <(sed 's#ready for /execute-plan#ready for execute-plan#' "$file" \
-        | grep -noE '(^|[^A-Za-z0-9_/.:~-])/[a-z][a-z0-9-]*' \
+        | grep -anoE '(^|[^A-Za-z0-9_/.:~-])/[a-z][a-z0-9-]*' \
         | sed -E 's/^([0-9]+):[^/]*/\1:/')
 }
 
@@ -83,13 +92,13 @@ check_old_path() {
     local file="$1" m
     while IFS= read -r m; do
         report "$file" "${m%%:*}" old-path "'Documents/Developer' is an old path. Use '~/Developer'."
-    done < <(grep -noF 'Documents/Developer' "$file")
+    done < <(grep -anoF 'Documents/Developer' "$file")
 }
 
 check_density() {
     local file="$1" words count
     words="$(wc -w < "$file" | tr -d '[:space:]')"
-    count="$(tr -c 'A-Za-z0-9_' '\n' < "$file" | grep -cxE 'MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL' || true)"
+    count="$(tr -c 'A-Za-z0-9_' '\n' < "$file" | grep -acxE 'MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL' || true)"
     if [ "$count" -gt 2 ] && [ $((count * 1000)) -gt $((words * 5)) ]; then
         report "$file" 1 emphasis-density "${count} of MUST, NEVER, ALWAYS, IMPORTANT, CRITICAL in ${words} words. The limit is 5 per 1000 words."
     fi
@@ -102,7 +111,7 @@ check_scripts() {
         if [ ! -e "plugins/flow/bin/${name}" ]; then
             report "$file" "${m%%:*}" missing-script "'${name}' is not in plugins/flow/bin."
         fi
-    done < <(grep -noE '(^|[^A-Za-z0-9_.:~-])flow-[a-z0-9-]+' "$file" \
+    done < <(grep -anoE '(^|[^A-Za-z0-9_.:~-])flow-[a-z0-9-]+' "$file" \
         | sed -E 's/^([0-9]+):[^f]*/\1:/')
 }
 
@@ -113,7 +122,7 @@ check_paths() {
         if [ ! -e "plugins/flow/${path}" ]; then
             report "$file" "${m%%:*}" missing-path "'\${CLAUDE_PLUGIN_ROOT}/${path}' is not in plugins/flow."
         fi
-    done < <(grep -noE '\$\{?CLAUDE_PLUGIN_ROOT\}?"?/[A-Za-z0-9_./-]*[A-Za-z0-9_/-]' "$file" \
+    done < <(grep -anoE '\$\{?CLAUDE_PLUGIN_ROOT\}?"?/[A-Za-z0-9_./-]*[A-Za-z0-9_/-]' "$file" \
         | sed -E 's/^([0-9]+):.*CLAUDE_PLUGIN_ROOT\}?"?\//\1:/')
 
     while IFS= read -r m; do
@@ -121,7 +130,7 @@ check_paths() {
         if [ ! -e "plugins/flow/skills/workflow/${path}" ]; then
             report "$file" "${m%%:*}" missing-path "'${path}' is not in plugins/flow/skills/workflow."
         fi
-    done < <(grep -noE '(^|[^A-Za-z0-9_/.-])references/[A-Za-z0-9_-]+\.md' "$file" \
+    done < <(grep -anoE '(^|[^A-Za-z0-9_/.-])references/[A-Za-z0-9_-]+\.md' "$file" \
         | sed -E 's/^([0-9]+):[^r]*/\1:/')
 }
 
@@ -138,7 +147,7 @@ while IFS= read -r file; do
     check_scripts "$file"
     check_paths "$file"
 done < <(find plugins/flow/commands plugins/flow/agents plugins/flow/skills \
-    -type f -name '*.md' 2>/dev/null | LC_ALL=C sort)
+    \( -type f -o -type l \) -name '*.md' | LC_ALL=C sort)
 
 # A lint that checked no file must not pass.
 if [ "$files" -eq 0 ]; then

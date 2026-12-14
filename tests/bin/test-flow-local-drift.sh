@@ -140,6 +140,14 @@ npx_case "option with = takes no next item" npx '["--registry=https://u:p@x.io",
 npx_case "text that is not a package name is hidden" npx '["pkg\u0001 x@latest"]' 1 "npx .mcp.json srv <non-registry-spec>"
 npx_case "URL with a token is hidden" npx '["-y","https://host/x.tgz?token=SECRETABC"]' 1 "npx .mcp.json srv <non-registry-spec>"
 npx_case "-- ends the options" npx '["--","pkg"]' 1 "npx .mcp.json srv pkg"
+npx_case "unlisted boolean option does not hide the package" npx '["--silent","pkg-a@latest"]' 1 "npx .mcp.json srv pkg-a@latest"
+npx_case "--no-fund does not hide the package" npx '["--no-fund","pkg-a"]' 1 "npx .mcp.json srv pkg-a"
+npx_case "unknown option swallows the package -> reported as unknown" npx '["--unlisted-flag","pkg-a"]' 1 "npx .mcp.json srv <unknown-package>"
+npx_case "number argument is kept" npx '["-y","--port",8080,"pkg-a"]' 1 "npx .mcp.json srv pkg-a"
+npx_case "pkg@* is not a pin" npx '["pkg@*"]' 1 "npx .mcp.json srv pkg@?"
+npx_case "pkg@next is not a pin" npx '["pkg@next"]' 1 "npx .mcp.json srv pkg@next"
+npx_case "URL with user info and a digit host is not a pin" npx '["https://u@10.0.0.1/x.tgz"]' 1 "npx .mcp.json srv <non-registry-spec>"
+npx_case "URL with user info is not a pin" npx '["https://u@host/x.tgz"]' 1 "npx .mcp.json srv <non-registry-spec>"
 
 reset
 jq -n '{mcpServers: {srv: {command: "npx"}}}' > .mcp.json
@@ -292,6 +300,16 @@ if [ -n "$before" ] && [ "$before" = "$after" ]; then
     pass "read-only: the fixture files are the same after a run"
 else
     fail "read-only: the fixture files are the same after a run"
+fi
+
+# HOME and CLAUDE_CONFIG_DIR unset: no abort, no false finding.
+reset
+out="$(env -u HOME -u CLAUDE_CONFIG_DIR bash "$SCRIPT" 2>"$TMPROOT/stderr")"
+rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && [ ! -s "$TMPROOT/stderr" ]; then
+    pass "HOME unset -> exit 0, no output"
+else
+    fail "HOME unset -> exit 0, no output" "exit: $rc" "stdout: [$out]" "stderr: [$(cat "$TMPROOT/stderr")]"
 fi
 
 harness_report

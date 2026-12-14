@@ -240,7 +240,8 @@ CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that prints text and exits 2 -
 printf '#!/usr/bin/env bash\nexit 2\n' > "$DRIFT_ROOT/bin/flow-local-drift"
 CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that exits 2 -> no drift part" ""
 printf '#!/usr/bin/env bash\nexit 1\n' > "$DRIFT_ROOT/bin/flow-local-drift"
-CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that exits 1 with no finding line -> no drift part" ""
+CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that exits 1 with an unknown finding kind -> drift found, no counts" \
+    "flow: local config drift found. Run flow-local-drift to list it."
 drift_clean
 
 # --- Silent paths -----------------------------------------------------------

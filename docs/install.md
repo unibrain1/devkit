@@ -187,8 +187,9 @@ In a repo with `.claude/project.md`, the SessionStart hook also runs
 - A settings file with more than 100 `permissions.allow` rules. It reads
   `.claude/settings.json`, `.claude/settings.local.json`, and the user
   `settings.json`.
-- An MCP server that runs `npx` with a package that has no version, or
-  has `@latest`. It reads `.mcp.json` and `.claude.json`.
+- An MCP server that runs `npx` with a package that has no version. A
+  tag such as `@latest` or `@next` is not a version. It reads `.mcp.json`
+  and `.claude.json`.
 - A `projects` entry in `.claude.json` for a folder that does not exist.
   It skips paths under `/Volumes/`, because an unmounted disk is not
   drift.
