@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Tests the documentation drift table in plugins/flow/commands/finish-issue.md,
-# Step 4.6 (issue #210). The table must have a row for a decision that a doc
+# Step 4.6. The table must have a row for a decision that a doc
 # records (an ADR). The row asks whether the change contradicts or replaces
 # the decision. A row outside Step 4.6 does not count.
 #
@@ -24,7 +24,9 @@ FINISH_ISSUE="${FINISH_ISSUE:-$REAL_REPO/plugins/flow/commands/finish-issue.md}"
 TMPROOT="$(mktemp -d)"
 
 # has_decision_row <file>
-# Exit 0 when Step 4.6 of <file> has a table row with the decision text.
+# Exit 0 when Step 4.6 of <file> has a table row with both phrases
+# "decision that a doc records" and "contradict or replace". A reword of the
+# row in finish-issue.md fails this test.
 has_decision_row() {
     awk '/^### Step 4\.6:/ { in_step = 1; next }
          /^### / { in_step = 0 }
