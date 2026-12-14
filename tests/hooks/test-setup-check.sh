@@ -60,7 +60,7 @@ git init -q "$MKT" >/dev/null 2>&1
 gitc -C "$MKT" add -A >/dev/null
 gitc -C "$MKT" commit -q -m one >/dev/null
 HEAD12="$(git -C "$MKT" rev-parse HEAD | cut -c1-12)"
-jq -n --arg l "$MKT" '{devkit: {installLocation: $l}}' > "$PLUGINS/known_marketplaces.json"
+jq -n --arg l "$MKT" '{devkit: {source: {source: "github", repo: "unibrain1/devkit", ref: "stable"}, installLocation: $l}}' > "$PLUGINS/known_marketplaces.json"
 
 # write_install <flow-version> <asd-version>: both at user scope.
 write_install() {
@@ -157,8 +157,8 @@ jq -n '{extraKnownMarketplaces: {devkit: {source: {source: "github", repo: "unib
 check "conflict marketplace and enabled -> both named in one sentence" \
     "flow: this repo sets the plugin install in .claude/settings.json (conflict marketplace devkit, conflict enabled asd-ste100@devkit). Run /flow:setup --check."
 write_install "$OLD12" "$ASD12"
-check "conflict and stale plugin -> both sentences" \
-    "flow: a flow plugin is old or missing. Run: claude plugin marketplace update devkit && ${FLOW_REINSTALL}. Then restart the session. this repo sets the plugin install in .claude/settings.json (conflict marketplace devkit, conflict enabled asd-ste100@devkit). Run /flow:setup --check."
+check "conflict marketplace and stale plugin -> conflict only, no install line" \
+    "flow: this repo sets the plugin install in .claude/settings.json (conflict marketplace devkit, conflict enabled asd-ste100@devkit). Run /flow:setup --check."
 rm -f .claude/settings.json
 write_install "$HEAD12" "$ASD12"
 

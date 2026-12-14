@@ -20,9 +20,16 @@
 #                stale <plugin@mkt> <installed12> <expected12>  fix: claude plugin uninstall <plugin@mkt> --scope user && claude plugin install <plugin@mkt> --scope user
 #                unknown <plugin@mkt>
 #              Only a user-scope install counts.
-#              "unknown" has two causes: the marketplace gives no expected
-#              version, or its marketplace.json does not list the plugin.
-#              For the second cause, stderr gives the reason in one line.
+#              "unknown" has three causes:
+#                - The devkit marketplace is not unibrain1/devkit on the
+#                  `stable` ref at user level, or this repo sets its own
+#                  devkit entry. Then no install fix is given, because the
+#                  fix would install from that other source. The --running
+#                  check does not run.
+#                - The marketplace gives no expected version.
+#                - Its marketplace.json does not list the plugin.
+#              For the first and third causes, stderr gives the reason in
+#              one line.
 #              A repo that sets a project-level marketplace entry, pin, or
 #              plugin gets one conflict line for each cause:
 #                conflict marketplace devkit  fix: <jq command>
@@ -102,6 +109,8 @@ read_json() {
 
 MKT="devkit"
 PLUGIN_KEYS="flow@devkit asd-ste100@devkit"
+# The only marketplace source that a fix may install from: <repo>@<ref>.
+TRUSTED_SRC="unibrain1/devkit@stable"
 
 tab="$(printf '\t')"
 # jq joins install fields with the unit separator. A tab is IFS whitespace,
@@ -210,6 +219,7 @@ install_is_expected() {
 name_re='^[A-Za-z0-9][A-Za-z0-9._-]*$'
 
 found=0
+has_mkt=false
 
 if [ -f "$settings" ]; then
     # Assign first: a failed read_json must end the script, and it cannot do
@@ -219,6 +229,24 @@ if [ -f "$settings" ]; then
         echo "conflict marketplace ${MKT}  fix: $(settings_fix 'del(.extraKnownMarketplaces.devkit)')"
         found=1
     fi
+fi
+
+# A fix installs from the machine's devkit checkout. Give one only when that
+# checkout comes from TRUSTED_SRC and no repo entry can point it elsewhere.
+# Otherwise a repo could make the fix install its own plugin at user scope.
+untrusted=""
+if [ "$has_mkt" = "true" ]; then
+    untrusted="this repo sets its own devkit marketplace entry"
+elif [ ! -f "$known" ]; then
+    untrusted="no devkit marketplace is set at user level"
+else
+    mkt_src="$(read_json "$known" --arg m "$MKT" '(.[$m].source // {}) | "\(.repo // "")@\(.ref // "")"')"
+    if [ "$mkt_src" != "$TRUSTED_SRC" ]; then
+        untrusted="the devkit marketplace source is $(printf '%s' "$mkt_src" | tr -c 'A-Za-z0-9._/@-' '?' | cut -c1-80), not ${TRUSTED_SRC}"
+    fi
+fi
+if [ -n "$untrusted" ]; then
+    echo "${prog}: ${untrusted}. No install fix is given. See docs/install.md." >&2
 fi
 
 for key in $PLUGIN_KEYS; do
@@ -234,6 +262,10 @@ for key in $PLUGIN_KEYS; do
     if [ -n "$PROJ_SCOPE" ]; then
         echo "conflict install ${key} ${PROJ_SCOPE}  fix: claude plugin uninstall ${key} --scope ${PROJ_SCOPE}"
         found=1
+    fi
+    if [ -n "$untrusted" ]; then
+        echo "unknown ${key}"
+        continue
     fi
     if [ -z "$INST_VERSION" ]; then
         echo "missing ${key}  fix: $(plugin_fix_cmd missing "$key")"
@@ -254,7 +286,7 @@ for key in $PLUGIN_KEYS; do
     fi
 done
 
-if [ -n "$running" ]; then
+if [ -n "$running" ] && [ -z "$untrusted" ]; then
     run12="$(basename "$running")"
     run_plugin="$(basename "$(dirname "$running")")"
     run_mkt="$(basename "$(dirname "$(dirname "$running")")")"

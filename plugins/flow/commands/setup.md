@@ -54,7 +54,10 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
    - Exit 2, or any other exit code: an error. Show its stderr. Record the
      plugins as failed. Skip Step 7.
    - An `unknown` line is not a failure. Report it. If stderr has a line
-     for it, show that line.
+     for it, show that line. If stderr says that no install fix is given,
+     the machine's `devkit` marketplace is not `unibrain1/devkit` on
+     `stable`, or this repo sets its own entry. Tell the user to fix that
+     first, as `docs/install.md` says. Step 7 runs no install for it.
    - A `stale-running` line means that this session runs an old copy of
      the plugin. Report it with the fix in the line. If the fix is
      `restart the session`, Step 7 runs no command for it.

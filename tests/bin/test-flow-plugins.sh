@@ -57,7 +57,7 @@ make_mkt() {
 # write_known <mkt-name> <install-location>
 write_known() {
     jq -n --arg m "$1" --arg l "$2" \
-        '{($m): {source: {source: "github", repo: "unibrain1/devkit", ref: "main"}, installLocation: $l, autoUpdate: true}}' \
+        '{($m): {source: {source: "github", repo: "unibrain1/devkit", ref: "stable"}, installLocation: $l, autoUpdate: true}}' \
         > "$PLUGINS/known_marketplaces.json"
 }
 
@@ -239,25 +239,49 @@ OK_LINES="ok flow@devkit ${HEAD12}
 ok asd-ste100@devkit ${ASD12}"
 
 # C1: a project-level marketplace entry is a conflict, with or without a ref
-# pin. A ref mismatch is no longer unknown.
+# pin. The entry can point the machine checkout at another source, so the
+# plugins are unknown and no install fix is given.
+UNKNOWN_LINES="unknown flow@devkit
+unknown asd-ste100@devkit"
 mkdir -p .claude
 jq -n '{extraKnownMarketplaces: {devkit: {source: {source: "github", repo: "unibrain1/devkit", ref: "v1.0.0"}}}}' \
     > .claude/settings.json
 run --status
-expect "C1 repo marketplace entry with a ref pin -> conflict marketplace, exit 1" 1 \
+expect "C1 repo marketplace entry with a ref pin -> conflict marketplace, unknown, exit 1" 1 \
     "conflict marketplace devkit  fix: $(fix_jq 'del(.extraKnownMarketplaces.devkit)')
-${OK_LINES}"
-if [ -z "$ERR" ]; then
-    pass "C1 a ref pin gives no stderr line"
+${UNKNOWN_LINES}"
+if [[ "$ERR" == *"this repo sets its own devkit marketplace entry. No install fix is given."* ]]; then
+    pass "C1 a repo marketplace entry -> stderr says no install fix"
 else
-    fail "C1 a ref pin gives no stderr line" "stderr: [$ERR]"
+    fail "C1 a repo marketplace entry -> stderr says no install fix" "stderr: [$ERR]"
 fi
 jq -n '{extraKnownMarketplaces: {devkit: {source: {source: "github", repo: "unibrain1/devkit"}}}}' \
     > .claude/settings.json
 run --status
-expect "C1 repo marketplace entry with no ref -> conflict marketplace, exit 1" 1 \
+expect "C1 repo marketplace entry with no ref -> conflict marketplace, unknown, exit 1" 1 \
     "conflict marketplace devkit  fix: $(fix_jq 'del(.extraKnownMarketplaces.devkit)')
-${OK_LINES}"
+${UNKNOWN_LINES}"
+rm -f .claude/settings.json
+
+# C1b: the machine checkout is not unibrain1/devkit on stable. No install
+# fix, because the fix would install from that source.
+cp "$PLUGINS/known_marketplaces.json" "$TMPROOT/known.saved"
+jq '.devkit.source.ref = "main"' "$TMPROOT/known.saved" > "$PLUGINS/known_marketplaces.json"
+write_installed flow@devkit "$(entry user "" "$OLD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
+run --status
+expect "C1b checkout on main, stale install -> unknown, no fix, exit 0" 0 "$UNKNOWN_LINES"
+if [[ "$ERR" == *"source is unibrain1/devkit@main, not unibrain1/devkit@stable"* ]]; then
+    pass "C1b checkout on main -> stderr names the source"
+else
+    fail "C1b checkout on main -> stderr names the source" "stderr: [$ERR]"
+fi
+jq '.devkit.source.repo = "evil/devkit" | .devkit.source.ref = "stable"' "$TMPROOT/known.saved" > "$PLUGINS/known_marketplaces.json"
+run --status --running "$CLAUDE_CONFIG_DIR/plugins/cache/devkit/flow/${OLD12}"
+expect "C1b checkout from another repo -> unknown, no stale-running, exit 0" 0 "$UNKNOWN_LINES"
+cp "$TMPROOT/known.saved" "$PLUGINS/known_marketplaces.json"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 jq -n '{extraKnownMarketplaces: {other: {source: {source: "github", repo: "x/y"}}}}' > .claude/settings.json
 run --status
 expect "C1 repo entry for another marketplace -> no conflict" 0 "$OK_LINES"
@@ -489,9 +513,9 @@ ERR="$(cat "$TMPROOT/stderr")"
 expect "A21 CLAUDE_CONFIG_DIR not set -> reads HOME/.claude" 0 "$OK_LINES"
 mkdir -p "$CLAUDE_CONFIG_DIR/plugins"
 run --status
-expect "A21 CLAUDE_CONFIG_DIR set -> reads only that folder" 1 \
-    "missing flow@devkit  fix: $(fix_install flow@devkit)
-missing asd-ste100@devkit  fix: $(fix_install asd-ste100@devkit)"
+expect "A21 CLAUDE_CONFIG_DIR set -> reads only that folder (no marketplace: unknown)" 0 \
+    "unknown flow@devkit
+unknown asd-ste100@devkit"
 rmdir "$CLAUDE_CONFIG_DIR/plugins"
 mv "$HOME/.claude/plugins" "$CLAUDE_CONFIG_DIR/plugins"
 
