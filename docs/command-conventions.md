@@ -19,13 +19,16 @@ Each command starts with this step, before any other step:
 ```markdown
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact that this command needs with `flow-project-fact <key>`.
 ```
 
-`/flow:setup` and `/flow:new-project` are the exceptions, because each
-creates the file.
+`flow-project-check` also holds the one plugin version gate (exit 3).
+`/flow:setup` and `/flow:new-project` are the exceptions: each creates the
+file and fixes the plugins itself, so each runs
+`flow-project-check --no-plugin-gate`.
 
 ## Version check: Step 0b
 
