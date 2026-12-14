@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Compares each upstream plugin pin in the marketplace with the upstream
 # default branch HEAD. When upstream moved, it writes the new SHA into the

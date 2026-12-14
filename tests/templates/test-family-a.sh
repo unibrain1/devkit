@@ -22,6 +22,8 @@
 # expects the named check to fail. Set FAMILY_A_NO_CONTROLS=1 to skip them.
 #
 # Env overrides, for the controls on scratch copies:
+#   TESTS_INNER_JOBS   how many controls run at once (default: the core count, limited to 2 to 8;
+#                      a set value is used as it is)
 #   TEMPLATES_DIR      the templates folder: baseline/, static-site-*/, claude-block.md
 #   BASELINE_DIR       the baseline folder (default: $TEMPLATES_DIR/baseline)
 #   FAMILIES_DOC       docs/families.md
@@ -580,9 +582,17 @@ run_on_copy() {
 # The controls run in parallel. Each one writes its result to $RES/<n>.
 RES="$TMPROOT/res"; mkdir -p "$RES"
 NCTL=0
-JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-[ "$JOBS" -gt 8 ] && JOBS=8
-[ "$JOBS" -lt 2 ] && JOBS=2
+PIDS=()
+# tests/run.sh always sets TESTS_INNER_JOBS, so that the files that run at the
+# same time share the cores. A direct run has no value, so it uses the cores.
+case "${TESTS_INNER_JOBS:-}" in
+    ''|*[!0-9]*|0)
+        JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+        [ "$JOBS" -gt 8 ] && JOBS=8
+        [ "$JOBS" -lt 2 ] && JOBS=2
+        ;;
+    *) JOBS="$TESTS_INNER_JOBS" ;;
+esac
 # control <name> <expected-failing-check> <mutation>
 control() {
     local name="$1" expect="$2" mutation="$3" n fam=""
@@ -604,7 +614,13 @@ control() {
         fi
         rm -rf "$TMPROOT/scratch-$n"
     ) &
-    if [ $((n % JOBS)) -eq 0 ]; then wait; fi
+    # Wait for the oldest control when JOBS run. A batch wait would leave
+    # cores idle while the slowest control of the batch runs.
+    PIDS+=("$!")
+    if [ "${#PIDS[@]}" -ge "$JOBS" ]; then
+        wait "${PIDS[0]}"
+        PIDS=("${PIDS[@]:1}")
+    fi
 }
 # controls_report: wait for all controls, then print one result for each.
 controls_report() {

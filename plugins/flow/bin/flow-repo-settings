@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Compares the GitHub settings that the flow CI needs with the settings of
 # this repo, and applies the missing ones. The Claude review workflow needs

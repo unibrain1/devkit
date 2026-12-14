@@ -27,8 +27,10 @@ entry, and the last project that opens sets its ref for all projects.
 ## Tests and lint
 
 - Tests: `bash tests/run.sh`. Needs `jq` and Ruby with `yaml` and `json`.
-- Before a push, also run `PATH="/bin:$PATH" bash tests/run.sh` (bash 3.2).
-  CI has no macOS job.
+  The runner runs test files in parallel. `TESTS_JOBS=N` sets the job count
+  (default: CPU count, at most 8). Use `TESTS_JOBS=1` to run the files one at
+  a time when you debug a failure.
+- The Mac needs bash 5 from Homebrew, first in `PATH`. CI has no macOS job.
 - Lint: the `lint` key in `.claude/project.md`. Use shellcheck 0.11.0, the
   version that `self-test.yml` pins.
 - `main` requires `lint`, `test (ubuntu-24.04)`,
@@ -41,8 +43,12 @@ entry, and the last project that opens sets its ref for all projects.
 - **No project facts in flow.** A project command, path, or name comes from
   `.claude/project.md`. A new key needs [docs/project-md.md](docs/project-md.md)
   and `KNOWN_KEYS` in `flow-project-check` in the same PR.
-- **Scripts run on macOS bash 3.2 and Ubuntu bash 5.** No `mapfile`,
-  associative arrays, GNU-only flags (`stat -c`), or `sed -i` with no suffix.
+- **Scripts run on bash 5, on macOS and Ubuntu.** Each shipped script starts
+  with `#!/usr/bin/env bash`, because `/bin/bash` on macOS is bash 3.2.
+  `tests/scripts/test-shebangs.sh` checks this. Use no GNU-only flags
+  (`stat -c`) and no `sed -i` with no suffix: macOS has the BSD tools.
+  `test-flow-template.sh` and `test-flow-plugins.sh` still reject `mapfile`
+  and associative arrays.
 - **Exit codes:** 10 means only "step skipped, optional key absent". 2 means
   that a needed key is absent.
 - **Tests:** each new or changed script gets a test. Use

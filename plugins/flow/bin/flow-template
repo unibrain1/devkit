@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Makes the files of a new repo from a family template in
 # flow/templates/. /flow:new-project calls it. The script does the copy, the

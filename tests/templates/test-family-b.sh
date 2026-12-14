@@ -31,6 +31,9 @@
 # expects the named check to fail. Set FAMILY_B_NO_CONTROLS=1 to skip them.
 #
 # Env overrides, for the controls on scratch copies:
+#   FAMILY_B_TOOLS_OK  1 skips the tool check (the parent passed it)
+#   TESTS_INNER_JOBS   how many controls run at once (default: the core count, limited to 2 to 8;
+#                      a set value is used as it is)
 #   TEMPLATES_DIR      the templates folder: baseline/, container-ghcr/, web-app/, claude-block.md
 #   BASELINE_DIR       the baseline folder (default: $TEMPLATES_DIR/baseline)
 #   FAMILIES_DOC       docs/families.md
@@ -99,8 +102,11 @@ ARGV.each do |f|
 end
 RUBY
 
-if command -v ruby >/dev/null 2>&1 && ruby -ryaml -rjson -e 'exit 0' 2>/dev/null \
-    && command -v jq >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
+# A control run on a copy gets FAMILY_B_TOOLS_OK=1 from the parent, which
+# passed this check already. This saves one Ruby start in each control.
+if [ "${FAMILY_B_TOOLS_OK:-}" = 1 ] \
+    || { command -v ruby >/dev/null 2>&1 && ruby -ryaml -rjson -e 'exit 0' 2>/dev/null \
+    && command -v jq >/dev/null 2>&1 && command -v git >/dev/null 2>&1; }; then
     pass "ruby with yaml and json, jq, and git are available"
 else
     fail "ruby with yaml and json, jq, and git are available" "install ruby, jq, and git"
@@ -551,13 +557,22 @@ EOF
     repo="$TMPROOT/gitignore-$$"
     scratch_git "$repo"
     if [ -f "$CONTAINER/.gitignore" ] && cp "$CONTAINER/.gitignore" "$repo/.gitignore"; then
+        # One git call lists the ignored paths. A path that is not in the list is not ignored.
+        f="$(cd "$repo" && HOME="$repo/home" XDG_CONFIG_HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 \
+            git -c core.excludesFile= check-ignore -- .env .env.local app/.env.production docs/plans/issue-1.md .env.example Dockerfile src/app.py 2>/dev/null)"
         for rel in .env .env.local app/.env.production docs/plans/issue-1.md; do
-            (cd "$repo" && HOME="$repo/home" XDG_CONFIG_HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 git -c core.excludesFile= check-ignore -q -- "$rel") \
-                || got="$got [not ignored: $rel]"
+            case "
+$f
+" in *"
+$rel
+"*) ;; *) got="$got [not ignored: $rel]" ;; esac
         done
         for rel in .env.example Dockerfile src/app.py; do
-            (cd "$repo" && HOME="$repo/home" XDG_CONFIG_HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 git -c core.excludesFile= check-ignore -q -- "$rel") \
-                && got="$got [ignored: $rel]"
+            case "
+$f
+" in *"
+$rel
+"*) got="$got [ignored: $rel]" ;; esac
         done
     else
         got=" [.gitignore missing]"
@@ -636,15 +651,23 @@ fresh_copy() {
 }
 # run_on_copy: run this script on the copy. Output on stdout.
 run_on_copy() {
-    FAMILY_B_NO_CONTROLS=1 TEMPLATES_DIR="$T" BASELINE_DIR="$T/baseline" FAMILIES_DOC="$D" \
+    FAMILY_B_NO_CONTROLS=1 FAMILY_B_TOOLS_OK=1 TEMPLATES_DIR="$T" BASELINE_DIR="$T/baseline" FAMILIES_DOC="$D" \
         SETTINGS_TEMPLATE="$S" FLOW_BIN="$FLOW_BIN" PIN_CHECK="$P" bash "$SELF" 2>&1
 }
 # The controls run in parallel. Each one writes its result to $RES/<n>.
 RES="$TMPROOT/res"; mkdir -p "$RES"
 NCTL=0
-JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-[ "$JOBS" -gt 8 ] && JOBS=8
-[ "$JOBS" -lt 2 ] && JOBS=2
+PIDS=()
+# tests/run.sh always sets TESTS_INNER_JOBS, so that the files that run at the
+# same time share the cores. A direct run has no value, so it uses the cores.
+case "${TESTS_INNER_JOBS:-}" in
+    ''|*[!0-9]*|0)
+        JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+        [ "$JOBS" -gt 8 ] && JOBS=8
+        [ "$JOBS" -lt 2 ] && JOBS=2
+        ;;
+    *) JOBS="$TESTS_INNER_JOBS" ;;
+esac
 # control <name> <expected-failing-check> <mutation>
 # <mutation> runs with T, D, S, P, CG set (all in a scratch copy). The script
 # runs on the copy and must print "FAIL: <expected-failing-check>" and
@@ -665,7 +688,13 @@ control() {
         fi
         rm -rf "$TMPROOT/scratch-$n"
     ) &
-    if [ $((n % JOBS)) -eq 0 ]; then wait; fi
+    # Wait for the oldest control when JOBS run. A batch wait would leave
+    # cores idle while the slowest control of the batch runs.
+    PIDS+=("$!")
+    if [ "${#PIDS[@]}" -ge "$JOBS" ]; then
+        wait "${PIDS[0]}"
+        PIDS=("${PIDS[@]:1}")
+    fi
 }
 # controls_report: wait for all controls, then print one result for each.
 controls_report() {

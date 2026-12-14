@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Checks .claude/project.md before a shared command uses it. An optional key
 # that is missing makes its step skip, so a typo in a key name ("release_check")

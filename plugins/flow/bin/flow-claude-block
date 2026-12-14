@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Keeps the flow block in the project's CLAUDE.md in step with the template
 # in flow/templates/claude-block.md. The block is short on purpose: it loads
