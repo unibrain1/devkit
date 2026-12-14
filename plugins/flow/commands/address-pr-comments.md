@@ -222,7 +222,8 @@ Recommendation items.
 
 - Collect every Advisory item before you ask.
 - Each line of the list gives the item (source, file:line, suggestion) and
-  the recommended action. Recommend the cheapest action that solves the
+  the recommended action. Recommend `Skip entirely` only for an item that is
+  not a defect. Recommend the cheapest action that solves the
   problem. If the user picks `Skip entirely`, the skip reason is the con of
   that action, unless the user adds a note.
 - The options are `Accept all recommended (Recommended)` and

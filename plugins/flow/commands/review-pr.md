@@ -367,7 +367,8 @@ Ask all Recommendation items in one batched question. Each line of the list
 has these parts:
 
 1. The item (agent, file:line, suggestion).
-2. The recommended action. Recommend the cheapest action that solves the
+2. The recommended action. Recommend `Skip entirely` only for an item that is
+   not a defect. Recommend the cheapest action that solves the
    problem. If the user picks `Skip entirely`, the skip reason is the con of
    that action, unless the user adds a note to the answer.
 3. The other actions for the item come from this table. Do not offer an

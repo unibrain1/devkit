@@ -6,18 +6,23 @@
 #     question ("Accept all recommended, except ...?"). Checked by
 #     bad_batched on review-pr Step 6, address-pr-comments Steps 5, 5.5 and
 #     7, groom-backlog Step 4, start-issue Step 5.5, finish-milestone
-#     Steps 2 and 3.6, and execute-plan Steps 3, 6.6 and 8.
+#     Steps 2 and 3.6, execute-plan Steps 3, 6.6 and 8, and the
+#     release-milestone Step 2 section of references/milestone-branches.md.
 #   - Real choice: each decision gets its own question. Checked by bad_step
 #     on finish-milestone Step 6.5 and new-project Steps 2 to 5.
 # A batched step must cite the skill's "Decision rounds" section, name the
-# batched question and the "Accept all recommended" option, and act only
-# after the call. A real-choice step must also state the limit of at most 4
-# questions in one call, put the "(Recommended)" option first, and, when it
+# batched question and the "Accept all recommended" (or "Approve all", in
+# groom-backlog) option, and act only after the call. A real-choice step
+# must also state the limit of at most 4 questions in one call, name the
+# "(Recommended)" option, and, when it
 # can need more than one call, forbid other work between the calls. No step
 # may ask a follow-up question or offer a `Defer` option. In review-pr
 # Step 6, the "Blocking false positives" paragraph must state its own list.
 # finish-milestone Step 2 must recommend `Finish it first` and must never
-# recommend `Leave it out`, so one click cannot drop open issues. The round
+# recommend `Leave it out`, and execute-plan Step 8 must recommend
+# `Do the work now` and never `Mark N/A`, so one click cannot lose work.
+# review-pr Step 6 and address-pr-comments Step 7 must recommend
+# `Skip entirely` only for an item that is not a defect. The round
 # method of start-issue must state the cheapest-fix rule. No command in the
 # folder may tell the model to ask one item at a time. The test also checks
 # the "## Decision rounds" section of the workflow skill's review.md.
@@ -162,9 +167,10 @@ bad_round_method() {
 }
 
 # bad_safe_default <file>
-# Prints a line when finish-milestone Step 2 recommends `Leave it out`, or
-# does not recommend `Finish it first`. One click on "Accept all
-# recommended" must not drop open issues from a release.
+# Prints a line for each phrase that finish-milestone Step 2 lacks: the
+# `Finish it first` recommendation, and the ban on recommending
+# `Leave it out`. One click on "Accept all recommended" must not drop open
+# issues from a release.
 bad_safe_default() {
     local text
     text=$(section "$1" '### Step 2: Check for open issues still in the milestone' | tr '\n' ' ' | tr -s ' ')
@@ -172,6 +178,29 @@ bad_safe_default() {
         echo "finish-milestone Step 2: does not recommend 'Finish it first'"
     printf '%s\n' "$text" | grep -qF 'Never recommend `Leave it out`' ||
         echo "finish-milestone Step 2: does not forbid recommending 'Leave it out'"
+}
+
+# bad_step8_default <file>
+# Prints a line for each phrase that execute-plan Step 8 lacks: the
+# `Do the work now` recommendation, and the ban on recommending
+# `Mark N/A with a reason`. One click on "Accept all recommended" must not
+# drop planned work.
+bad_step8_default() {
+    local text
+    text=$(section "$1" '### Step 8: Confirm Plan Completeness' | tr '\n' ' ' | tr -s ' ')
+    printf '%s\n' "$text" | grep -qF 'Recommend `Do the work now`' ||
+        echo "execute-plan Step 8: does not recommend 'Do the work now'"
+    printf '%s\n' "$text" | grep -qF 'Never recommend `Mark N/A with a reason`' ||
+        echo "execute-plan Step 8: does not forbid recommending 'Mark N/A'"
+}
+
+# bad_skip_clause <file> <heading>
+# Prints a line when the step does not limit a `Skip entirely`
+# recommendation to an item that is not a defect.
+bad_skip_clause() {
+    section "$1" "$2" | tr '\n' ' ' | tr -s ' ' |
+        grep -qF 'Recommend `Skip entirely` only for an item that is not a defect' ||
+        echo "$2: does not limit the 'Skip entirely' recommendation"
 }
 
 # bad_sequential <file>
@@ -203,6 +232,9 @@ bad_commands() {
     bad_round_method "$1/start-issue.md"
     bad_batched "$REFERENCES_DIR/milestone-branches.md" '## release-milestone Step 2: Scope check exit 1'
     bad_safe_default "$1/finish-milestone.md"
+    bad_step8_default "$1/execute-plan.md"
+    bad_skip_clause "$1/review-pr.md" '## Step 6: Handle findings'
+    bad_skip_clause "$1/address-pr-comments.md" '## Step 7: Present Advisory Items'
     for file in "$1"/*.md; do
         bad_sequential "$file"
     done
@@ -210,7 +242,10 @@ bad_commands() {
 
 # bad_skill <file>
 # Prints one line for each rule that <file> breaks. The "## Decision rounds"
-# section states the limit and the recommended option, and the file does
+# section states the limit, the recommended option, the batched question,
+# the real-choice rule (with free text and "Accept, except"), the blank
+# line between items, the cheapest-fix rule (with "overengineer" and "rare
+# or has an easy workaround"), and the safe-default rule. The file must
 # not say that review-pr asks one Recommendation at a time.
 bad_skill() {
     local text
@@ -225,6 +260,11 @@ bad_skill() {
     printf '%s\n' "$text" | grep -qi 'real choice' || echo "Decision rounds: no real-choice rule"
     printf '%s\n' "$text" | grep -qi 'blank line between items' || echo "Decision rounds: no blank line between items"
     printf '%s\n' "$text" | grep -qi 'cheapest fix' || echo "Decision rounds: no cheapest-fix rule"
+    printf '%s\n' "$text" | grep -qi 'overengineer' || echo "Decision rounds: no overengineer rule"
+    printf '%s\n' "$text" | grep -qi 'rare or has an easy workaround' || echo "Decision rounds: no rare-or-easy-workaround rule"
+    printf '%s\n' "$text" | grep -qi 'needs free text' || echo "Decision rounds: no free-text rule"
+    printf '%s\n' "$text" | grep -qF 'typed in `Accept, except`' ||
+        printf '%s\n' "$text" | grep -qF 'types in `Accept, except`' || echo "Decision rounds: no Accept-except exception rule"
     printf '%s\n' "$text" | grep -qi 'must never lose work' || echo "Decision rounds: no safe-default rule"
     if grep -qi 'one Recommendation at a time' "$1"; then
         echo "says one Recommendation at a time"
@@ -307,7 +347,8 @@ expect_fail "address-pr-comments.md with a follow-up question fails" 'Step 7.*fo
 dir=$(mutate defer review-pr.md 's/^   | Any other item | `Fix now`, `Cleanup ledger`, `Skip entirely` |$/   | Any other item | `Fix now`, `Defer`, `Skip entirely` |/')
 expect_fail "review-pr.md with a Defer option fails" 'Defer. option' "$dir"
 
-# The base text of the paragraph, before the round rule.
+# Replace the paragraph with its text from before the round rule, so the
+# paragraph has no list.
 dir=$(mutate fp review-pr.md '/^\*\*Blocking false positives\.\*\*/,/^$/c\
 **Blocking false positives.** If a Blocking item looks like a false\
 positive, do not fix it. Present it to the user. Ask via `AskUserQuestion`,\
@@ -330,18 +371,30 @@ mkdir -p "$TMPROOT/refs"
 cp "$REFERENCES_DIR"/*.md "$TMPROOT/refs/"
 sed 's/in one batched question with AskUserQuestion/one at a time with AskUserQuestion/' \
     "$REFERENCES_DIR/milestone-branches.md" > "$TMPROOT/refs/milestone-branches.md"
-out=$(REFERENCES_DIR="$TMPROOT/refs" bad_batched "$TMPROOT/refs/milestone-branches.md" '## release-milestone Step 2: Scope check exit 1')
+out=$(bad_batched "$TMPROOT/refs/milestone-branches.md" '## release-milestone Step 2: Scope check exit 1')
 if printf '%s\n' "$out" | grep -q 'one batched question'; then
     pass "milestone-branches.md with no batched question fails"
 else
     fail "milestone-branches.md with no batched question fails"
 fi
 
+dir=$(mutate rare start-issue.md 's/rare or has an easy workaround/uncommon/')
+expect_fail "start-issue.md with no rare-or-easy-workaround rule fails" 'rare or has an easy workaround' "$dir"
+
 dir=$(mutate cheap start-issue.md 's/Recommend the cheapest fix first/Recommend a good fix/')
 expect_fail "start-issue.md with no cheapest-fix rule fails" 'cheapest fix first' "$dir"
 
 dir=$(mutate over start-issue.md 's/overengineer/overbuild/')
 expect_fail "start-issue.md with no overengineer rule fails" 'overengineer' "$dir"
+
+dir=$(mutate n-a execute-plan.md 's/ Never recommend$/ Do not recommend/')
+expect_fail "execute-plan.md that recommends Mark N/A fails" "Step 8: does not forbid" "$dir"
+
+dir=$(mutate skip-rp review-pr.md 's/Recommend `Skip entirely` only for an item that is/Recommend `Skip entirely` for an item that is/')
+expect_fail "review-pr.md with an open Skip entirely recommendation fails" "Step 6.*Skip entirely" "$dir"
+
+dir=$(mutate skip-ap address-pr-comments.md 's/Recommend `Skip entirely` only for an item that is/Recommend `Skip entirely` for an item that is/')
+expect_fail "address-pr-comments.md with an open Skip entirely recommendation fails" "Step 7.*Skip entirely" "$dir"
 
 dir=$(mutate unsafe finish-milestone.md 's/The recommended action is$/The recommended action is `Leave it out`. Not/')
 expect_fail "finish-milestone.md that recommends Leave it out fails" "Step 2: does not recommend" "$dir"
@@ -399,6 +452,22 @@ if bad_skill "$TMPROOT/cheap-skill.md" | grep -q 'no cheapest-fix rule'; then
 else
     fail "review.md with no cheapest-fix rule fails"
 fi
+
+# skill_mutant <name> <sed-script> <expected output>
+# Passes when bad_skill on a copy of review.md with the edit prints the line.
+skill_mutant() {
+    sed "$2" "$SKILL_FILE" > "$TMPROOT/$1.md"
+    if bad_skill "$TMPROOT/$1.md" | grep -qF "$3"; then
+        pass "review.md with $1 fails"
+    else
+        fail "review.md with $1 fails"
+    fi
+}
+
+skill_mutant "no overengineer rule" 's/overengineer/overbuild/g' 'no overengineer rule'
+skill_mutant "no rare-or-easy-workaround rule" 's/rare or has an easy workaround/uncommon/' 'no rare-or-easy-workaround rule'
+skill_mutant "no free-text rule" 's/needs free text/needs a word/' 'no free-text rule'
+skill_mutant "no Accept-except exception rule" 's/user types in `Accept, except`/user adds/' 'no Accept-except exception rule'
 
 { cat "$SKILL_FILE"; echo '- `/flow:review-pr` asks about one Recommendation at a time.'; } \
     > "$TMPROOT/one-recommendation.md"

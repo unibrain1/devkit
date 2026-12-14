@@ -503,9 +503,10 @@ items in one batched question, as the `flow:workflow` skill,
 - Collect every unchecked item before you ask.
 - Each line of the list gives the item and the recommended action.
 - The actions are `Mark N/A with a reason`, `Do the work now` and
-  `Let me look myself first`. Recommend `Mark N/A with a reason`, with the
-  reason, only when you can state why the item is unnecessary. Otherwise
-  recommend `Do the work now`.
+  `Let me look myself first`. Recommend `Do the work now`. Never recommend
+  `Mark N/A with a reason`: one click on `Accept all recommended` must not
+  drop planned work. Offer `Mark N/A with a reason` only when you can state
+  why the item is unnecessary.
 - The options are `Accept all recommended (Recommended)` and
   `Accept, except`.
 
