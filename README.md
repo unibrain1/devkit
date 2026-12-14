@@ -26,6 +26,8 @@ commands read the skill files from the plugin folder, so a wrap makes no
    `rm -rf ~/.claude/skills/wrap ~/.claude/skills/pickup ~/.claude/skills/tidy`.
 3. Type `/reload-plugins`. Then check that `/brain:wrap` shows in the `/`
    menu.
+4. For the desktop and phone apps, upload the new `baalda-vault.skill`
+   (see [Brain skill files](#brain-skill-files)).
 
 ## Brain skill files
 

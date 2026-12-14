@@ -124,7 +124,8 @@ refused write, the end of an activity (step 8), an answered open question
 7. **Open questions.** In `Inbox/Open questions.md`:
    1. Append one line for each fact that you wrote as `unknown` and that
       only the user knows, in one call (call 8). Use the format
-      `- [ ] <question> (asked <date>) → [[<Note>]]`.
+      `- [ ] <question> (asked <date>) → [[<Note>]]` and the key
+      `wrap-<YYYY-MM-DD>-<activity-slug>-<id>-questions`.
    2. If the session answered an open line that it read before (for
       example in a pickup), write the answer in the note that owns the
       fact. Then check the line and add `Answered <date>: <answer>`, with
@@ -132,11 +133,11 @@ refused write, the end of an activity (step 8), an answered open question
    3. Never check a line without an answer.
 8. **End of work.** If the user says that the work ended, delete its row in
    place of the row edit. Do not decide this yourself: ask the user if it is
-   not clear. Add a log line to the hub.
-   Set the prompt's `state: done` and `status: deprecated`. Move the prompt
+   not clear. Set the prompt's `state: done` and `status: deprecated`. Move the prompt
    to `Archive/Resume prompts/`.
    Update the index of the old folder and of
-   `Archive/Resume prompts/AGENTS.md`.
+   `Archive/Resume prompts/AGENTS.md`. Append the hub log line once (step 6.5,
+   call 7). Do not append a state block (step 6.1) for an ended activity.
 9. **Lessons.** Do this step only if the session made a rule that applies
    to more than one project. Search `Resources/AI & Claude/`. Update a note
    that fits, or create one. Update its `AGENTS.md`.

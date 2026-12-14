@@ -60,6 +60,13 @@ hasnt() {
 }
 
 # AC 1: the plugin and its local copies.
+for f in wrap.md lock.md header.md ids.md; do
+    if [ -f "$REF/$f" ]; then
+        pass "references/$f exists"
+    else
+        fail "references/$f exists" "missing: $REF/$f"
+    fi
+done
 manifest="$BRAIN/.claude-plugin/plugin.json"
 if [ "$(jq -r '.name' "$manifest" 2>/dev/null)" = "brain" ] \
     && [ "$(jq -r 'has("version")' "$manifest" 2>/dev/null)" = "false" ]; then
@@ -90,8 +97,14 @@ else
 fi
 
 # AC 2: no list_notes, stored doc IDs.
-hasnt "wrap.md and commands/wrap.md never call list_notes" \
-    'mcp__baalda__list_notes' "$WRAP" "$BRAIN/commands/wrap.md"
+hasnt "commands/wrap.md does not load list_notes" \
+    'list_notes' "$BRAIN/commands/wrap.md"
+n=$(grep -c 'list_notes' "$WRAP" 2>/dev/null)
+if [ "${n:-0}" -eq 1 ]; then
+    pass "wrap.md names list_notes once, in the rule that forbids it"
+else
+    fail "wrap.md names list_notes once, in the rule that forbids it" "found $n lines"
+fi
 has "wrap.md forbids list_notes" 'Never call `list_notes`.' "$WRAP"
 has "wrap.md finds notes by ids.md" '`references/ids.md`, "Find a' "$WRAP"
 for note in 'UniBrain (vaultId)' '`Projects/In progress.md`' \
@@ -114,6 +127,8 @@ hasnt "wrap has no daily section heading" '(session end)' "$WRAP"
 has "wrap does not write the daily index" 'Do not write the daily index `Daily/AGENTS.md`.' "$WRAP"
 
 # AC 4: the call budget.
+has "wrap.md lists the calls outside the budget" \
+    'These calls are outside the budget.' "$WRAP"
 rows=$(awk '/^## Call budget/ {on = 1; next} /^## / {on = 0} on && /^\| [0-9]+ \|/' \
     "$WRAP" 2>/dev/null | wc -l | tr -d ' ')
 if [ "$rows" -ge 1 ] && [ "$rows" -le 8 ]; then
@@ -135,6 +150,13 @@ has "the prompt block holds only what changed" 'Write only what changed.' "$WRAP
 # AC 6: the skip.
 has "wrap skips a Dependabot-only session" 'The session only merged or closed Dependabot PRs.' "$WRAP"
 has "wrap skips a metadata-only session" 'The session changed only metadata' "$WRAP"
+has "step 8 appends the hub line once" 'Append the hub log line once (step 6.5,' "$WRAP"
+has "step 8 writes no state block for an ended activity" \
+    'Do not append a state block (step 6.1) for an ended activity.' "$WRAP"
+has "the open-questions append has a key" '-questions`' "$WRAP"
+has "commands/wrap.md stops without header.md" 'or `header.md` cannot be read, tell the user.' "$BRAIN/commands/wrap.md"
+has "step 0 lists the skip cases" \
+    'Write nothing, and tell the user why, when one of these is' "$WRAP"
 has "wrap has the override" 'If the user says "wrap anyway", or gives the argument `force`' "$WRAP"
 has "commands/wrap.md passes force" 'If they start with `force`' "$BRAIN/commands/wrap.md"
 

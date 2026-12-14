@@ -19,7 +19,9 @@ this plugin. The desktop and phone apps use the same files.
    - `${CLAUDE_PLUGIN_ROOT}/skills/baalda-vault/references/header.md`
    - `${CLAUDE_PLUGIN_ROOT}/skills/baalda-vault/references/ids.md`
 
-   If `wrap.md` or `ids.md` cannot be read, tell the user. Stop.
+   If `wrap.md`, `ids.md` or `header.md` cannot be read, tell the user.
+   Stop. If `lock.md` cannot be read, tell the user, and continue. Step 1
+   of `wrap.md` reads `Vault lock.md` itself.
 3. Follow `wrap.md` step by step. Do the steps marked **Claude Code**.
 4. Arguments: `$ARGUMENTS`. If they start with `force`, do not do the skip
    of step 0. Use the rest as the activity name or as more facts about the
