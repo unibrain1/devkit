@@ -404,11 +404,10 @@ Ask the user to confirm all classifications in one batched question with
 AskUserQuestion, as the `flow:workflow` skill, `references/review.md`,
 "Decision rounds", says. Each line of the list gives the find and your
 classification. The options are `Accept all recommended (Recommended)` and
-`Accept, except`. Act only after the call. Then create the issue, add the item to the `ledger` file
-(the format is in the `flow:workflow` skill,
-`references/plans-and-ledger.md`, "Cleanup ledger"),
-or note it in the plan under **Found in passing** (Step 9 template) —
-before continuing. If the `ledger` key is absent, tell the user that the find is not
+`Accept, except`. Act only after the call. Then create the issue, add the
+item to the `ledger` file (the format is in the `flow:workflow` skill,
+`references/plans-and-ledger.md`, "Cleanup ledger"), or note it in the plan
+under **Found in passing** (Step 9 template) — before continuing. If the `ledger` key is absent, tell the user that the find is not
 recorded. A cleanup find that `/flow:found` drops also
 gets one line there: `Considered, dropped: <one-line reason>`.
 

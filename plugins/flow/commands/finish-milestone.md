@@ -124,9 +124,9 @@ gh api "repos/$REPO/issues?milestone=<MILESTONE_NUM>&state=open&per_page=100" \
   skill, `references/review.md`, "Decision rounds", says. Each line of the
   list gives the issue number and title. The recommended action is
   `Finish it first`, because it removes nothing from the release. The
-  other action is `Leave it out`. Never recommend `Leave it out`. The options are
-  `Accept all recommended (Recommended)` and `Accept, except`. Act on the
-  answers only after the call.
+  other action is `Leave it out`. Never recommend `Leave it out`. The
+  options are `Accept all recommended (Recommended)` and `Accept, except`.
+  Act on the answers only after the call.
 - If the user wants to finish any issue first, stop now. Do not remove
   anything yet: the next run asks again about each issue that is still
   open. End with plain text: for each issue to finish, run `/clear`, then

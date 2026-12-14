@@ -155,10 +155,9 @@ the `flow:workflow` skill, `references/review.md`, "Decision rounds", says.
 Each line of the list gives a one-line summary of the item and the
 recommended action: `Fix it now` or `Skip it`. The options are
 `Accept all recommended (Recommended)` and `Accept, except`. Act only after
-the call. Fix
-each item the user wants fixed, then run the local review again. Record each
-declined item as a review decision with `Skipped: <reason>` (see "PR body
-records").
+the call. Fix each item the user wants fixed, then run the local review
+again. Record each declined item as a review decision with
+`Skipped: <reason>` (see "PR body records").
 
 **If the local review is clean:** go to Step 6. Do not commit before the
 local review is clean and the user has decided on each recommendation.

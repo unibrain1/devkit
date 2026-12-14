@@ -588,8 +588,8 @@ this command.
 - **Check the checklist before you trust it.** Step 3 runs every time.
 - **Update the plan file as each agent completes**, not in one batch.
 - **Never assume. Verify via code or ask.** Check objective facts directly.
-  Judgment calls go to AskUserQuestion, in one batched question per list. The hand-off
-  (Step 9) is plain text, never a menu.
+  Judgment calls go to AskUserQuestion, in one batched question per list.
+  The hand-off (Step 9) is plain text, never a menu.
 - **Follow project conventions** from CLAUDE.md, the `standards` files, and
   the project's `.claude/rules/`.
 - **Never absorb a deviation** (Step 5, "Deviation rule").
