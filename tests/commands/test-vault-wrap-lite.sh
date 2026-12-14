@@ -1,0 +1,152 @@
+#!/bin/bash
+#
+# Tests wrap-lite (issue #202). A wrap made 24 vault calls. The brain plugin
+# and the new wrap.md bring it to 8 or fewer.
+#
+# The test checks that:
+#   - the brain plugin exists, the marketplace lists it, and its 3 commands
+#     read the skill files from ${CLAUDE_PLUGIN_ROOT}. No brain file has
+#     `gh api` (AC 1).
+#   - wrap never calls list_notes and uses references/ids.md, and ids.md has
+#     a UUID for the vault and each fixed note (AC 2).
+#   - wrap writes one daily line with an idempotency key, and a hub log line
+#     only when the state changed. No daily section, no daily index (AC 3).
+#   - the call budget table has 8 rows or fewer (AC 4, text part. The pilot
+#     counts are in the PR body).
+#   - wrap writes only the delta (AC 5).
+#   - wrap skips Dependabot and metadata-only sessions, with an override
+#     (AC 6).
+#   - lock.md, pickup.md, tidy.md, SKILL.md and CLAUDE.md match (AC 7).
+#
+# ROOT points the test at a copy of the repo.
+#
+# Usage: bash tests/commands/test-vault-wrap-lite.sh
+# Exit code: 0 if all scenarios pass, 1 otherwise.
+
+# The patterns quote Markdown code spans, so the backticks are literal text.
+# shellcheck disable=SC2016
+
+set -u
+
+# shellcheck source=/dev/null
+. "$(dirname "$0")/../lib/harness.sh"
+
+ROOT="${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+BRAIN="$ROOT/plugins/brain"
+REF="$BRAIN/skills/baalda-vault/references"
+WRAP="$REF/wrap.md"
+IDS="$REF/ids.md"
+UUID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+
+# has <label> <fixed-text> <file>
+has() {
+    if grep -qF -- "$2" "$3" 2>/dev/null; then
+        pass "$1"
+    else
+        fail "$1" "not found in ${3#"$ROOT"/}: $2"
+    fi
+}
+
+# hasnt <label> <fixed-text> <file>...
+hasnt() {
+    local label="$1" text="$2" hits
+    shift 2
+    hits=$(grep -nF -- "$text" "$@" 2>/dev/null)
+    if [ -z "$hits" ]; then
+        pass "$label"
+    else
+        fail "$label" "found: $hits"
+    fi
+}
+
+# AC 1: the plugin and its local copies.
+manifest="$BRAIN/.claude-plugin/plugin.json"
+if [ "$(jq -r '.name' "$manifest" 2>/dev/null)" = "brain" ] \
+    && [ "$(jq -r 'has("version")' "$manifest" 2>/dev/null)" = "false" ]; then
+    pass "plugin.json names brain and has no version"
+else
+    fail "plugin.json names brain and has no version" "bad or missing: $manifest"
+fi
+src=$(jq -r '.plugins[] | select(.name == "brain") | .source' \
+    "$ROOT/.claude-plugin/marketplace.json" 2>/dev/null)
+if [ "$src" = "./plugins/brain" ]; then
+    pass "marketplace.json lists brain at ./plugins/brain"
+else
+    fail "marketplace.json lists brain at ./plugins/brain" "source: '$src'"
+fi
+for cmd in wrap pickup tidy; do
+    has "commands/$cmd.md reads $cmd.md from the plugin" \
+        "\${CLAUDE_PLUGIN_ROOT}/skills/baalda-vault/references/$cmd.md" "$BRAIN/commands/$cmd.md"
+done
+for f in lock.md header.md ids.md; do
+    has "commands/wrap.md reads $f from the plugin" \
+        "\${CLAUDE_PLUGIN_ROOT}/skills/baalda-vault/references/$f" "$BRAIN/commands/wrap.md"
+done
+hits=$(grep -rnF 'gh api' "$BRAIN" 2>/dev/null)
+if [ -z "$hits" ]; then
+    pass "no brain file has gh api"
+else
+    fail "no brain file has gh api" "$hits"
+fi
+
+# AC 2: no list_notes, stored doc IDs.
+hasnt "wrap.md and commands/wrap.md never call list_notes" \
+    'mcp__baalda__list_notes' "$WRAP" "$BRAIN/commands/wrap.md"
+has "wrap.md forbids list_notes" 'Never call `list_notes`.' "$WRAP"
+has "wrap.md finds notes by ids.md" '`references/ids.md`, "Find a' "$WRAP"
+for note in 'UniBrain (vaultId)' '`Projects/In progress.md`' \
+    '`Inbox/Open questions.md`' '`Vault lock.md`' '`Daily/AGENTS.md`'; do
+    if grep -F -- "| $note |" "$IDS" 2>/dev/null | grep -qE "\`$UUID\`"; then
+        pass "ids.md has a UUID for $note"
+    else
+        fail "ids.md has a UUID for $note" "no row with a UUID in ids.md"
+    fi
+done
+
+# AC 3: one daily line with a key, a hub line only on a state change.
+has "wrap writes one daily line" '`- [[<Hub>]] <activity>: <outcome>. Next: <step>.`' "$WRAP"
+has "wrap makes an idempotency key" '`wrap-<YYYY-MM-DD>-<activity-slug>-<id>`' "$WRAP"
+has "each append has an idempotencyKey" 'Give each `append_note` an `idempotencyKey`.' "$WRAP"
+has "the hub log line is only for a state change" \
+    '| 7 | `append_note` hub log line | Only when the state changed |' "$WRAP"
+has "step 6 runs only on a state change" 'Do this step only when the state changed.' "$WRAP"
+hasnt "wrap has no daily section heading" '(session end)' "$WRAP"
+has "wrap does not write the daily index" 'Do not write the daily index `Daily/AGENTS.md`.' "$WRAP"
+
+# AC 4: the call budget.
+rows=$(awk '/^## Call budget/ {on = 1; next} /^## / {on = 0} on && /^\| [0-9]+ \|/' \
+    "$WRAP" 2>/dev/null | wc -l | tr -d ' ')
+if [ "$rows" -ge 1 ] && [ "$rows" -le 8 ]; then
+    pass "the call budget has 8 calls or fewer ($rows)"
+else
+    fail "the call budget has 8 calls or fewer" "found $rows numbered rows"
+fi
+has "wrap does not read a note again to check a write" \
+    'Do not read a note again to check a write.' "$WRAP"
+
+# AC 5: only the delta.
+has "wrap keeps only the new facts" 'Keep only the new facts.' "$WRAP"
+has "wrap compares with earlier wraps of the session" \
+    'earlier wrap of this session.' "$WRAP"
+has "wrap writes nothing with no new facts" \
+    'new facts, tell the user. Write nothing.' "$WRAP"
+has "the prompt block holds only what changed" 'Write only what changed.' "$WRAP"
+
+# AC 6: the skip.
+has "wrap skips a Dependabot-only session" 'The session only merged or closed Dependabot PRs.' "$WRAP"
+has "wrap skips a metadata-only session" 'The session changed only metadata' "$WRAP"
+has "wrap has the override" 'If the user says "wrap anyway", or gives the argument `force`' "$WRAP"
+has "commands/wrap.md passes force" 'If they start with `force`' "$BRAIN/commands/wrap.md"
+
+# AC 7: the other files match.
+has "lock.md: wrap only reads the lock" '`wrap.md` reads the lock note once and never writes it.' "$REF/lock.md"
+has "wrap.md: never takes the lock" 'Wrap reads the vault lock, but never takes it' "$WRAP"
+has "pickup.md reads the newest state block" 'the newest block is the current state' "$REF/pickup.md"
+has "pickup.md reads the newest daily line" 'Find the newest daily line for the hub' "$REF/pickup.md"
+has "tidy.md adds missing daily index rows" 'Add a row for each daily note that has no row.' "$REF/tidy.md"
+has "header.md: an append keeps generated" 'keeps the existing `generated`' "$REF/header.md"
+has "SKILL.md names ids.md" '`references/ids.md`' "$BRAIN/skills/baalda-vault/SKILL.md"
+hasnt "CLAUDE.md does not call brain 'not a plugin'" 'not a plugin' "$ROOT/CLAUDE.md"
+hasnt "CLAUDE.md does not say the wrappers fetch" 'wrappers fetch' "$ROOT/CLAUDE.md"
+
+harness_report

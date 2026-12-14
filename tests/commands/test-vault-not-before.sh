@@ -8,7 +8,7 @@
 # The test checks that:
 #   - SKILL.md names the column, the date form, and the due and scheduled
 #     terms, and lists each column name.
-#   - wrap step 7 updates `Not before`, writes one date with no time, and
+#   - wrap step 6 updates `Not before`, writes one date with no time, and
 #     clears the cell or writes the next date when the dated step is done.
 #   - pickup lists the due rows first, names the other due rows in the
 #     brief, and asks before it starts a scheduled row early.

@@ -697,7 +697,7 @@ jobs:
   <tr><th>Part</th><th>Home</th></tr>
   <tr><td>Vault steps in the milestone and issue commands</td><td>The <code>flow</code> commands. One edit reaches every repo.</td></tr>
   <tr><td>Link from a repo to its hub note</td><td>One key in <code>.claude/project.md</code>: <code>- vault: `Projects/MyGunLog/MyGunLog.md`</code>. Commands read it on demand, like the other project facts.</td></tr>
-  <tr><td><code>/brain</code> (search and load context) and <code>/capture</code> (save to Inbox)</td><td>A second plugin, <code>brain@devkit</code>, turned on only in <code>~/.claude/settings.json</code>. Projects do not turn it on, so contributors do not get it.</td></tr>
+  <tr><td><code>/brain:wrap</code>, <code>/brain:pickup</code>, <code>/brain:tidy</code>, and the <code>baalda-vault</code> skill (v1.7.0)</td><td>A second plugin, <code>brain@devkit</code>, turned on only in <code>~/.claude/settings.json</code>. Projects do not turn it on, so contributors do not get it. The commands read the skill files from the plugin folder, with no <code>gh api</code> call.</td></tr>
   <tr><td>Rules for sessions outside a project</td><td><code>~/.claude/CLAUDE.md</code>. A plugin cannot ship a CLAUDE.md.</td></tr>
 </table>
 </div>

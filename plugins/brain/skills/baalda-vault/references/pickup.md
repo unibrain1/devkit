@@ -1,7 +1,7 @@
 # Pick up: start a session from UniBrain
 
 Use these steps when the user says "pick up <activity>" or "resume <activity>",
-or types `/pickup` in Claude Code. A step marked **Claude Code** applies only
+or types `/brain:pickup` in Claude Code. A step marked **Claude Code** applies only
 when you can run shell commands. Skip it in the desktop and phone apps.
 
 ## Rules
@@ -33,11 +33,15 @@ when you can run shell commands. Skip it in the desktop and phone apps.
    4. If no row matches, search the vault for the hub. Tell the user that no
       resume prompt exists. Stop.
 3. Read the note in the Prompt note column. If the Resume prompt cell names
-   a section, read that section.
+   a section, read that section. If the prompt has `## State <date>`
+   blocks, the newest block is the current state. Keep the docId of the
+   prompt for the wrap.
 4. Read the hub: the status lines and the last 10 log lines.
-5. Find the newest daily section for the hub. Read the daily notes from the
-   row's Updated date to today, newest first, or search for `[[<Hub>]]`.
-   Read the newest section for the activity.
+5. Find the newest daily line for the hub: a line that starts with
+   `- [[<Hub>]] <activity>:`. Older daily notes have a section
+   `## [[<Hub>]] <activity>` in place of a line. Read the daily notes from
+   the row's Updated date to today, newest first, or search for
+   `[[<Hub>]]`. Read the newest line or section for the activity.
 6. Read `Inbox/Open questions.md`. List the open lines that link to the hub
    or to the resume prompt.
 7. If the row's Updated date is more than 7 days old, tell the user. Offer to

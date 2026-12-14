@@ -13,6 +13,8 @@ UniBrain is the user's second brain. It is a Baalda vault of Markdown notes. Peo
 2. Read the `AGENTS.md` of the folder that you will write to.
 3. Search before you create a note. If a note fits, update it. Do not create a duplicate.
 
+A wrap is the one exception to steps 1 and 2. It follows `references/wrap.md`, which gives the paths and the docIds.
+
 ## Where notes go
 
 | What it is | Folder |
@@ -55,7 +57,7 @@ Do not read or search `Areas/Health/` or `Areas/Personal/` unless the user asks 
 
 ## Session commands
 
-Each command has one procedure file in this skill. Read the file, then follow it step by step. Claude Code runs the same files through `/wrap`, `/pickup`, and `/tidy`.
+Each command has one procedure file in this skill. Read the file, then follow it step by step. Claude Code runs the same files through the `brain` plugin commands `/brain:wrap`, `/brain:pickup`, and `/brain:tidy`.
 
 | The user says | Read and follow |
 |---|---|
@@ -63,7 +65,9 @@ Each command has one procedure file in this skill. Read the file, then follow it
 | "pick up <activity>", "resume <activity>" | `references/pickup.md` |
 | "tidy", "clean up the vault" | `references/tidy.md` |
 
-Wrap and tidy hold the vault lock while they write, so that only one session writes at a time. Pickup holds it for its one write. The steps are in `references/lock.md`. All three commands write note headers by `references/header.md`.
+Tidy holds the vault lock while it writes, so that only one session tidies at a time. Pickup holds it for its one write. Wrap only reads the lock. The steps are in `references/lock.md`. All three commands write note headers by `references/header.md`.
+
+The docIds of the fixed notes and the hubs are in `references/ids.md`. Wrap finds notes there and does not read the `AGENTS.md` files.
 
 ## Work in progress
 

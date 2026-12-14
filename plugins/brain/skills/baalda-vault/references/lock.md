@@ -1,11 +1,16 @@
 # Lock: one writer at a time in UniBrain
 
-Wrap and tidy write to many notes. If two sessions run them at the same
-time, both can append the same text to a note, and both do the same work.
-The lock note lets only one session do these writes at a time.
+Tidy writes to many notes. If two sessions run tidy at the same time,
+both can append the same text to a note, and both do the same work. The
+lock note lets only one session do these writes at a time.
 
-`wrap.md` and `tidy.md` get the lock before the first write and release it
-at the end. `pickup.md` gets the lock only for its one write.
+`tidy.md` gets the lock before the first write and releases it at the
+end. `pickup.md` gets the lock only for its one write.
+
+`wrap.md` reads the lock note once and never writes it. Tidy moves hub log
+lines, so a wrap waits while tidy holds the lock. Two wraps can run at the
+same time: each append has an `idempotencyKey`, and the row edit has an
+`expectedRevision`.
 
 ## The lock note
 
@@ -19,8 +24,8 @@ at the end. `pickup.md` gets the lock only for its one write.
 - `<id>`: 4 random hex characters, for example `a3f9`. Make the id once,
   before you first get the lock. Use the same id until the command ends.
   Two sessions can have the same name, but they do not have the same id.
-- `<command>`: `wrap`, `tidy`, or `pickup`, then the activity name if
-  there is one.
+- `<command>`: `tidy` or `pickup`, then the activity name if there is
+  one.
 - `<time>`: the current UTC time, in the format `2026-11-24T18:40Z`.
 - A lock is stale when its time is more than 15 minutes ago.
 
