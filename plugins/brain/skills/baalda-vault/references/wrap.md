@@ -64,6 +64,8 @@ refused write, the end of an activity (step 8), an answered open question
    or stop. Do not write to the vault while tidy holds the lock. Another
    lock line does not stop a wrap.
 2. **Row.** Read `Projects/In progress.md` (call 2). Keep its `revision`.
+   In a second wrap of the same session, read the note again. A `revision`
+   from an earlier wrap is out of date.
    Find the row of the activity.
 3. **Claude Code.** For each repo that the session changed, collect the
    facts:

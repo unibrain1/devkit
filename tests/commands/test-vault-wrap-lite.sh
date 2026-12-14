@@ -96,6 +96,18 @@ else
     fail "no brain file has gh api" "$hits"
 fi
 
+# Each plugin-root path in the commands points to a file that exists.
+paths=$(grep -ohE '\$\{CLAUDE_PLUGIN_ROOT\}/[A-Za-z0-9_./-]+' "$BRAIN"/commands/*.md 2>/dev/null | sort -u)
+missing=
+for p in $paths; do
+    [ -f "$BRAIN/${p#\$\{CLAUDE_PLUGIN_ROOT\}/}" ] || missing="$missing $p"
+done
+if [ -n "$paths" ] && [ -z "$missing" ]; then
+    pass "each CLAUDE_PLUGIN_ROOT path in the commands exists"
+else
+    fail "each CLAUDE_PLUGIN_ROOT path in the commands exists" "missing:${missing:- (no paths found)}"
+fi
+
 # AC 2: no list_notes, stored doc IDs.
 hasnt "commands/wrap.md does not load list_notes" \
     'list_notes' "$BRAIN/commands/wrap.md"
