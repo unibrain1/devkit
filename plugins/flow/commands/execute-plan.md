@@ -561,12 +561,13 @@ commit/PR`. This is the last edit before hand-off (Step 2 resumes from it).
 complete and that the plan file at `<plans>/issues/issue-<NUMBER>-<slug>.md`
 shows every item verified complete.
 
-Then tell the user, as plain text: "The plan file holds the state, so you
-may run `/clear` now. Then type `/commit`, then `/flow:review-pr`." Do not
-offer a menu. Do not start `/commit` through the Skill tool: `/commit` is the
-plugin skill `commit-commands:commit`, which declares no `model:` (the
-`flow:workflow` skill, `SKILL.md`, "Hand-offs between commands"). The plugin
-`/commit` names no next step, so this text must name `/flow:review-pr`.
+Then tell the user, as plain text: "Type `/commit`, then
+`/flow:review-pr`." Do not recommend `/clear`, because the next commands
+work on the same issue. Do not offer a menu. Do not start `/commit` through
+the Skill tool: `/commit` is the plugin skill `commit-commands:commit`,
+which declares no `model:` (the `flow:workflow` skill, `SKILL.md`,
+"Hand-offs between commands"). The plugin `/commit` names no next step,
+so this text must name `/flow:review-pr`.
 
 `/flow:review-pr` must run after `/commit`. It reviews only committed
 history, so it stops when the working tree has uncommitted changes. It skips

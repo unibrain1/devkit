@@ -703,10 +703,9 @@ write the body file under `<plans>/issues/`: Step 2.5 reads each
 ### Step 10: Hand Off to /flow:execute-plan
 
 The work is done once the plan file is approved (Step 9). Say that the plan
-is approved and saved at `<plans>/issues/issue-<NUMBER>-<slug>.md`. Say as
-plain text that the plan file holds the state, so the user may run `/clear`
-(or `/compact`) now and then type `/flow:execute-plan <NUMBER>`. No menu
-option can run `/clear` or `/compact`.
+is approved and saved at `<plans>/issues/issue-<NUMBER>-<slug>.md`. Do not
+recommend `/clear` or `/compact`: the next command works on the same issue
+(the `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands").
 
 Then ask via AskUserQuestion — "Plan approved. What next?" Options:
 `Run /flow:execute-plan now` (recommended), `Ask more questions / discuss the
@@ -736,8 +735,8 @@ The Hard Constraints apply to every step, not only Step 9.
   without doing one of the two.
 - **Use AskUserQuestion** for every clarifying question. A hand-off menu is
   allowed only when this command runs its "yes" option through the Skill
-  tool (Step 10). Advice to run `/clear` or `/compact` is plain text, never
-  a menu option.
+  tool (Step 10). Advice to run `/clear` is plain text, never a menu
+  option.
 - **A found issue never joins the current milestone.** It is sealed.
 
 ## Report

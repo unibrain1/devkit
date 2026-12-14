@@ -21,7 +21,7 @@ Stop all implementation. Do not make the change. Then:
 1. Add a `## Deviation` section to the plan file, below the header. State the change, why the plan cannot work without it, and the checklist items it adds or changes. Write each added item in the checklist item form, with its file and its parallel-safety annotation. Do not edit the Implementation Checklist. `/flow:start-issue` merges the items, as the `flow:workflow` skill, `references/plan-file.md`, "Merge a deviation", says. Then the user approves the merged plan.
 2. Post a comment on the issue that states the deviation and asks for re-approval: `gh issue comment <NUMBER> -R <repo> --body "<text>"`.
 3. Set the plan's status line to `**Status:** Draft — pending approval`.
-4. Tell the user as plain text: "The plan needs re-approval. The plan file holds the state, so you may run `/clear` first. Type `/flow:start-issue <NUMBER>`. It continues at its approval step. Then type `/flow:execute-plan <NUMBER>`." Then stop. Leave the work done so far uncommitted.
+4. Tell the user as plain text: "The plan needs re-approval. Type `/flow:start-issue <NUMBER>`. It continues at its approval step. Then type `/flow:execute-plan <NUMBER>`." Then stop. Leave the work done so far uncommitted.
 
 ## execute-plan Step 6: Risk classes
 

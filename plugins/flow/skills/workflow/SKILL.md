@@ -74,6 +74,7 @@ A command's `model:` frontmatter applies only when the user types the command. A
 - Start the next command with the Skill tool only when both commands declare the same `model:`. Example: `/flow:start-issue` to `/flow:execute-plan`.
 - Otherwise, tell the user to type the next command.
 - At an issue or milestone boundary, recommend `/clear` first. Earlier work raises the cost of every turn.
+- Between commands of one issue, do not recommend `/clear`. Each `/clear` repeats Step 0, the project facts, and the skill loads.
 
 ## The plan gate
 
