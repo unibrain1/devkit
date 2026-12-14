@@ -268,6 +268,7 @@ For the changed files, check these docs:
 | A permission guard or admin area | Docs for access control |
 | Anything user-visible | User guides and reference docs |
 | A capability added, removed, or newly gated | Docs that list what the system does and does not do |
+| A decision that a doc records (for example, an ADR) | Does the change contradict or replace the decision? If yes, add a new ADR or supersede the old one in this PR |
 
 Find the docs with grep. Search for the changed file paths, class names, and
 the names of changed commands, endpoints, and settings. The diff is the
