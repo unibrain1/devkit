@@ -308,6 +308,10 @@ else
   run git push origin "refs/tags/${NEXT}"
 fi
 
+# --- Step 6b: move the stable branch ---
+# The user-level install follows `stable`. The move is fast-forward only.
+run "${SCRIPT_DIR}/flow-move-stable" "${MERGE_SHA}"
+
 # --- Step 7: create the GitHub release ---
 if [ "$RELEASE_EXISTS" -eq 1 ]; then
   echo "Release ${NEXT} exists. Skip."

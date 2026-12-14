@@ -103,7 +103,8 @@ name_check() {
 }
 for name in 'flow-machine-check' 'flow-repo-settings --status' \
     '--apply-security' '--apply-checks' '--set-secret' 'pre-commit install' \
-    'templates/other/.claude/settings.json'; do
+    'templates/other/.claude/settings.json' \
+    'and no `enabledPlugins`: the plugins install at user level'; do
     name_check "$name" "$name"
 done
 

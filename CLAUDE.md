@@ -20,9 +20,9 @@ Design: [docs/design.html](docs/design.html).
 
 ## Session start
 
-Start with `claude --plugin-dir plugins/flow`. Do not add a
-`.claude/settings.json` with a marketplace `ref`: the machine has one `devkit`
-entry, and the last project that opens sets its ref for all projects.
+Start with `claude --plugin-dir plugins/flow`. The local copy wins over the
+installed one. The user-level `devkit` entry follows `stable`. A project has
+no marketplace entry, so devkit has none in `.claude/settings.json`.
 
 ## Tests and lint
 
@@ -65,8 +65,8 @@ entry, and the last project that opens sets its ref for all projects.
   milestone, or merge them last. If the Gate fails as stale, merge `main` into
   the milestone branch, then update the PR branch.
 - **Versions:** `plugin.json` has no `version` field, so each commit is a new
-  version. Tags `v*` are protected. Registry pins a tag. Private repos use
-  `main`.
+  version. Tags `v*` are protected. Plugins follow the `stable` branch.
+  `/flow:release-milestone` moves it after the tag push.
 - **Upstream plugins:** do not copy one. Pin its SHA in `marketplace.json`
   (`upstream-sync.yml` opens the update PR) and record it in
   [docs/sources.md](docs/sources.md).

@@ -757,6 +757,11 @@ fi
 step "Step 12: push tag to origin"
 run git push origin "${VERSION}"
 
+# --- Step 12b: move the stable branch ---
+# The user-level install follows `stable`. The move is fast-forward only.
+step "Step 12b: move stable to the release commit"
+run "${SCRIPT_DIR}/flow-move-stable" "${MERGE_SHA:-<MERGE_SHA>}"
+
 # --- Step 13: create the GitHub release ---
 if [ "$RELEASE_FLAG" = "--draft" ]; then
   step "Step 13: create draft GitHub release"

@@ -1,18 +1,4 @@
 {
-  "extraKnownMarketplaces": {
-    "devkit": {
-      "source": {
-        "source": "github",
-        "repo": "unibrain1/devkit",
-        "ref": "main"
-      },
-      "autoUpdate": true
-    }
-  },
-  "enabledPlugins": {
-    "flow@devkit": true,
-    "asd-ste100@devkit": true
-  },
   "attribution": {
     "commit": "",
     "pr": "",

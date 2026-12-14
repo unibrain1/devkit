@@ -17,15 +17,16 @@
 # the approval, with no second ```sh block, and must give the visibility
 # as a choice. Steps 5, 7, 8, 13, and 15 must keep the review rules: no `*`
 # and no space at an end in a command value, no allow rule for a `&&` part
-# with `*`, the temp files of exit 3, setup.md items 1 to 6, no push after
+# with `*`, the temp files of exit 3, setup.md items 1 to 5, no push after
 # a failed commit, and `rm .DS_Store` before `git add -A`.
 # Steps 7 and 11 must stop on a failure. After `gh repo create`, the
 # failure paths of Steps 9, 12, and 14 must go on to the report, and the
 # report must have the Pin and .env hook fields and the jq step.
 #
 # setup.md must check the plugins with `flow-plugins --status`, report the
-# results of items 1 to 11 for --check, give the install and update commands, do the `jq -S` compare,
-# and ask for approval before it runs a plugin command.
+# results of items 1 to 11 for --check, give the one-line update for the user-level
+# install, call flow-project-check with --no-plugin-gate, report a conflict
+# with no run of its fix, and ask for approval before it runs a plugin command.
 # docs/settings-template.md must name `flow-plugins --status`.
 # docs/install.md must give the --plugin-dir start line for /flow:new-project.
 #
@@ -227,9 +228,9 @@ bad_review_fixes() {
     t=$(flat "$1" '## Step 7: Copy the template files')
     [[ "$t" == *'Exit 3: a partial write.'*'temp files (`.flow-template.*`) stay in the repo.'* ]] ||
         echo "Step 7 exit 3 does not name the temp files"
-    t=$(flat "$1" '## Step 13: Install the enabled plugins')
-    [[ "$t" == *'Do its items 1 to 6.'*'Do not do items 7 and 8 of that step.'*'has no commit yet.'*'`/reload-plugins`'* ]] ||
-        echo "Step 13 does not cite setup.md items 1 to 6 and skip 7 and 8 with the reason"
+    t=$(flat "$1" '## Step 13: Check the plugins')
+    [[ "$t" == *'Do its items 1 to 5.'*'a `conflict` line is not expected.'*'Do not do item 6 of that step.'*'`/reload-plugins`'* ]] ||
+        echo "Step 13 does not cite setup.md items 1 to 5, expect no conflict, and skip item 6 with the reason"
     section "$1" '## Step 15: Commit and push' | awk '
         /`rm \.DS_Store`/ && !fence1 { ds = 1 }
         /Ask for approval/ && ds && !fence1 { dsask = 1 }
@@ -301,7 +302,7 @@ bad_after_create() {
         echo "Step 12 does not handle flow-labels exit 2"
     [[ "$t" == *'If `flow-labels --create` fails, show the output. Add the labels to the skipped list.'* ]] ||
         echo "Step 12 does not handle a failed flow-labels --create"
-    t=$(flat "$1" '## Step 13: Install the enabled plugins')
+    t=$(flat "$1" '## Step 13: Check the plugins')
     [[ "$t" == *'with no `--running`, so no `stale-running` line shows here.'* ]] ||
         echo "Step 13 does not say that it runs flow-plugins --status with no --running"
     t=$(flat "$1" '## Step 14: Install the pre-commit hooks')
@@ -345,21 +346,26 @@ bad_new_project() {
 # Prints one line for each rule that the plugin step of setup.md breaks.
 bad_setup() {
     local name step7
-    for name in '`flow-plugins --status`' 'items 1 to 11' 'claude plugin install' \
-        'claude plugin update' '--scope project' 'jq -S' \
-        'git checkout -- .claude/settings.json' '/reload-plugins'; do
+    for name in '`flow-plugins --status`' 'items 1 to 11' 'one-line update' \
+        '`conflict`' '`stable` ref' '`flow-project-check --no-plugin-gate`' \
+        '/reload-plugins'; do
         grep -qF -- "$name" "$1" || echo "does not name $name"
     done
     grep -q 'six results' "$1" && echo "says six results"
-    step7=$(section "$1" '## Step 7: Install or update the enabled plugins')
+    grep -qF -- '--scope project' "$1" && echo "names --scope project"
+    step7=$(section "$1" '## Step 7: Install or update the plugins, and report conflicts')
     if [ -z "$step7" ]; then
         echo "no Step 7"
         return
     fi
     printf '%s\n' "$step7" | awk '
         /Ask for approval/ { asked = 1 }
-        /Run each approved command/ { ran = 1; if (!asked) print "runs before the approval" }
-        END { if (!ran) print "Step 7 does not run the approved commands" }
+        /Run the approved command/ { ran = 1; if (!asked) print "runs before the approval" }
+        /Do not run it/ { norun = 1 }
+        END {
+            if (!ran) print "Step 7 does not run the approved command"
+            if (!norun) print "Step 7 does not say that a conflict fix is not run"
+        }
     '
 }
 
@@ -477,8 +483,8 @@ expect_fail "new-project.md with the && part rule only for web-app fails" "$(bad
 f=$(broken exit3.md "$NEW" 's/files (`\.flow-template\.\*`) stay/files stay/')
 expect_fail "new-project.md Step 7 exit 3 with no temp-file case fails" "$(bad_review_fixes "$f")"
 
-f=$(broken items.md "$NEW" 's/Do its items 1 to 6\./Do its items 1 to 5./')
-expect_fail "new-project.md Step 13 with items 1 to 5 fails" "$(bad_review_fixes "$f")"
+f=$(broken items.md "$NEW" 's/Do its items 1 to 5\./Do its items 1 to 4./')
+expect_fail "new-project.md Step 13 with items 1 to 4 fails" "$(bad_review_fixes "$f")"
 
 f=$(broken dsstore.md "$NEW" '/^## Step 15/,/^## Step 16/{/^2\. Do this item only if `\.DS_Store`/,/^   `rm \.DS_Store`/d;}')
 expect_fail "new-project.md Step 15 with no rm .DS_Store item fails" "$(bad_review_fixes "$f")"
@@ -568,7 +574,7 @@ expect_fail "new-project.md Step 12 with no flow-labels exit 2 case fails" "$(ba
 f=$(broken labels-create.md "$NEW" '/^5\. If `flow-labels --create` fails/,/^   skipped list\./d')
 expect_fail "new-project.md Step 12 with no failed --create case fails" "$(bad_after_create "$f")"
 
-f=$(broken running.md "$NEW" 's/with no `--running`, so/so/')
+f=$(broken running.md "$NEW" 's/^   `--running`, so no/   so no/')
 expect_fail "new-project.md Step 13 with no --running note fails" "$(bad_after_create "$f")"
 
 f=$(broken precommit.md "$NEW" '/^4\. If `pre-commit install` fails/,/^   list\./d')
@@ -589,8 +595,8 @@ expect_fail "setup.md that says six results fails" "$(bad_setup "$f")"
 f=$(broken setup-approval.md "$SETUP" '/^## Step 7/,/^## Step 8/{/Ask for approval/d;}')
 expect_fail "setup.md with no approval before the plugin run fails" "$(bad_setup "$f")"
 
-f=$(broken setup-jq.md "$SETUP" 's/jq -S/jq/g')
-expect_fail "setup.md with no jq -S compare fails" "$(bad_setup "$f")"
+f=$(broken setup-gate.md "$SETUP" 's/--no-plugin-gate//g')
+expect_fail "setup.md with no --no-plugin-gate fails" "$(bad_setup "$f")"
 
 mkdir -p "$TMPROOT/extra"
 cp "$COMMANDS_DIR"/*.md "$TMPROOT/extra/"

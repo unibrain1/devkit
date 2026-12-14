@@ -3,9 +3,11 @@
 # Tests docs/install.md, the one guide for the install steps:
 #   - Each `flow-*` script that the guide names is in plugins/flow/bin/.
 #   - Each repo path in a link of the guide exists.
-#   - The guide names the plugins at project scope, the --plugin-dir line,
-#     /flow:setup, /reload-plugins, and claude setup-token. It has a
-#     numbered list, and the headings that setup.md links.
+#   - The guide names the plugins at user scope, `"ref": "stable"`, the
+#     --plugin-dir line, /flow:setup, /reload-plugins, and claude
+#     setup-token. It names the rollout order. It has a numbered list, and
+#     the headings that setup.md links.
+#   - install.md and setup.md hold no `--scope project`.
 #   - README.md, settings-template.md, baseline.md, families.md,
 #     design.html, setup.md, and new-project.md link to install.md.
 #   - No copy: README.md and settings-template.md hold no
@@ -81,7 +83,7 @@ links_install() {
 }
 
 no_text() {
-    ! grep -qF "$NAME" "$1"
+    ! grep -qF -- "$NAME" "$1"
 }
 
 # baseline.md: no numbered item that starts with "Run `pre-commit install`".
@@ -148,8 +150,9 @@ expect_removed "install.md: each flow-* name is a script in plugins/flow/bin" \
 expect_removed "install.md: each repo path in a link exists" \
     link_paths_exist "$INSTALL" 's/\(project-md\.md\)/(project-mdx.md)/'
 
-for name in 'claude plugin install flow@devkit --scope project' \
-    'claude plugin install asd-ste100@devkit --scope project' \
+for name in 'claude plugin install flow@devkit --scope user' \
+    'claude plugin install asd-ste100@devkit --scope user' \
+    '"ref": "stable"' \
     'claude --plugin-dir ~/.claude/plugins/marketplaces/devkit/plugins/flow' \
     '/flow:setup' '/reload-plugins' 'claude setup-token'; do
     NAME="$name"
@@ -159,6 +162,16 @@ done
 
 expect_removed "install.md has a numbered list" has_numbered_list "$INSTALL" \
     's/^[0-9]+\. /- /'
+
+# The rollout order: the four names appear in this order after the heading.
+rollout_in_order() {
+    local text
+    text=$(awk '/^## Move to the user-level model$/{ on = 1; next } /^## /{ on = 0 } on' "$1" |
+        grep -E '^[0-9]+\. ' | head -4 | tr -d '`' | tr '\n' '|')
+    [[ "$text" == '1. devkit-sandbox|2. devkit|3. One low-risk repo|4. The rest|' ]]
+}
+expect_removed "install.md names the rollout order" rollout_in_order "$INSTALL" \
+    's/^2\. `devkit`$/2. `devkit-x`/'
 
 # setup.md Step 8 links these three anchors.
 for name in '## Trust the project' '## Reload the plugins' '## GitHub Apps'; do
@@ -174,6 +187,14 @@ for rel in README.md docs/settings-template.md docs/baseline.md docs/families.md
     expect_removed "$rel links install.md" links_install "$REAL_REPO/$rel" \
         's/install\.md/instal.md/g'
 done
+
+# --- No project scope ---
+
+NAME='--scope project'
+expect_added "install.md holds no --scope project" no_text "$INSTALL" \
+    'claude plugin install flow@devkit --scope project'
+expect_added "setup.md holds no --scope project" no_text "$COMMANDS/setup.md" \
+    'claude plugin install flow@devkit --scope project'
 
 # --- No copy of the steps ---
 

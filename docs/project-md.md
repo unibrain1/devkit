@@ -82,6 +82,10 @@ A typo in a key name must not turn off a check.
 - Each shared command runs `flow-project-check` in its first step. An
   unknown key stops the command, and the error names the nearest known key.
   A missing `test` or `lint` key also stops the command.
+- `flow-project-check` also stops the command with exit 3 when the flow
+  plugin is old or missing, and prints the one-line update. A
+  `--plugin-dir` session is not checked. `/flow:setup` and
+  `/flow:new-project` pass `--no-plugin-gate`.
 - At the end, each shared command prints a "Skipped steps" list with the
   reason for each step.
 

@@ -25,7 +25,8 @@ set -u
 . "$(dirname "$0")/../lib/gh-stub.sh"
 
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-SCRIPT="$REAL_REPO/plugins/flow/bin/flow-release-hotfix"
+FLOW_BIN="$REAL_REPO/plugins/flow/bin"
+SCRIPT="$FLOW_BIN/flow-release-hotfix"
 if [ ! -x "$SCRIPT" ]; then
     echo "FAIL: $SCRIPT not found or not executable" >&2
     exit 1
@@ -401,11 +402,15 @@ WHY=""
 [ "$(creates)" -eq 0 ] || WHY="$WHY; release create ran"
 for line in "[dry-run] git tag -a v1.4.1 $MERGE_SHA -m Hotfix v1.4.1" \
     "[dry-run] git push origin refs/tags/v1.4.1" \
+    "[dry-run] $FLOW_BIN/flow-move-stable $MERGE_SHA" \
     "[dry-run] gh release create v1.4.1 --repo $REPO_NAME --verify-tag --generate-notes --title v1.4.1 --latest"; do
     printf '%s\n' "$OUT" | grep -qxF -- "$line" || WHY="$WHY; no line [$line]"
 done
+tagline="$(printf '%s\n' "$OUT" | grep -nxF '[dry-run] git push origin refs/tags/v1.4.1' | cut -d: -f1)"
+moveline="$(printf '%s\n' "$OUT" | grep -nF 'flow-move-stable' | head -1 | cut -d: -f1)"
+{ [ -n "$tagline" ] && [ -n "$moveline" ] && [ "$tagline" -lt "$moveline" ]; } || WHY="$WHY; stable move not after the tag push"
 if [ -z "$WHY" ]; then
-    pass "--dry-run -> exit 0, prints tag, push and release create, changes nothing"
+    pass "--dry-run -> exit 0, prints tag, push, stable move and release create, changes nothing"
 else
     fail "--dry-run -> changes nothing" "$WHY" "output: [$OUT]"
 fi
@@ -689,6 +694,40 @@ if [ -z "$(git -C "$ORIGIN" tag --list v1.4.1)" ]; then
     pass "bad arguments -> no tag"
 else
     fail "bad arguments -> no tag"
+fi
+
+
+# --- marketplace repo -> stable is created at the merge commit, after the tag
+setup_case stable
+add_release v1.4.0
+(
+    cd "$WORK" || exit 1
+    mkdir -p .claude-plugin
+    echo '{"name": "devkit"}' > .claude-plugin/marketplace.json
+    git add .claude-plugin/marketplace.json
+    git commit -q -m marketplace
+    git push -q origin main
+) || exit 1
+merge_hotfix
+OUT="$(run_hotfix "$PR" 2>&1)"
+STATUS=$?
+STABLE="$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)"
+if [ "$STATUS" -eq 0 ] && [ "$STABLE" = "$MERGE_SHA" ] && [ -z "$(check_released v1.4.1 --latest)" ]; then
+    pass "marketplace repo -> exit 0, tag and stable at the merge commit"
+else
+    fail "marketplace repo -> stable moves" "exit $STATUS (want 0)" "stable: [$STABLE] want [$MERGE_SHA]" "output: [$OUT]"
+fi
+
+# --- no marketplace.json -> no stable branch ------------------------------
+setup_case nostable
+add_release v1.4.0
+merge_hotfix
+OUT="$(run_hotfix "$PR" 2>&1)"
+STATUS=$?
+if [ "$STATUS" -eq 0 ] && [ -z "$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)" ]; then
+    pass "no marketplace.json -> exit 0, no stable branch"
+else
+    fail "no marketplace.json -> no stable" "exit $STATUS (want 0)" "output: [$OUT]"
 fi
 
 harness_report
