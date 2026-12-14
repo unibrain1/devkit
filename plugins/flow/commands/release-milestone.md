@@ -291,6 +291,12 @@ command, start the session on the milestone branch.
 - **Exit 1** — a check stopped the run before it changed anything.
 - **Exit 2** — a step failed, or a key or value is not allowed.
 
+If the output stops at Step 12b (`flow-move-stable`), the tag is already on
+`origin` and the GitHub release does not exist. Exit 1 there means that
+`stable` is not an ancestor of the release commit. Check `origin/stable`
+and fix it by hand. Then run the script again: it skips the steps that
+are done.
+
 On a non-zero exit, report the exact output and stop. Do not do the
 remaining steps by hand. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "release-milestone Step 6: Script exits 1 or 2",
 and follow it.
