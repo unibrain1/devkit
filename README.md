@@ -8,10 +8,26 @@ This repo will hold:
   commands, generic agents, workflow scripts in `bin/`, and guard hooks.
 - `.github/workflows/` — reusable CI workflows that project repos call. See
   [docs/ci-workflows.md](docs/ci-workflows.md).
-- `plugins/brain/skills/` — skills for the Claude desktop and phone apps.
-  They are not a Claude Code plugin yet. Upload each one as a `.skill` file
-  at claude.ai → Settings → Plugins → Add. Accept the overwrite of the
-  skill that has the same name. claude.ai sets its own version number.
+- `plugins/brain/` — the `brain` plugin for Claude Code (see
+  [Brain plugin](#brain-plugin)), and in `skills/` the skills for the
+  Claude desktop and phone apps. Upload each skill as a `.skill` file at
+  claude.ai → Settings → Plugins → Add. Accept the overwrite of the skill
+  that has the same name. claude.ai sets its own version number.
+
+## Brain plugin
+
+The `brain` plugin gives Claude Code the commands `/brain:wrap`,
+`/brain:pickup`, and `/brain:tidy`, and the `baalda-vault` skill. The
+commands read the skill files from the plugin folder, so a wrap makes no
+`gh api` call. Install it at user scope only. Projects do not turn it on.
+
+1. Type `/plugin install brain@devkit`, and choose user scope.
+2. If the old wrappers exist, delete them:
+   `rm -rf ~/.claude/skills/wrap ~/.claude/skills/pickup ~/.claude/skills/tidy`.
+3. Type `/reload-plugins`. Then check that `/brain:wrap` shows in the `/`
+   menu.
+4. For the desktop and phone apps, upload the new `baalda-vault.skill`
+   (see [Brain skill files](#brain-skill-files)).
 
 ## Brain skill files
 

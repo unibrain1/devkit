@@ -67,6 +67,12 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-01T18:40:00Z }
 A header-only fix (the tidy Headers step) is not a change to the text.
 It keeps an existing `generated`.
 
+## Append to a note
+
+An `append_note` call cannot change the header. A wrap that only appends
+a line or a block keeps the existing `generated`. The appended line or
+block has its own date. The tidy Headers step does not change this.
+
 ## Move a note to Archive
 
 1. Set `status: deprecated`.

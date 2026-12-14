@@ -13,7 +13,7 @@ Design: [docs/design.html](docs/design.html).
 | `plugins/flow/agents/`, `skills/` | 13 generic agents (stack rules stay in each project). Skills `workflow` and `hotfix` |
 | `plugins/flow/bin/`, `hooks/` | The `flow-*` scripts (on the command path in a session) and the hooks |
 | `plugins/flow/templates/` | `/flow:setup` files, `baseline/` ([docs/baseline.md](docs/baseline.md)), and the family templates ([docs/families.md](docs/families.md)) |
-| `plugins/brain/skills/` | Skills for the Claude apps, not a plugin. `baalda-vault/references/` is the one copy of the wrap, pick up, tidy, lock, and header rules. The `~/.claude/skills/` wrappers fetch them |
+| `plugins/brain/` | The `brain` plugin (user scope): `/brain:wrap`, `/brain:pickup`, `/brain:tidy` in `commands/`. `skills/` holds the skills for the Claude apps too. `baalda-vault/references/` is the one copy of the wrap, pick up, tidy, lock, header, and doc ID rules. The commands read them from the plugin folder |
 | `.github/workflows/` | Reusable CI and devkit's own CI: [docs/ci-workflows.md](docs/ci-workflows.md) |
 | `templates/` | `settings.json` for a project repo |
 | `tests/` | Hermetic bash tests. `commands/` tests command text, `workflows/` tests workflows |
