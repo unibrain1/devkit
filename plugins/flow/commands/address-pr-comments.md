@@ -92,14 +92,13 @@ If there are **no Blocking items**, go to Step 7.
 ## Step 5: Fix Blocking Items
 
 Before you launch a fix agent, find each Blocking item that looks like a
-false positive. Do not fix it. Ask about all of them in one round, as the
-`flow:workflow` skill, `references/review.md`, "Decision rounds", says.
-Put at most 4 questions in one AskUserQuestion call. Send the next call
-directly after the answers come back. Do no other work between the calls.
-Each question states the item and why it looks like a false positive. The
-options are `False positive` and `Fix it`. Put the recommended option first,
-with `(Recommended)` in its label. Its description gives the reason. Act on
-the answers only after the last call:
+false positive. Do not fix it. Ask about all of them in one batched
+question with AskUserQuestion, as the `flow:workflow` skill,
+`references/review.md`, "Decision rounds", says. Each line of the list
+states the item, why it looks like a false positive, and the recommended
+action: `False positive` or `Fix it`. The options are
+`Accept all recommended (Recommended)` and `Accept, except`. Act on the
+answers only after the call:
 
 - **False positive** — record it as a review decision (see "PR body
   records") with `False positive: <reason>`. Do not fix it.
@@ -151,9 +150,12 @@ Launch the `flow:code-reviewer` agent with:
 Then run the local review again.
 
 **If the local review finds Advisory or Recommendation items:** ask which to
-address before the commit, with AskUserQuestion. Put one item in each
-question, with a one-line summary, and at most 4 questions in one call. The
-options are `Fix it now` and `Skip it`. Act only after the last call. Fix
+address before the commit, in one batched question with AskUserQuestion, as
+the `flow:workflow` skill, `references/review.md`, "Decision rounds", says.
+Each line of the list gives a one-line summary of the item and the
+recommended action: `Fix it now` or `Skip it`. The options are
+`Accept all recommended (Recommended)` and `Accept, except`. Act only after
+the call. Fix
 each item the user wants fixed, then run the local review again. Record each
 declined item as a review decision with `Skipped: <reason>` (see "PR body
 records").
@@ -213,23 +215,23 @@ items and CI checks are clean.
 
 ## Step 7: Present Advisory Items
 
-If there are Advisory items, ask about all of them in one round, as the
-`flow:workflow` skill, `references/review.md`, "Decision rounds", says.
-`/flow:review-pr` Step 6 uses the same round for Recommendation items.
+If there are Advisory items, ask about all of them in one batched question
+with AskUserQuestion, as the `flow:workflow` skill, `references/review.md`,
+"Decision rounds", says. `/flow:review-pr` Step 6 uses the same question for
+Recommendation items.
 
 - Collect every Advisory item before you ask.
-- Ask with AskUserQuestion. Put one item in each question, and at most 4
-  questions in one call. For more than 4 items, send the next call directly
-  after the answers come back. Do no other work between the calls.
-- Act on the answers only after the last call.
+- Each line of the list gives the item (source, file:line, suggestion) and
+  the recommended action. Recommend the cheapest action that solves the
+  problem. If the user picks `Skip entirely`, the skip reason is the con of
+  that action, unless the user adds a note.
+- The options are `Accept all recommended (Recommended)` and
+  `Accept, except`.
+- Act on the answers only after the call.
 
-Each question gives the item (source, file:line, suggestion) and a one-line
-recommendation with a short pro and con for the other options. The con of
-`Skip entirely` is the skip reason, unless the user adds a note. Put the
-recommended option first, with `(Recommended)` in its label. Its description
-gives the reason. Use only the options in this table:
+Use only the actions in this table:
 
-| Item | Options |
+| Item | Actions |
 | --- | --- |
 | A defect (a user or an operator can see a wrong result) | `Fix now`, `Cleanup ledger`, `New GitHub issue`, `Skip entirely` |
 | Any other item | `Fix now`, `Cleanup ledger`, `Skip entirely` |
@@ -238,7 +240,7 @@ On a hotfix PR (Step 6: the PR base is `main`), and when the `ledger` key is
 absent, leave out `Cleanup ledger`. A finding that is not a defect goes to
 the ledger, not to a new issue.
 
-After the last call, act on each answer in item order:
+After the call, act on each answer in item order:
 
 - **Fix now** — launch a fix agent for it, as in Step 5.
 - **Cleanup ledger** — edit the ledger file with the Edit tool, in the form

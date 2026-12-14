@@ -119,9 +119,14 @@ gh api "repos/$REPO/issues?milestone=<MILESTONE_NUM>&state=open&per_page=100" \
   --paginate --jq '.[] | {number, title}'
 ```
 
-- If open issues remain, warn the user and list them. Ask about each issue
-  with AskUserQuestion, one issue in each question and at most 4 questions
-  in one call. The options are `Finish it first` and `Leave it out`.
+- If open issues remain, warn the user and list them. Ask about all of them
+  in one batched question with AskUserQuestion, as the `flow:workflow`
+  skill, `references/review.md`, "Decision rounds", says. Each line of the
+  list gives the issue number and title. The recommended action is
+  `Finish it first`, because it removes nothing from the release. The
+  other action is `Leave it out`. Never recommend `Leave it out`. The options are
+  `Accept all recommended (Recommended)` and `Accept, except`. Act on the
+  answers only after the call.
 - If the user wants to finish any issue first, stop now. Do not remove
   anything yet: the next run asks again about each issue that is still
   open. End with plain text: for each issue to finish, run `/clear`, then
@@ -184,11 +189,14 @@ find "$(flow-project-fact plans)" -maxdepth 2 \( -name 'issue-*.md' \
   -o -path '*/issues/issue-*.md' \)
 ```
 
-**If any files are found:** show them to the user. Ask about each file
-with AskUserQuestion, one file in each question and at most 4 questions in
-one call. The options are `Delete it` and `Investigate first`. Recommend
-`Delete it` only when the issue is closed and its PR is merged. Do not
-delete a file with no answer. A plan file can mean unfinished work.
+**If any files are found:** show them to the user. Ask about all of them in
+one batched question with AskUserQuestion, as the `flow:workflow` skill,
+`references/review.md`, "Decision rounds", says. Each line of the list gives
+the file and the recommended action: `Delete it` or `Investigate first`.
+Recommend `Delete it` only when the issue is closed and its PR is merged.
+The options are `Accept all recommended (Recommended)` and
+`Accept, except`. Act on the answers only after the call. Do not delete a
+file with no answer. A plan file can mean unfinished work.
 
 **If none found:** go on silently. This is the expected state.
 

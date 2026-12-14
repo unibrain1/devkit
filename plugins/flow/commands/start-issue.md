@@ -400,10 +400,11 @@ Step 4) to each one now. Use its current matrix, not a copy:
 - Defer a defect as a new issue, however small it looks.
 - Send a genuine out-of-scope emergency to the hotfix track.
 
-Ask the user to confirm each classification with AskUserQuestion. Put one
-find in each question, and at most 4 questions in one call. Put your
-classification first, with `(Recommended)` in its label. Act only after
-the last call. Then create the issue, add the item to the `ledger` file
+Ask the user to confirm all classifications in one batched question with
+AskUserQuestion, as the `flow:workflow` skill, `references/review.md`,
+"Decision rounds", says. Each line of the list gives the find and your
+classification. The options are `Accept all recommended (Recommended)` and
+`Accept, except`. Act only after the call. Then create the issue, add the item to the `ledger` file
 (the format is in the `flow:workflow` skill,
 `references/plans-and-ledger.md`, "Cleanup ledger"),
 or note it in the plan under **Found in passing** (Step 9 template) —
@@ -447,6 +448,9 @@ uses it too.
 - **Recommend an answer for each question.** Put your recommended option
   first with "(Recommended)" in its label. Say in its description why, and
   name the best practice or industry standard where one exists.
+- **Recommend the cheapest fix first.** Do not overengineer a fix for a
+  problem that is rare or has an easy workaround. Offer the costly fix as
+  another option, with its cost.
 - **Recompute after each round.** Each answer settles decisions and opens
   new ones. If an Explore agent still runs, hold back only the questions
   that depend on its result.
