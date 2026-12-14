@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+#
+# Moves the `stable` branch on origin to a release commit. The user-level
+# install of flow follows `stable`, so a release is not live for any repo
+# until this runs. `stable` is a branch, not a tag: a branch that moves
+# forward reaches each client on its next fetch, and a moved tag does not.
+#
+# Usage: flow-move-stable <commit>
+#
+# Only the devkit marketplace has a `stable` channel. When <commit> has no
+# .claude-plugin/marketplace.json named "devkit", the script does nothing, so
+# the release commands of other repos leave their branches alone.
+#
+# The push never forces. It creates `stable` when origin has none. It does
+# nothing when `stable` is already at <commit>. It stops when the current
+# `stable` is not an ancestor of <commit>, because the move would drop
+# commits from the channel.
+#
+# Exit codes:
+#   0  `stable` is at <commit> now, or was before.
+#   1  `stable` is not an ancestor of <commit>. Nothing changed.
+#   2  Usage error, an unknown commit, or origin cannot be read. A failed
+#      git push or git fetch exits with the code of git.
+
+set -euo pipefail
+
+prog="$(basename "$0")"
+
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+    echo "Usage: ${prog} <commit>" >&2
+    exit 2
+fi
+
+if ! sha="$(git rev-parse --verify --quiet "${1}^{commit}")"; then
+    echo "${prog}: ${1} is not a commit in this repo." >&2
+    exit 2
+fi
+
+if ! git show "${sha}:.claude-plugin/marketplace.json" 2>/dev/null | jq -e '.name == "devkit"' >/dev/null 2>&1; then
+    echo "${sha} has no .claude-plugin/marketplace.json named devkit. Skip."
+    exit 0
+fi
+
+if ! remote_line="$(git ls-remote --heads origin refs/heads/stable)"; then
+    echo "${prog}: cannot read origin." >&2
+    exit 2
+fi
+remote_sha="${remote_line%%[[:space:]]*}"
+
+if [ -n "$remote_sha" ]; then
+    if [ "$remote_sha" = "$sha" ]; then
+        echo "stable is at ${sha}. Skip."
+        exit 0
+    fi
+    if ! git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+        git fetch --quiet origin refs/heads/stable || {
+            echo "${prog}: cannot fetch origin stable." >&2
+            exit 2
+        }
+    fi
+    if ! git merge-base --is-ancestor "$remote_sha" "$sha"; then
+        echo "${prog}: stable (${remote_sha}) is not an ancestor of ${sha}. Not moving it. Check the release commit." >&2
+        exit 1
+    fi
+fi
+
+git push origin "${sha}:refs/heads/stable"
+echo "stable is at ${sha}."

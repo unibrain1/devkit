@@ -8,8 +8,6 @@ migrates. After that, the project owns its copy (design section 5).
 
 | Key | Value | Why |
 | --- | --- | --- |
-| `extraKnownMarketplaces.devkit` | `unibrain1/devkit`, `ref: main`, auto-update on | Private repos follow `main`. Registry changes `ref` to its tag, for example `v0.1.0`. |
-| `enabledPlugins` | `flow@devkit`, `asd-ste100@devkit` | The shared workflow and the writing skill. |
 | `attribution` | empty commit and PR text, no session URL | Commits and PRs get no tool attribution lines. |
 | `permissions.allow` | flow scripts that only read, and `gh` commands that only read | Commands call these often. Each one changes nothing. |
 | `permissions.deny` | `Skill(commit-commands:commit-push-pr)` and its `:*` form | `/flow:commit-push-pr` replaces it. The deny stops Claude from picking the other one. From Registry. |
@@ -46,6 +44,6 @@ that a later version adds.
    example `Bash(composer test:quick *)`. They are the `test`, `test_quick`,
    and `lint` keys in `.claude/project.md`.
 2. Keep the project's own `hooks` and other keys. Merge, do not replace.
-3. For Registry, change `"ref": "main"` to the devkit tag.
-4. Install the plugins and check `.claude/settings.json`. The steps are in
-   [install.md](install.md). `/flow:setup` does them after your approval.
+3. Do not add a marketplace entry, a `ref`, or `enabledPlugins` for
+   `flow` and `asd-ste100`. The machine sets them once at user level. The
+   steps are in [install.md](install.md). `/flow:setup` checks them.

@@ -116,7 +116,7 @@ td code { white-space: nowrap; }
 <header class="doc">
   <div class="eyebrow">Design doc · Draft 6 · Lean version</div>
   <h1>Devkit: one source for Claude workflows and CI</h1>
-  <p class="lede">One public repo holds one Claude plugin and five reusable CI workflows. Private repos use the latest version. Registry pins a tag because it has outside contributors.</p>
+  <p class="lede">One public repo holds one Claude plugin and five reusable CI workflows. Plugins follow the <code>stable</code> branch at user level. Registry pins a tag in its CI callers because it has outside contributors.</p>
   <div class="meta">
     <span><b>Owner</b> The maintainer</span>
     <span><b>Date</b> 2026-10-26</span>
@@ -139,7 +139,7 @@ td code { white-space: nowrap; }
     <tr><td>Plugins</td><td><code>flow</code> for all repos. <code>brain</code> for your user settings only, in v1.1. Stack items stay in their projects.</td></tr>
     <tr><td>Shared CI</td><td>Five reusable workflows. Stack CI stays in each project. The secret scanner is trufflehog.</td></tr>
     <tr><td>CI work during the build</td><td>A short freeze in Registry and MyGunLog, from the base SHAs to <code>v0.1.0</code>. See <a href="#rollout">section 10</a>.</td></tr>
-    <tr><td>Updates</td><td>Private repos use <code>main</code>. Registry pins a tag.</td></tr>
+    <tr><td>Updates</td><td>Plugins follow <code>stable</code> at user level (#207). Private repos call CI at <code>main</code>. Registry pins a tag in its CI callers.</td></tr>
     <tr><td>Project facts</td><td>A small reference file, <code>.claude/project.md</code>. Commands read it when they run. CLAUDE.md does not load it.</td></tr>
     <tr><td>Drifted commands</td><td>Registry version wins. Generic extras from other projects are merged in, with a review of each merge.</td></tr>
     <tr><td>Extras in <code>flow</code></td><td>Global agents, milestone limit rule. <code>asd-ste100</code> is a separate upstream plugin in the <code>devkit</code> marketplace.</td></tr>
@@ -153,8 +153,8 @@ td code { white-space: nowrap; }
   <span class="label">Changes from draft 6</span>
   <p>Draft 7 records the pilot with TeamCroc and Registry (rollout phase 2):</p>
   <ul>
-    <li>One <code>devkit</code> marketplace entry for each machine. Each launch loads the <code>ref</code> of the project that you open. No <code>devkit-stable</code>. See <a href="#updates">section 7</a>.</li>
-    <li>Install <code>flow</code> at project scope only. See <a href="#project">section 5</a>.</li>
+    <li>One <code>devkit</code> marketplace entry for each machine. In the pilot, each launch loaded the <code>ref</code> of the project that you open, and <code>devkit-stable</code> did not work. Since #207 the entry is at user level on <code>stable</code>, and no project sets a <code>ref</code>. See <a href="#updates">section 7</a>.</li>
+    <li>Install <code>flow</code> and <code>asd-ste100</code> at user scope (#207). A project installs neither. See <a href="#project">section 5</a>.</li>
     <li><code>asd-ste100</code> uses an HTTPS <code>url</code> source. See "Upstream plugins" in <a href="#plugin">section 4</a>.</li>
     <li>devkit reviews its own PRs, except a PR that changes <code>claude-review.yml</code>. See <a href="#verify">section 11</a>.</li>
     <li><a href="#verify">Section 11</a> records the pilot results.</li>
@@ -256,11 +256,11 @@ flowchart LR
     W[".github/workflows<br/>5 reusable workflows"]
   end
   subgraph PRIV["Private repos"]
-    S1["settings.json<br/>ref: main"]
+    S1["user settings.json<br/>ref: stable"]
     C1["callers<br/>uses: ...@main"]
   end
   subgraph REG["Registry (public, contributors)"]
-    S2["settings.json<br/>ref: vX.Y.Z"]
+    S2["user settings.json<br/>ref: stable"]
     C2["callers<br/>uses: ...@vX.Y.Z"]
   end
   V[("Baalda vault UniBrain<br/>personal, MCP only")]
@@ -419,23 +419,22 @@ flowchart LR
   <tr><th>File</th><th>Purpose</th></tr>
   <tr><td><code>CLAUDE.md</code></td><td>Describes the code. A plugin cannot ship a CLAUDE.md. Devkit adds only one marked block, through <code>/flow:setup</code>.</td></tr>
   <tr><td><code>.claude/project.md</code></td><td>Project facts for the shared commands, and the optional <code>vault</code> key. Read on demand.</td></tr>
-  <tr><td><code>.claude/settings.json</code></td><td>Marketplace and plugin, permission allowlist, project hooks</td></tr>
+  <tr><td><code>.claude/settings.json</code></td><td>Permission allowlist and project hooks. No marketplace entry, no <code>ref</code>, and no <code>enabledPlugins</code> for <code>flow</code> (#207)</td></tr>
   <tr><td><code>.claude/skills/</code>, <code>rules/</code>, <code>hooks/</code></td><td>Stack and project items. Examples: Registry's <code>userspice-*</code>, <code>phpstan-on-edit.sh</code>, and <code>check-deploy-sheet-fresh.sh</code>. HomeLab's Ansible skills.</td></tr>
   <tr><td><code>.github/workflows/</code></td><td>Thin callers of the shared workflows, plus the project's own stack CI</td></tr>
 </table>
 </div>
 <p>The project's hub note does not stay in the repo. It is in the vault, at the path that the <code>vault</code> key gives. The repo stays the source for code facts.</p>
-<p>A private repo's <code>.claude/settings.json</code>:</p>
+<p>Since #207, one <code>devkit</code> entry for each machine sets the plugins. It is in <code>~/.claude/settings.json</code>:</p>
 <pre><code>{
   "extraKnownMarketplaces": {
     "devkit": {
-      "source": { "source": "github", "repo": "unibrain1/devkit", "ref": "main" },
+      "source": { "source": "github", "repo": "unibrain1/devkit", "ref": "stable" },
       "autoUpdate": true
     }
-  },
-  "enabledPlugins": { "flow@devkit": true, "asd-ste100@devkit": true }
+  }
 }</code></pre>
-<p>Install both plugins at project scope. The steps are in <a href="install.md">docs/install.md</a>. A plugin in <code>enabledPlugins</code> that is not installed does not load. <code>/flow:setup</code> runs <code>flow-plugins --status</code> and installs or updates each missing or stale enabled plugin after approval. The SessionStart hook reports a missing or stale plugin. A user-scope install loads <code>flow</code> in every repo, and a <code>ref</code> change in another project can leave it with no cache. If <code>/plugin</code> shows <code>flow</code> at user scope, uninstall it there.</p>
+<p>Install <code>flow@devkit</code> and <code>asd-ste100@devkit</code> at user scope. The steps are in <a href="install.md">docs/install.md</a>. <code>stable</code> is a branch that only moves forward. <code>/flow:release-milestone</code> and the hotfix script move it after the tag push. A repo's <code>.claude/settings.json</code> holds no entry for these plugins. <code>flow-plugins --status</code> reports a project-level entry, pin, or install as a <code>conflict</code> with the exact fix. The SessionStart hook and the version gate in <code>flow-project-check</code> print one update line when a plugin is missing or stale. <code>/flow:setup</code> runs the line after approval.</p>
 <p>A plugin cannot ship a permission allowlist. Each project copies <code>templates/settings.json</code> one time when it migrates, and then owns its copy.</p>
 
 <h2 id="ci">Shared CI</h2>
@@ -500,9 +499,9 @@ jobs:
 <div class="tbl">
 <table>
   <tr><th></th><th>Private repos</th><th>Registry</th></tr>
-  <tr><td>Plugin</td><td><code>"ref": "main"</code>, auto-update on</td><td><code>"ref": "vX.Y.Z"</code></td></tr>
+  <tr><td>Plugin</td><td colspan="2">User-level entry, <code>"ref": "stable"</code>, auto-update on. No project entry (#207).</td></tr>
   <tr><td>CI</td><td><code>uses: …@main</code></td><td><code>uses: …@vX.Y.Z</code></td></tr>
-  <tr><td>How a change arrives</td><td>Next session or next CI run. No PRs.</td><td>One manual PR to <code>main</code> changes both pins, at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
+  <tr><td>How a change arrives</td><td>Plugins: when <code>stable</code> moves at a release. CI: next CI run. No PRs.</td><td>One manual PR to <code>main</code> changes both pins, at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
   <tr><td>If a change is bad</td><td>Fix devkit one time. All repos get the fix.</td><td>Not affected until you bump the pin</td></tr>
 </table>
 </div>
@@ -517,8 +516,8 @@ jobs:
 <h3>When a new version reaches your machine</h3>
 <p>With <code>autoUpdate: true</code>, Claude Code checks for updates after the first message of a session, after a random delay of up to 10 minutes. The running session keeps the old version until <code>/reload-plugins</code> or the next launch. To get the new version at once, run <code>claude plugin marketplace update devkit</code>.</p>
 
-<h3>One machine, two refs</h3>
-<p>Claude Code keeps one <code>devkit</code> entry for each machine, under the name in <code>marketplace.json</code>. When a session starts, it points that entry at the project's <code>ref</code> and loads that version. A session open in another project then shows "plugins changed, run /reload-plugins". With two projects open, run <code>/reload-plugins</code> only in the project that you opened last. A second name such as <code>devkit-stable</code> does not work: Claude Code ignores a settings key that is not the same as the name in <code>marketplace.json</code>, and gives no error.</p>
+<h3>One machine, one ref</h3>
+<p>Since #207, the one <code>devkit</code> entry is at user level on <code>stable</code>, and a project sets no <code>ref</code>. The history below explains why. Claude Code keeps one <code>devkit</code> entry for each machine, under the name in <code>marketplace.json</code>. When a session starts, it points that entry at the project's <code>ref</code> and loads that version. A session open in another project then shows "plugins changed, run /reload-plugins". With two projects open, run <code>/reload-plugins</code> only in the project that you opened last. A second name such as <code>devkit-stable</code> does not work: Claude Code ignores a settings key that is not the same as the name in <code>marketplace.json</code>, and gives no error.</p>
 
 <h2 id="main-match">The main-match rule</h2>
 <p>In every repo, a Claude workflow on a branch must match the copy on <code>main</code>, or it does not run. This is not a Registry rule. It comes from GitHub and from <code>claude-code-action</code>:</p>
@@ -583,7 +582,7 @@ jobs:
   <tr><td>2. Test</td><td>The PR that edits the file skips the review. You cannot see the change work before the merge.</td><td>Point the <code>devkit-sandbox</code> caller on <code>main</code> at your devkit branch. Open a test PR in the sandbox. The caller matches <code>main</code>, so the review runs your new logic.</td></tr>
   <tr><td>3. Merge</td><td>Merge to the milestone branch. Copy it to <code>main</code> for the parity rule.</td><td>Merge the devkit PR. Set the sandbox caller back to <code>@main</code>.</td></tr>
   <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>All private repos run the new logic on their next PR event. No repo PRs, and no skipped reviews.</td></tr>
-  <tr><td>5. Registry</td><td>Done in step 3</td><td>At the next milestone boundary, tag devkit. Open one PR to Registry <code>main</code> that changes the <code>ref</code> in <code>.claude/settings.json</code> and the <code>@vX.Y.Z</code> in each caller. The review skips this PR one time. Merge. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
+  <tr><td>5. Registry</td><td>Done in step 3</td><td>At the next milestone boundary, tag devkit. Open one PR to Registry <code>main</code> that changes the <code>ref</code> in <code>.claude/settings.json</code> (since #207, the PR removes that entry) and the <code>@vX.Y.Z</code> in each caller. The review skips this PR one time. Merge. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
 </table>
 </div>
 
@@ -660,7 +659,7 @@ jobs:
 <h2 id="verify">Verify in the pilot</h2>
 <p>The docs do not answer these questions.</p>
 <ul class="verify">
-  <li><strong>Tag and main on one machine.</strong> Registry pins a tag and TeamCroc uses <code>main</code>. Claude Code may keep one copy of the <code>devkit</code> marketplace per machine. If so, the last project you open sets the version for all. Fallback: register the repo under two names, <code>devkit</code> for <code>main</code> and <code>devkit-stable</code> for tags.<br><em>Result: fail.</em> One entry for each machine. Opening Registry pointed it from <code>main</code> to <code>v0.1.1</code>, and a user-scope <code>flow</code> lost its cache. The fallback does not work: the name comes from <code>marketplace.json</code>, and a session ignores a settings key that does not match it. See "One machine, two refs" in <a href="#updates">section 7</a>.</li>
+  <li><strong>Tag and main on one machine.</strong> Registry pins a tag and TeamCroc uses <code>main</code>. Claude Code may keep one copy of the <code>devkit</code> marketplace per machine. If so, the last project you open sets the version for all. Fallback: register the repo under two names, <code>devkit</code> for <code>main</code> and <code>devkit-stable</code> for tags.<br><em>Result: fail.</em> One entry for each machine. Opening Registry pointed it from <code>main</code> to <code>v0.1.1</code>, and a user-scope <code>flow</code> lost its cache. The fallback does not work: the name comes from <code>marketplace.json</code>, and a session ignores a settings key that does not match it. See "One machine, one ref" in <a href="#updates">section 7</a>. The user-level <code>stable</code> model of #207 resolves this: a project no longer sets a <code>ref</code>.</li>
   <li><strong>Ref change triggers a reload.</strong> Check that a new <code>ref</code> in Registry's settings loads the new tag without a manual <code>marketplace update</code>.<br><em>Result: pass.</em> A session start points the entry at the new <code>ref</code> and checks it out (<code>v0.1.0</code>, then <code>v0.1.1</code>). A running session shows "plugins changed, run /reload-plugins".</li>
   <li><strong>Plugin in CI.</strong> Not in v0.1.0. The CI workflows do not load <code>flow</code>. See "<code>flow</code> in CI" in <a href="#later">section 12</a>.<br><em>Result: not applicable in v0.1.x.</em></li>
   <li><strong>Which file the action compares.</strong> Check that <code>claude-code-action</code> compares the caller file in the consumer repo, not the devkit reusable file. If it compares the devkit file, the review behaves differently, and section 8 needs a new design. Checked in devkit-sandbox: <code>github.workflow_ref</code> in the reusable workflow names the caller file.<br><em>Result: pass.</em> TeamCroc #17 and Registry #2546 edited the caller: the action skipped, and the Gate passed with the guard warning.</li>
@@ -746,7 +745,7 @@ skip this step. Do not stop the command.</code></pre>
   },
   "enabledPlugins": { "brain@devkit": true }
 }</code></pre>
-<p>Registry registers the same marketplace name at project scope, on a tag. This is the same risk as the first check in <a href="#verify">section 11</a>. The check failed, and <code>devkit-stable</code> does not work. "One machine, two refs" in <a href="#updates">section 7</a> gives the rule. <code>brain@devkit</code> at user scope has the same cache risk as a user-scope <code>flow</code>. Test it in phase 4.</p>
+<p>Before #207, Registry registered the same marketplace name at project scope, on a tag. This was the same risk as the first check in <a href="#verify">section 11</a>. The check failed, and <code>devkit-stable</code> does not work. "One machine, one ref" in <a href="#updates">section 7</a> gives the rule. <code>brain@devkit</code> at user scope has the same cache risk as a user-scope <code>flow</code>. Test it in phase 4.</p>
 <p><code>~/.claude/CLAUDE.md</code>, new section:</p>
 <pre><code>## Second brain
 

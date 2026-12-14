@@ -19,8 +19,9 @@ Available: `code` | `errors` | `comments` | `tests` | `spec` | `simplify` | `all
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact that this command needs with `flow-project-fact <key>`:
    `verify`, `test`, `lint`, `issue_checks`, `standards`, `ledger`.
    Exit 1 for an optional key means the key is absent. Add its step to the

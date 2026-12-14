@@ -8,8 +8,9 @@ model: sonnet
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact with `flow-project-fact <key>`: `plans`, `release_notes`,
    `ledger`. Each key is optional here. Keep the list of absent keys for the
    final report.

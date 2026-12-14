@@ -50,10 +50,12 @@ rollout phase 1 (build). Do not use it in a project before tag `v0.1.0`.
 ## Install
 
 Do not run `/plugin marketplace add unibrain1/devkit`. It writes a
-`devkit` entry with no `ref` in `~/.claude/settings.json`, and then
-`/plugin` fails in each project that sets a `ref`.
+`devkit` entry with no `ref` in `~/.claude/settings.json`. That entry
+follows `main`, not `stable`.
 
-The install steps for a new machine and a new repo are in
+The machine has one `devkit` entry on the `stable` branch, and `flow`
+installs at user level. A repo has no entry. The install steps for a new
+machine and a new repo are in
 [docs/install.md](docs/install.md).
 
 ## Work on devkit with flow
@@ -65,10 +67,9 @@ session with the working copy:
 claude --plugin-dir plugins/flow
 ```
 
-Then the session runs the flow code on your branch. The one `devkit`
-marketplace entry on the machine keeps the ref that other projects set.
-A `.claude/settings.json` with `ref: main` in devkit would move that
-entry for all projects.
+Then the session runs the flow code on your branch. The local copy wins
+over the installed one. devkit has no marketplace entry in its own
+`.claude/settings.json`.
 
 The facts for the flow commands are in
 [.claude/project.md](.claude/project.md).

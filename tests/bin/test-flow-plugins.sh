@@ -1,7 +1,9 @@
 #!/bin/bash
 #
-# Tests for plugins/flow/bin/flow-plugins: the check that the plugins a repo
-# enables are installed at the version the marketplace expects.
+# Tests for plugins/flow/bin/flow-plugins: the check that flow@devkit and
+# asd-ste100@devkit are installed at user scope at the version the
+# marketplace expects, and the conflict lines for a repo that sets a
+# project-level marketplace entry, pin, or plugin.
 #
 # HERMETIC: CLAUDE_CONFIG_DIR and HOME point into $TMPROOT, so the real
 # ~/.claude never changes a result. The marketplace is a local git repo.
@@ -77,7 +79,7 @@ write_installed() {
     printf '%s\n' "$doc" > "$PLUGINS/installed_plugins.json"
 }
 
-# write_settings <repo> <key>...: enable each key.
+# write_settings <repo> <key>...: enable each key in the repo settings.
 write_settings() {
     local repo="$1" doc='{"enabledPlugins": {}}'
     shift
@@ -106,6 +108,13 @@ expect() {
     fi
 }
 
+# fix_install <key> / fix_reinstall <key>: the fix text of a missing and of a
+# stale plugin.
+fix_install() { printf 'claude plugin install %s --scope user' "$1"; }
+fix_reinstall() { printf 'claude plugin uninstall %s --scope user && claude plugin install %s --scope user' "$1" "$1"; }
+# fix_jq <filter>: the fix text of a settings conflict.
+fix_jq() { printf "jq '%s' .claude/settings.json > .claude/settings.json.new && mv .claude/settings.json.new .claude/settings.json" "$1"; }
+
 MKT="$TMPROOT/marketplace"
 make_mkt "$MKT"
 write_known devkit "$MKT"
@@ -114,207 +123,218 @@ HEAD12="$(git -C "$MKT" rev-parse HEAD | cut -c1-12)"
 REPO="$TMPROOT/repo"
 git init -q "$REPO" >/dev/null 2>&1
 cd "$REPO" || exit 1
-write_settings "$REPO" flow@devkit asd-ste100@devkit
 
-FIX_UPD_FLOW="fix: claude plugin update flow@devkit --scope project"
-
-# A1: both plugins current.
-write_installed flow@devkit "$(entry project "$REPO" "$HEAD12")" \
-    asd-ste100@devkit "$(entry project "$REPO" "$ASD12")"
+# A1: both plugins current at user scope. The repo has no settings file.
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 run --status
-expect "A1 all current -> ok lines, exit 0" 0 "ok flow@devkit ${HEAD12}
+expect "A1 both current at user scope, no repo settings -> ok lines, exit 0" 0 "ok flow@devkit ${HEAD12}
 ok asd-ste100@devkit ${ASD12}"
 
-# A2: a plugin with the value false is not checked.
+# A2: the list is fixed. A repo that enables other plugins, or none, does not
+# change it, and a plugin set to false is no conflict.
 mkdir -p .claude
-printf '{"enabledPlugins": {"flow@devkit": false}}\n' > .claude/settings.json
+printf '{"enabledPlugins": {"flow@devkit": false, "other@devkit": true}}\n' > .claude/settings.json
 run --status
-expect "A2 none enabled -> silent, exit 0" 0 ""
-write_settings "$REPO" flow@devkit asd-ste100@devkit
+expect "A2 enabledPlugins false and an other plugin -> fixed list, no conflict" 0 "ok flow@devkit ${HEAD12}
+ok asd-ste100@devkit ${ASD12}"
+rm -f .claude/settings.json
 
 # A3: no install for flow.
-write_installed asd-ste100@devkit "$(entry project "$REPO" "$ASD12")"
+write_installed asd-ste100@devkit "$(entry user "" "$ASD12")"
 run --status
-expect "A3 missing -> exact fix line, exit 1" 1 "missing flow@devkit  fix: claude plugin install flow@devkit --scope project
+expect "A3 missing -> install-only fix, exit 1" 1 "missing flow@devkit  fix: $(fix_install flow@devkit)
 ok asd-ste100@devkit ${ASD12}"
+
+# A3b: no settings and no installs at all: both plugins are missing.
+rm -f "$PLUGINS/installed_plugins.json"
+run --status
+expect "A3b no settings, no installs -> missing for both, exit 1" 1 "missing flow@devkit  fix: $(fix_install flow@devkit)
+missing asd-ste100@devkit  fix: $(fix_install asd-ste100@devkit)"
 
 # A4 and A9: a second marketplace commit makes the install stale. The
 # expected version of a relative source is the marketplace HEAD.
-write_installed flow@devkit "$(entry project "$REPO" "$HEAD12")" \
-    asd-ste100@devkit "$(entry project "$REPO" "$ASD12")"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 printf 'x\n' > "$MKT/new-file"
 gitc -C "$MKT" add -A >/dev/null
 gitc -C "$MKT" commit -q -m two >/dev/null
 NEW12="$(git -C "$MKT" rev-parse HEAD | cut -c1-12)"
 run --status
-expect "A4 stale -> exact fix line, exit 1" 1 "stale flow@devkit ${HEAD12} ${NEW12}  ${FIX_UPD_FLOW}
+expect "A4 stale -> exact uninstall and install fix, exit 1" 1 "stale flow@devkit ${HEAD12} ${NEW12}  fix: $(fix_reinstall flow@devkit)
 ok asd-ste100@devkit ${ASD12}"
-if [ "$NEW12" != "$HEAD12" ] && [[ "$OUT" == *" ${NEW12} "* ]]; then
+if [ "$NEW12" != "$HEAD12" ] && [[ "$OUT" == *" ${NEW12}  fix"* ]]; then
     pass "A9 relative source expects the marketplace HEAD"
 else
     fail "A9 relative source expects the marketplace HEAD" "stdout: [$OUT]" "head: $NEW12"
 fi
 HEAD12="$NEW12"
 
-# A5: a user-scope install counts.
-write_installed flow@devkit "$(entry user "" "$HEAD12")" \
-    asd-ste100@devkit "$(entry user "" "$ASD12")"
-run --status
-expect "A5 user scope counts as installed" 0 "ok flow@devkit ${HEAD12}
-ok asd-ste100@devkit ${ASD12}"
-
-# A6: a project install for another repo does not count.
+# A5: only a user-scope install counts. A project or local install of
+# another repo is no conflict and is not an install.
+mkdir -p "$TMPROOT/other-repo"
 write_installed flow@devkit "$(entry project "$TMPROOT/other-repo" "$HEAD12")" \
     asd-ste100@devkit "$(entry local "$TMPROOT/other-repo" "$ASD12")"
 run --status
-expect "A6 other projectPath -> missing" 1 "missing flow@devkit  fix: claude plugin install flow@devkit --scope project
-missing asd-ste100@devkit  fix: claude plugin install asd-ste100@devkit --scope project"
+expect "A5 install of another repo -> missing, no conflict" 1 "missing flow@devkit  fix: $(fix_install flow@devkit)
+missing asd-ste100@devkit  fix: $(fix_install asd-ste100@devkit)"
 
-# A7: with two records, the one for this repo wins, in each order. A user
-# record does not win over a project record for this repo.
-mkdir -p "$TMPROOT/other-repo"
-write_installed flow@devkit "$(entry project "$TMPROOT/other-repo" "$OLD12")" \
-    flow@devkit "$(entry local "$REPO" "$HEAD12")" \
-    asd-ste100@devkit "$(entry user "" "$OLD12")" \
-    asd-ste100@devkit "$(entry project "$REPO" "$ASD12")"
+# A6: a project install of this repo is a conflict. The user install is
+# still the one that counts.
+write_installed flow@devkit "$(entry project "$REPO" "$HEAD12")" \
+    flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry local "$REPO" "$ASD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 run --status
-expect "A7 two records pick this repo" 0 "ok flow@devkit ${HEAD12}
+expect "A6 project and local install of this repo -> conflict install, exit 1" 1 \
+    "conflict install flow@devkit project  fix: claude plugin uninstall flow@devkit --scope project
+ok flow@devkit ${HEAD12}
+conflict install asd-ste100@devkit local  fix: claude plugin uninstall asd-ste100@devkit --scope local
 ok asd-ste100@devkit ${ASD12}"
-write_installed flow@devkit "$(entry project "$REPO" "$OLD12")" \
-    flow@devkit "$(entry project "$TMPROOT/other-repo" "$HEAD12")"
-write_settings "$REPO" flow@devkit
+write_installed flow@devkit "$(entry project "$REPO" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 run --status
-expect "A7 two records, this repo stale -> stale" 1 "stale flow@devkit ${OLD12} ${HEAD12}  ${FIX_UPD_FLOW}"
+expect "A6 project install only, no user install -> conflict and missing" 1 \
+    "conflict install flow@devkit project  fix: claude plugin uninstall flow@devkit --scope project
+missing flow@devkit  fix: $(fix_install flow@devkit)
+ok asd-ste100@devkit ${ASD12}"
+
+# A7: with two user records, the first counts.
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    flow@devkit "$(entry user "" "$OLD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
+run --status
+expect "A7 two user records -> the first one counts" 0 "ok flow@devkit ${HEAD12}
+ok asd-ste100@devkit ${ASD12}"
 
 # A8: a sha source compares with the sha.
-write_settings "$REPO" asd-ste100@devkit
-write_installed asd-ste100@devkit "$(entry project "$REPO" "$OLD12")"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$OLD12")"
 run --status
-expect "A8 sha source, other version -> stale" 1 \
-    "stale asd-ste100@devkit ${OLD12} ${ASD12}  fix: claude plugin update asd-ste100@devkit --scope project"
+expect "A8 sha source, other version -> stale" 1 "ok flow@devkit ${HEAD12}
+stale asd-ste100@devkit ${OLD12} ${ASD12}  fix: $(fix_reinstall asd-ste100@devkit)"
 
 # A8b: an upstream plugin can set a semver version. Then only gitCommitSha
 # shows that the install is the expected sha.
-printf '%s\n' "{\"version\": 2, \"plugins\": {\"asd-ste100@devkit\": [{\"scope\": \"project\", \"projectPath\": \"$REPO\", \"version\": \"1.0.0\", \"gitCommitSha\": \"$ASD_SHA\"}]}}" \
+printf '%s\n' "{\"version\": 2, \"plugins\": {\"flow@devkit\": [{\"scope\": \"user\", \"version\": \"$HEAD12\"}], \"asd-ste100@devkit\": [{\"scope\": \"user\", \"version\": \"1.0.0\", \"gitCommitSha\": \"$ASD_SHA\"}]}}" \
     > "$PLUGINS/installed_plugins.json"
 run --status
 expect "A8b sha source, semver version, gitCommitSha is the sha -> ok" 0 \
-    "ok asd-ste100@devkit ${ASD12}"
+    "ok flow@devkit ${HEAD12}
+ok asd-ste100@devkit ${ASD12}"
 
 # B1: a user record has no projectPath. The empty field must not move the
 # version and the sha. The version is not the sha.
-write_settings "$REPO" flow@devkit
-printf '%s\n' '{"version": 2, "plugins": {"flow@devkit": [{"scope": "user", "version": "1.2.0", "gitCommitSha": "aaaaaaaaaaaa0000"}]}}' \
+printf '%s\n' '{"version": 2, "plugins": {"flow@devkit": [{"scope": "user", "version": "1.2.0", "gitCommitSha": "aaaaaaaaaaaa0000"}], "asd-ste100@devkit": [{"scope": "user", "version": "1", "gitCommitSha": "'"$ASD_SHA"'"}]}}' \
     > "$PLUGINS/installed_plugins.json"
 run --status
 expect "B1 user record, version is not the sha -> installed 1.2.0" 1 \
-    "stale flow@devkit 1.2.0 ${HEAD12}  fix: claude plugin update flow@devkit --scope user"
+    "stale flow@devkit 1.2.0 ${HEAD12}  fix: $(fix_reinstall flow@devkit)
+ok asd-ste100@devkit ${ASD12}"
 
-# B2: the fix command keeps the scope of the install.
-write_installed flow@devkit "$(entry user "" "$OLD12")"
-run --status
-expect "B2 stale user install -> --scope user" 1 \
-    "stale flow@devkit ${OLD12} ${HEAD12}  fix: claude plugin update flow@devkit --scope user"
-write_installed flow@devkit "$(entry local "$REPO" "$OLD12")"
-run --status
-expect "B2 stale local install -> --scope local" 1 \
-    "stale flow@devkit ${OLD12} ${HEAD12}  fix: claude plugin update flow@devkit --scope local"
-write_installed flow@devkit "$(entry project "$REPO" "$OLD12")"
-run --status
-expect "B2 stale project install -> --scope project" 1 \
-    "stale flow@devkit ${OLD12} ${HEAD12}  ${FIX_UPD_FLOW}"
+# Back to a clean user-level state for the conflict cases.
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
+OK_LINES="ok flow@devkit ${HEAD12}
+ok asd-ste100@devkit ${ASD12}"
 
-# C1: a marketplace ref in this repo. The same ref as the checkout compares
-# as usual. Another ref gives unknown, because the checkout does not show
-# the version that this repo expects.
-set_ref() {
-    jq --arg r "$1" '.extraKnownMarketplaces.devkit = {source: {source: "github", repo: "unibrain1/devkit", ref: $r}}' \
-        "$REPO/.claude/settings.json" > "$TMPROOT/s.json" && mv "$TMPROOT/s.json" "$REPO/.claude/settings.json"
-}
-set_ref main
+# C1: a project-level marketplace entry is a conflict, with or without a ref
+# pin. A ref mismatch is no longer unknown.
+mkdir -p .claude
+jq -n '{extraKnownMarketplaces: {devkit: {source: {source: "github", repo: "unibrain1/devkit", ref: "v1.0.0"}}}}' \
+    > .claude/settings.json
 run --status
-expect "C1 repo ref = checkout ref -> normal compare" 1 \
-    "stale flow@devkit ${OLD12} ${HEAD12}  ${FIX_UPD_FLOW}"
-set_ref v1.0.0
-run --status
-expect "C1 repo ref != checkout ref -> unknown, exit 0" 0 "unknown flow@devkit"
-if [[ "$ERR" == *"pins marketplace ref v1.0.0"* ]] && [ "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')" = 1 ]; then
-    pass "C1 ref mismatch -> one stderr line with the reason"
+expect "C1 repo marketplace entry with a ref pin -> conflict marketplace, exit 1" 1 \
+    "conflict marketplace devkit  fix: $(fix_jq 'del(.extraKnownMarketplaces.devkit)')
+${OK_LINES}"
+if [ -z "$ERR" ]; then
+    pass "C1 a ref pin gives no stderr line"
 else
-    fail "C1 ref mismatch -> one stderr line with the reason" "stderr: [$ERR]"
+    fail "C1 a ref pin gives no stderr line" "stderr: [$ERR]"
 fi
-run --status --running "$TMPROOT/cache/devkit/flow/${OLD12}"
-expect "C1 ref mismatch -> no stale-running line" 0 "unknown flow@devkit"
-write_settings "$REPO" flow@devkit
+jq -n '{extraKnownMarketplaces: {devkit: {source: {source: "github", repo: "unibrain1/devkit"}}}}' \
+    > .claude/settings.json
+run --status
+expect "C1 repo marketplace entry with no ref -> conflict marketplace, exit 1" 1 \
+    "conflict marketplace devkit  fix: $(fix_jq 'del(.extraKnownMarketplaces.devkit)')
+${OK_LINES}"
+jq -n '{extraKnownMarketplaces: {other: {source: {source: "github", repo: "x/y"}}}}' > .claude/settings.json
+run --status
+expect "C1 repo entry for another marketplace -> no conflict" 0 "$OK_LINES"
 
-# C2: the checkout of a relative source has a .git that git cannot read.
+# C2: a repo enabledPlugins key set to true for either plugin is a conflict.
+write_settings "$REPO" flow@devkit asd-ste100@devkit
+run --status
+expect "C2 repo enabledPlugins true for both -> conflict enabled, exit 1" 1 \
+    "conflict enabled flow@devkit  fix: $(fix_jq 'del(.enabledPlugins["flow@devkit"])')
+ok flow@devkit ${HEAD12}
+conflict enabled asd-ste100@devkit  fix: $(fix_jq 'del(.enabledPlugins["asd-ste100@devkit"])')
+ok asd-ste100@devkit ${ASD12}"
+
+# C2b: a conflict alone exits 1. A conflict and a stale plugin print both.
+write_installed flow@devkit "$(entry user "" "$OLD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
+write_settings "$REPO" flow@devkit
+run --status
+expect "C2b conflict and stale -> both lines, exit 1" 1 \
+    "conflict enabled flow@devkit  fix: $(fix_jq 'del(.enabledPlugins["flow@devkit"])')
+stale flow@devkit ${OLD12} ${HEAD12}  fix: $(fix_reinstall flow@devkit)
+ok asd-ste100@devkit ${ASD12}"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
+rm -f .claude/settings.json
+
+# C3: the checkout of a relative source has a .git that git cannot read.
 # The expected version is not known, so the script stops with exit 2. A
 # checkout with no .git (a download) gives unknown.
 mv "$MKT/.git" "$TMPROOT/mkt-git"
 run --status
-expect "C2 marketplace with no .git -> unknown, exit 0" 0 "unknown flow@devkit"
+expect "C3 marketplace with no .git -> unknown for flow, exit 0" 0 "unknown flow@devkit
+ok asd-ste100@devkit ${ASD12}"
 printf 'gitdir: %s\n' "$TMPROOT/no-such-dir" > "$MKT/.git"
 run --status
-if [ "$RC" -eq 2 ] && [ -z "$OUT" ] && [[ "$ERR" == *"cannot read the git commit"* ]]; then
-    pass "C2 marketplace .git that git cannot read -> exit 2"
+if [ "$RC" -eq 2 ] && [[ "$ERR" == *"cannot read the git commit"* ]]; then
+    pass "C3 marketplace .git that git cannot read -> exit 2"
 else
-    fail "C2 marketplace .git that git cannot read -> exit 2" "exit: $RC" "stdout: [$OUT]" "stderr: [$ERR]"
+    fail "C3 marketplace .git that git cannot read -> exit 2" "exit: $RC" "stdout: [$OUT]" "stderr: [$ERR]"
 fi
 rm -f "$MKT/.git"
 mv "$TMPROOT/mkt-git" "$MKT/.git"
 
-# C3: a key that fails the name check is skipped. stderr names it with
-# unsafe characters changed. stdout never shows it.
-write_installed flow@devkit "$(entry project "$REPO" "$HEAD12")"
-jq -n '{enabledPlugins: {"-x@devkit": true, "a@b@c": true, "bad\nkey@devkit": true, "x;rm@devkit": true, "flow@devkit": true}}' \
-    > "$REPO/.claude/settings.json"
+# A10: a plugin that the marketplace.json does not list is unknown, with a
+# one-line reason on stderr. A listed plugin with no version is not in the
+# fixed list, so the check is the missing entry.
+jq '.plugins |= map(select(.name != "asd-ste100"))' "$MKT/.claude-plugin/marketplace.json" > "$TMPROOT/m.json"
+cp "$MKT/.claude-plugin/marketplace.json" "$TMPROOT/m.saved"
+cp "$TMPROOT/m.json" "$MKT/.claude-plugin/marketplace.json"
 run --status
-expect "C3 bad keys -> skipped, good key checked" 0 "ok flow@devkit ${HEAD12}"
-if [ "$(printf '%s\n' "$ERR" | grep -c 'skipped the enabledPlugins key')" = 4 ] \
-    && [[ "$ERR" == *"key -x@devkit:"* ]] && [[ "$ERR" == *"key bad?key@devkit:"* ]] \
-    && [[ "$ERR" == *"key x?rm@devkit:"* ]] && [[ "$ERR" != *";"* ]]; then
-    pass "C3 one stderr line for each skipped key, unsafe characters changed"
-else
-    fail "C3 one stderr line for each skipped key, unsafe characters changed" "stderr: [$ERR]"
-fi
-write_settings "$REPO" flow@devkit
-
-# A10: a source with no version is unknown, not a failure.
-write_settings "$REPO" other@devkit
-write_installed other@devkit "$(entry project "$REPO" "$OLD12")"
-run --status
-expect "A10 unknown source -> unknown, exit 0" 0 "unknown other@devkit"
-if [ -z "$ERR" ]; then
-    pass "A10 control: a listed plugin with no version gives no stderr reason"
-else
-    fail "A10 control: a listed plugin with no version gives no stderr reason" "stderr: [$ERR]"
-fi
-# A plugin that the marketplace.json does not list: unknown, with a reason.
-write_settings "$REPO" ghost@devkit
-write_installed ghost@devkit "$(entry project "$REPO" "$OLD12")"
-run --status
-expect "A10 plugin not in marketplace.json -> unknown, exit 0" 0 "unknown ghost@devkit"
-if [ "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')" = "1" ] && [[ "$ERR" == *"ghost@devkit: the marketplace.json of devkit does not list ghost."* ]]; then
+expect "A10 plugin not in marketplace.json -> unknown, exit 0" 0 "ok flow@devkit ${HEAD12}
+unknown asd-ste100@devkit"
+if [ "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')" = "1" ] && [[ "$ERR" == *"asd-ste100@devkit: the marketplace.json of devkit does not list asd-ste100."* ]]; then
     pass "A10 plugin not in marketplace.json -> one stderr reason line"
 else
     fail "A10 plugin not in marketplace.json -> one stderr reason line" "stderr: [$ERR]"
 fi
-write_settings "$REPO" other@nomarket
-write_installed other@nomarket "$(entry project "$REPO" "$OLD12")"
+cp "$TMPROOT/m.saved" "$MKT/.claude-plugin/marketplace.json"
+# No marketplace record: the expected version is not known.
+cp "$PLUGINS/known_marketplaces.json" "$TMPROOT/known.saved"
+printf '{}\n' > "$PLUGINS/known_marketplaces.json"
 run --status
-expect "A10 unknown marketplace -> unknown, exit 0" 0 "unknown other@nomarket"
+expect "A10 no marketplace record -> unknown for both, exit 0" 0 "unknown flow@devkit
+unknown asd-ste100@devkit"
+cp "$TMPROOT/known.saved" "$PLUGINS/known_marketplaces.json"
 
 # A11: no installed_plugins.json.
-write_settings "$REPO" flow@devkit asd-ste100@devkit
 rm -f "$PLUGINS/installed_plugins.json"
 run --status
-expect "A11 no installed_plugins.json -> missing, exit 1" 1 "missing flow@devkit  fix: claude plugin install flow@devkit --scope project
-missing asd-ste100@devkit  fix: claude plugin install asd-ste100@devkit --scope project"
+expect "A11 no installed_plugins.json -> missing, exit 1" 1 "missing flow@devkit  fix: $(fix_install flow@devkit)
+missing asd-ste100@devkit  fix: $(fix_install asd-ste100@devkit)"
 
 # A12: a JSON file that does not parse.
-write_installed flow@devkit "$(entry project "$REPO" "$HEAD12")" \
-    asd-ste100@devkit "$(entry project "$REPO" "$ASD12")"
-for f in "$REPO/.claude/settings.json" "$PLUGINS/installed_plugins.json" \
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
+write_settings "$REPO" other@devkit
+for f in "$PLUGINS/installed_plugins.json" \
     "$PLUGINS/known_marketplaces.json" "$MKT/.claude-plugin/marketplace.json"; do
     cp "$f" "$TMPROOT/saved.json"
     printf '{ not json' > "$f"
@@ -326,6 +346,17 @@ for f in "$REPO/.claude/settings.json" "$PLUGINS/installed_plugins.json" \
     fi
     cp "$TMPROOT/saved.json" "$f"
 done
+
+# A12: the repo settings.json does not parse. Exit 2, and stderr names the file.
+cp "$REPO/.claude/settings.json" "$TMPROOT/saved.json"
+printf '{ not json' > "$REPO/.claude/settings.json"
+run --status
+if [ "$RC" -eq 2 ] && [[ "$ERR" == *"cannot read or parse ${REPO}/.claude/settings.json"* ]]; then
+    pass "A12 bad JSON in the repo settings.json -> exit 2, stderr names the file"
+else
+    fail "A12 bad JSON in the repo settings.json -> exit 2, stderr names the file" "exit: $RC" "stderr: [$ERR]"
+fi
+cp "$TMPROOT/saved.json" "$REPO/.claude/settings.json"
 
 # A12: a JSON file that jq cannot read.
 if [ "$(id -u)" -eq 0 ]; then
@@ -341,11 +372,10 @@ else
     fi
 fi
 
-# A13: no settings.json.
-mv "$REPO/.claude/settings.json" "$TMPROOT/settings.saved"
+# A13: no settings.json is the normal state of a repo in the new model.
+rm -f "$REPO/.claude/settings.json"
 run --status
-expect "A13 no settings.json -> silent, exit 0" 0 ""
-mv "$TMPROOT/settings.saved" "$REPO/.claude/settings.json"
+expect "A13 no settings.json -> checks the installs, exit 0" 0 "$OK_LINES"
 
 # A14: no jq on PATH.
 NOJQ="$TMPROOT/nojq-bin"
@@ -363,6 +393,29 @@ else
     fail "A14 no jq -> exit 2" "exit: $RC" "stderr: [$ERR]"
 fi
 
+# A14b: not in a git repo, and a .git that git cannot read.
+NOGIT="$TMPROOT/no-git"
+mkdir -p "$NOGIT"
+OUT="$(cd "$NOGIT" && GIT_CEILING_DIRECTORIES="$TMPROOT" "$SCRIPT" --status 2>"$TMPROOT/stderr")"
+RC=$?
+ERR="$(cat "$TMPROOT/stderr")"
+if [ "$RC" -eq 2 ] && [[ "$ERR" == *"not in a git repository"* ]]; then
+    pass "A14b no .git -> exit 2"
+else
+    fail "A14b no .git -> exit 2" "exit: $RC" "stderr: [$ERR]"
+fi
+BADGIT="$TMPROOT/bad-git"
+mkdir -p "$BADGIT"
+printf 'gitdir: %s\n' "$TMPROOT/no-such-dir" > "$BADGIT/.git"
+OUT="$(cd "$BADGIT" && GIT_CEILING_DIRECTORIES="$TMPROOT" "$SCRIPT" --status 2>"$TMPROOT/stderr")"
+RC=$?
+ERR="$(cat "$TMPROOT/stderr")"
+if [ "$RC" -eq 2 ] && [[ "$ERR" == *"not in a git repository"* ]]; then
+    pass "A14b unreadable .git -> exit 2"
+else
+    fail "A14b unreadable .git -> exit 2" "exit: $RC" "stderr: [$ERR]"
+fi
+
 # A15: usage errors.
 for args in "" "--apply" "--status extra" "--status --running" "--running x" "--status --other x"; do
     # shellcheck disable=SC2086 # split the argument list on purpose
@@ -377,20 +430,24 @@ run --status --running ""
 if [ "$RC" -eq 2 ]; then pass "A15 empty --running value -> exit 2"; else fail "A15 empty --running value -> exit 2" "exit: $RC"; fi
 
 # A16-A19: the running plugin.
-OK_LINES="ok flow@devkit ${HEAD12}
-ok asd-ste100@devkit ${ASD12}"
 run --status --running "$TMPROOT/cache/devkit/flow/${OLD12}"
 expect "A16 --running stale, install current -> restart fix, exit 1" 1 "${OK_LINES}
 stale-running flow@devkit ${OLD12} ${HEAD12}  fix: restart the session"
 write_installed flow@devkit "$(entry user "" "$OLD12")" \
-    asd-ste100@devkit "$(entry project "$REPO" "$ASD12")"
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 run --status --running "$TMPROOT/cache/devkit/flow/${OLD12}"
-expect "A16 --running stale, user install stale -> update --scope user" 1 \
-    "stale flow@devkit ${OLD12} ${HEAD12}  fix: claude plugin update flow@devkit --scope user
+expect "A16 --running stale, user install stale -> reinstall fix" 1 \
+    "stale flow@devkit ${OLD12} ${HEAD12}  fix: $(fix_reinstall flow@devkit)
 ok asd-ste100@devkit ${ASD12}
-stale-running flow@devkit ${OLD12} ${HEAD12}  fix: claude plugin update flow@devkit --scope user"
-write_installed flow@devkit "$(entry project "$REPO" "$HEAD12")" \
-    asd-ste100@devkit "$(entry project "$REPO" "$ASD12")"
+stale-running flow@devkit ${OLD12} ${HEAD12}  fix: $(fix_reinstall flow@devkit)"
+rm -f "$PLUGINS/installed_plugins.json"
+run --status --running "$TMPROOT/cache/devkit/flow/${OLD12}"
+expect "A16 --running stale, no install -> install fix" 1 \
+    "missing flow@devkit  fix: $(fix_install flow@devkit)
+missing asd-ste100@devkit  fix: $(fix_install asd-ste100@devkit)
+stale-running flow@devkit ${OLD12} ${HEAD12}  fix: $(fix_install flow@devkit)"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 run --status --running "$TMPROOT/cache/devkit/flow/${HEAD12}"
 expect "A17 --running current -> no line" 0 "$OK_LINES"
 run --status --running "$REAL_REPO/plugins/flow"
@@ -398,22 +455,30 @@ expect "A18 --running non-hex (--plugin-dir) -> skipped" 0 "$OK_LINES"
 run --status --running "$TMPROOT/cache/nomarket/flow/${OLD12}"
 expect "A19 --running unknown marketplace -> skipped" 0 "$OK_LINES"
 
-# A20: a repo path with spaces, recorded through a symbolic link.
+# A20: a repo path with spaces, recorded through a symbolic link. A project
+# install of the repo through the link is a conflict.
 SPACED="$TMPROOT/my repo"
 git init -q "$SPACED" >/dev/null 2>&1
 ln -s "$SPACED" "$TMPROOT/link to repo"
-write_settings "$SPACED" flow@devkit
-write_installed flow@devkit "$(entry project "$TMPROOT/link to repo" "$HEAD12")"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    flow@devkit "$(entry project "$TMPROOT/link to repo" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 cd "$SPACED" || exit 1
 run --status
-expect "A20 path with spaces, linked projectPath -> ok" 0 "ok flow@devkit ${HEAD12}"
+expect "A20 path with spaces, linked projectPath -> conflict install" 1 \
+    "conflict install flow@devkit project  fix: claude plugin uninstall flow@devkit --scope project
+${OK_LINES}"
 
 # A22: run from a subfolder.
 mkdir -p "$SPACED/sub/dir"
 cd "$SPACED/sub/dir" || exit 1
 run --status
-expect "A22 run from a subfolder -> ok" 0 "ok flow@devkit ${HEAD12}"
+expect "A22 run from a subfolder -> same result" 1 \
+    "conflict install flow@devkit project  fix: claude plugin uninstall flow@devkit --scope project
+${OK_LINES}"
 cd "$SPACED" || exit 1
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 
 # A21: CLAUDE_CONFIG_DIR not set -> $HOME/.claude.
 mkdir -p "$HOME/.claude"
@@ -421,13 +486,17 @@ mv "$CLAUDE_CONFIG_DIR/plugins" "$HOME/.claude/plugins"
 OUT="$(env -u CLAUDE_CONFIG_DIR "$SCRIPT" --status 2>"$TMPROOT/stderr")"
 RC=$?
 ERR="$(cat "$TMPROOT/stderr")"
-expect "A21 CLAUDE_CONFIG_DIR not set -> reads HOME/.claude" 0 "ok flow@devkit ${HEAD12}"
+expect "A21 CLAUDE_CONFIG_DIR not set -> reads HOME/.claude" 0 "$OK_LINES"
+mkdir -p "$CLAUDE_CONFIG_DIR/plugins"
 run --status
 expect "A21 CLAUDE_CONFIG_DIR set -> reads only that folder" 1 \
-    "missing flow@devkit  fix: claude plugin install flow@devkit --scope project"
+    "missing flow@devkit  fix: $(fix_install flow@devkit)
+missing asd-ste100@devkit  fix: $(fix_install asd-ste100@devkit)"
+rmdir "$CLAUDE_CONFIG_DIR/plugins"
 mv "$HOME/.claude/plugins" "$CLAUDE_CONFIG_DIR/plugins"
 
 # A23: read-only.
+write_settings "$SPACED" flow@devkit
 snapshot() {
     {
         find "$CLAUDE_CONFIG_DIR" "$HOME" "$SPACED/.claude" -type f -exec cksum {} \; | LC_ALL=C sort

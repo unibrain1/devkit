@@ -834,8 +834,8 @@ cp .claude/settings.json "$TMPROOT/other-settings.before"
 run --env-hook
 want="$(jq -S --argjson e "$ENTRY" '.hooks.PreToolUse = [$e]' "$TMPROOT/other-settings.before")"
 if [ "$RC" -eq 0 ] && [ "$(jq -S . .claude/settings.json)" = "$want" ] \
-    && [ "$(jq -r '.enabledPlugins["flow@devkit"]' .claude/settings.json)" = "true" ]; then
-    pass "--env-hook after apply other: merges into the copied settings.json, flow stays on"
+    && jq -e 'has("enabledPlugins") or has("extraKnownMarketplaces") | not' .claude/settings.json >/dev/null; then
+    pass "--env-hook after apply other: merges into the copied settings.json, no plugin keys"
 else
     fail "--env-hook after apply other: merges into the copied settings.json" "exit: $RC" "stderr: [$ERR]"
 fi

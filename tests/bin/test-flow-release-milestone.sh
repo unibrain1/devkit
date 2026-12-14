@@ -594,6 +594,48 @@ else
     fail "Case 7: dry run -> exit 0" "exit: $STATUS7 (want 0)" "output: [$OUT7]"
 fi
 
+# --- Case 7b: dry run -> the stable move comes after the tag push ---------
+OUT7B="$(printf '%s\n' "$OUT7" | grep -nE '^\[dry-run\] (git push origin v9\.9\.9|.*/flow-move-stable)' )"
+TAGLINE7B="$(printf '%s\n' "$OUT7B" | grep -m1 'git push origin v9.9.9' | cut -d: -f1)"
+MOVELINE7B="$(printf '%s\n' "$OUT7B" | grep -m1 'flow-move-stable' | cut -d: -f1)"
+if [ -n "$TAGLINE7B" ] && [ -n "$MOVELINE7B" ] && [ "$TAGLINE7B" -lt "$MOVELINE7B" ] \
+    && printf '%s' "$OUT7" | grep -qE '^\[dry-run\] .*/flow-move-stable '; then
+    pass "Case 7b: dry run -> flow-move-stable is printed after the tag push"
+else
+    fail "Case 7b: dry run prints the stable move after the tag push" "output: [$OUT7]"
+fi
+
+# --- Case S1: marketplace repo -> stable is created at the merge commit ---
+# The milestone branch carries a marketplace.json, so the merge commit has it.
+setup_case caseS1
+(
+    cd "$WORK" || exit 1
+    mkdir -p .claude-plugin
+    echo '{"name": "devkit"}' > .claude-plugin/marketplace.json
+    git add .claude-plugin/marketplace.json
+    git commit -q -m "marketplace"
+    git push -q origin "milestone/${VERSION}"
+) || exit 1
+OUTS1="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSS1=$?
+STABLES1="$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)"
+if [ "$STATUSS1" -eq 0 ] && [ -z "$(check_released)" ] && [ "$STABLES1" = "$(cat "$STATE/merge_sha")" ]; then
+    pass "Case S1: marketplace repo -> exit 0, stable created at the merge commit"
+else
+    fail "Case S1: stable moves after the tag" "exit: $STATUSS1 (want 0)" "stable: [$STABLES1]" "output: [$OUTS1]"
+fi
+
+# --- Case S2: repo with no marketplace.json -> no stable branch -----------
+setup_case caseS2
+OUTS2="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSS2=$?
+if [ "$STATUSS2" -eq 0 ] && [ -z "$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)" ] \
+    && printf '%s' "$OUTS2" | grep -qF 'named devkit'; then
+    pass "Case S2: no marketplace.json -> exit 0, stable move skipped, no stable branch"
+else
+    fail "Case S2: no stable for a repo with no marketplace.json" "exit: $STATUSS2 (want 0)" "output: [$OUTS2]"
+fi
+
 # --- Case 8: a commit lands on main after the merge -> tag on merge ----
 setup_case case8
 touch "$STATE/push_after_merge"

@@ -1,39 +1,34 @@
 #!/usr/bin/env bash
 #
-# Compares the plugins that this repo enables in .claude/settings.json with
-# the plugins that Claude Code installed. Claude Code does not update a
-# project-scope install, so an old install stays until a person updates it.
+# Checks the user-level install of the flow plugins. flow@devkit and
+# asd-ste100@devkit install once per machine at user scope, from the
+# `devkit` marketplace on the `stable` ref. Claude Code does not move an
+# install by itself, so an old install stays until a person reinstalls it.
 # This script finds that case and prints the fix command.
 #
 # The script only reads files. It reads the install records in
 # ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/: installed_plugins.json,
-# known_marketplaces.json, and the marketplace.json of each marketplace
-# checkout. No Claude Code command prints this data in a stable form.
+# known_marketplaces.json, and the marketplace.json of the marketplace
+# checkout. It reads this repo's .claude/settings.json for conflicts only.
+# No Claude Code command prints this data in a stable form.
 #
 # Usage: flow-plugins --status [--running <plugin-root>]
-#   --status   Print one line for each plugin with the value true in
-#              enabledPlugins:
+#   --status   Print one line for each plugin in the fixed list (flow@devkit,
+#              asd-ste100@devkit):
 #                ok <plugin@mkt> <sha12>
-#                missing <plugin@mkt>  fix: claude plugin install <plugin@mkt> --scope project
-#                stale <plugin@mkt> <installed12> <expected12>  fix: claude plugin update <plugin@mkt> --scope <scope>
+#                missing <plugin@mkt>  fix: claude plugin install <plugin@mkt> --scope user
+#                stale <plugin@mkt> <installed12> <expected12>  fix: claude plugin uninstall <plugin@mkt> --scope user && claude plugin install <plugin@mkt> --scope user
 #                unknown <plugin@mkt>
-#              An install counts when its scope is "project" or "local" and
-#              its projectPath is this repo, or when its scope is "user".
-#              <scope> is the scope of that install.
-#              "unknown" has three causes:
-#                - The marketplace gives no expected version.
-#                - This repo pins a marketplace ref
-#                  (extraKnownMarketplaces.<mkt>.source.ref) that is not
-#                  the ref of the shared marketplace checkout. Then the
-#                  checkout does not show the version that this repo
-#                  expects.
-#                - The marketplace.json of the marketplace does not list
-#                  the plugin.
-#              For the ref cause and the not-listed cause, stderr gives the
-#              reason in one line.
-#              A key that is not <name>@<name> (each name starts with a
-#              letter or digit) is skipped. stderr names it, with other
-#              characters changed to "?".
+#              Only a user-scope install counts.
+#              "unknown" has two causes: the marketplace gives no expected
+#              version, or its marketplace.json does not list the plugin.
+#              For the second cause, stderr gives the reason in one line.
+#              A repo that sets a project-level marketplace entry, pin, or
+#              plugin gets one conflict line for each cause:
+#                conflict marketplace devkit  fix: <jq command>
+#                conflict enabled <plugin@mkt>  fix: <jq command>
+#                conflict install <plugin@mkt> <scope>  fix: claude plugin uninstall <plugin@mkt> --scope <scope>
+#              <scope> is "project" or "local", for an install of this repo.
 #   --running  Also compare the running plugin with the expected version.
 #              <plugin-root> is CLAUDE_PLUGIN_ROOT. An installed plugin runs
 #              from .../cache/<mkt>/<plugin>/<sha12>. If the expected
@@ -41,19 +36,14 @@
 #              print:
 #                stale-running <plugin@mkt> <running12> <expected12>  fix: <fix>
 #              <fix> is "restart the session" when the install is already
-#              the expected version. Otherwise it is the update command for
-#              the scope of the install, or the install command when there
-#              is no install.
+#              the expected version. Otherwise it is the fix of the install.
 #              A root whose last name is not 12 hex characters (a
 #              --plugin-dir session), or whose parent names have other
 #              characters, is not compared.
 #
-# With no .claude/settings.json, or no enabled plugin in it, the script
-# prints nothing. It does not run the --running check either.
-#
 # Exit codes:
-#   0  No missing, stale, or stale-running line.
-#   1  One or more missing, stale, or stale-running lines.
+#   0  No missing, stale, stale-running, or conflict line.
+#   1  One or more missing, stale, stale-running, or conflict lines.
 #   2  Usage error, not in a git repo, no jq, a JSON file that the script
 #      cannot read or parse, or a marketplace checkout with a relative
 #      plugin source and a .git where "git rev-parse HEAD" fails. A
@@ -64,6 +54,8 @@
 set -euo pipefail
 
 prog="$(basename "$0")"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/lib/plugin-fix.sh"
 
 usage() {
     echo "Usage: ${prog} --status [--running <plugin-root>]" >&2
@@ -108,11 +100,8 @@ read_json() {
     printf '%s\n' "$out"
 }
 
-[ -f "$settings" ] || exit 0
-# A key with a newline would split into two lines below, so jq changes the
-# newline to "?". The name check then skips the key.
-keys="$(read_json "$settings" '(.enabledPlugins // {}) | to_entries[] | select(.value == true) | .key | gsub("[\n\r]"; "?")')"
-[ -n "$keys" ] || exit 0
+MKT="devkit"
+PLUGIN_KEYS="flow@devkit asd-ste100@devkit"
 
 tab="$(printf '\t')"
 # jq joins install fields with the unit separator. A tab is IFS whitespace,
@@ -128,29 +117,15 @@ is_hex12() {
 # substitution, which hides the error exit of its caller.
 
 # set_expected <plugin> <mkt>: set EXPECTED to the 12-character expected
-# version, or to "" when the marketplace gives none. Set REF_DIFF to the
-# repo ref when this repo pins a marketplace ref that is not the ref of the
-# shared checkout, else to "". Set NOT_LISTED to 1 when the marketplace.json
-# of the checkout does not list the plugin, else to "".
+# version, or to "" when the marketplace gives none. Set NOT_LISTED to 1 when
+# the marketplace.json of the checkout does not list the plugin, else to "".
 set_expected() {
-    local plugin="$1" mkt="$2" loc mjson row kind value sha="" want_ref have_ref
+    local plugin="$1" mkt="$2" loc mjson row kind value sha=""
     EXPECTED=""
-    REF_DIFF=""
     NOT_LISTED=""
     [ -f "$known" ] || return 0
     loc="$(read_json "$known" --arg m "$mkt" '.[$m].installLocation // empty')"
     [ -n "$loc" ] || return 0
-    # Claude Code keeps one checkout for each marketplace name. The last
-    # project that opens sets its ref, so the checkout can be at another
-    # ref than the one this repo pins.
-    want_ref="$(read_json "$settings" --arg m "$mkt" '.extraKnownMarketplaces[$m].source.ref // empty | tostring')"
-    if [ -n "$want_ref" ]; then
-        have_ref="$(read_json "$known" --arg m "$mkt" '.[$m].source.ref // empty | tostring')"
-        if [ "$want_ref" != "$have_ref" ]; then
-            REF_DIFF="$(printf '%s' "$want_ref" | tr -c 'A-Za-z0-9._/-' '?' | cut -c1-40)"
-            return 0
-        fi
-    fi
     mjson="${loc}/.claude-plugin/marketplace.json"
     [ -f "$mjson" ] || return 0
     # One jq call prints "<source type><TAB><value>". The value is the
@@ -190,14 +165,14 @@ set_expected() {
     fi
 }
 
-# set_install <key>: set INST_VERSION, INST_SHA, and INST_SCOPE for the
-# install that applies to this repo, or set all to "" when there is none. A
-# project or local install for this repo wins over a user install.
+# set_install <key>: set INST_VERSION, and INST_SHA for the user
+# install, or set all to "" when there is none. Set PROJ_SCOPE to "project" or
+# "local" when an install of this repo has that scope, else to "".
 set_install() {
     local key="$1" rows scope path version gitsha phys
     INST_VERSION=""
     INST_SHA=""
-    INST_SCOPE=""
+    PROJ_SCOPE=""
     [ -f "$installed" ] || return 0
     rows="$(read_json "$installed" --arg k "$key" \
         '(.plugins[$k] // [])[] | [(.scope // ""), (.projectPath // ""), (.version // ""), (.gitCommitSha // "")]
@@ -211,26 +186,20 @@ set_install() {
         case "$scope" in
             project | local)
                 phys="$(cd -P "$path" 2>/dev/null && pwd -P || printf '%s' "$path")"
-                if [ "$phys" = "$top" ]; then
-                    INST_VERSION="$version"
-                    INST_SHA="$gitsha"
-                    INST_SCOPE="$scope"
-                    return 0
-                fi
+                if [ "$phys" = "$top" ]; then PROJ_SCOPE="$scope"; fi
                 ;;
             user)
-                # Keep the first user install. A later project install for
-                # this repo replaces it.
+                # Keep the first user install.
                 if [ -z "$INST_VERSION" ]; then
                     INST_VERSION="$version"
                     INST_SHA="$gitsha"
-                    INST_SCOPE="user"
                 fi
                 ;;
         esac
     done <<EOF
 $rows
 EOF
+    return 0
 }
 
 # install_is_expected: the install from set_install is the EXPECTED version.
@@ -239,27 +208,40 @@ install_is_expected() {
 }
 
 name_re='^[A-Za-z0-9][A-Za-z0-9._-]*$'
-key_re='^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$'
 
 found=0
-while IFS= read -r key; do
-    # The key goes into a command that a person runs and into session
-    # context, so a key with other characters is not printed on stdout.
-    if ! [[ "$key" =~ $key_re ]]; then
-        echo "${prog}: skipped the enabledPlugins key $(printf '%s' "$key" | tr -c 'A-Za-z0-9._@-' '?' | cut -c1-80): not a <plugin>@<marketplace> name." >&2
-        continue
+
+if [ -f "$settings" ]; then
+    # Assign first: a failed read_json must end the script, and it cannot do
+    # that inside a test command.
+    has_mkt="$(read_json "$settings" '(.extraKnownMarketplaces // {}) | has("devkit")')"
+    if [ "$has_mkt" = "true" ]; then
+        echo "conflict marketplace ${MKT}  fix: $(settings_fix 'del(.extraKnownMarketplaces.devkit)')"
+        found=1
     fi
+fi
+
+for key in $PLUGIN_KEYS; do
     set_install "$key"
+    is_enabled=false
+    if [ -f "$settings" ]; then
+        is_enabled="$(read_json "$settings" --arg k "$key" '(.enabledPlugins // {})[$k] == true')"
+    fi
+    if [ "$is_enabled" = "true" ]; then
+        echo "conflict enabled ${key}  fix: $(settings_fix "del(.enabledPlugins[\"${key}\"])")"
+        found=1
+    fi
+    if [ -n "$PROJ_SCOPE" ]; then
+        echo "conflict install ${key} ${PROJ_SCOPE}  fix: claude plugin uninstall ${key} --scope ${PROJ_SCOPE}"
+        found=1
+    fi
     if [ -z "$INST_VERSION" ]; then
-        echo "missing ${key}  fix: claude plugin install ${key} --scope project"
+        echo "missing ${key}  fix: $(plugin_fix_cmd missing "$key")"
         found=1
         continue
     fi
     set_expected "${key%@*}" "${key#*@}"
-    if [ -n "$REF_DIFF" ]; then
-        echo "${prog}: ${key}: this repo pins marketplace ref ${REF_DIFF}, but the shared checkout has another ref. The expected version is not known." >&2
-        echo "unknown ${key}"
-    elif [ -n "$NOT_LISTED" ]; then
+    if [ -n "$NOT_LISTED" ]; then
         echo "${prog}: ${key}: the marketplace.json of ${key#*@} does not list ${key%@*}. The expected version is not known." >&2
         echo "unknown ${key}"
     elif [ -z "$EXPECTED" ]; then
@@ -267,12 +249,10 @@ while IFS= read -r key; do
     elif install_is_expected; then
         echo "ok ${key} ${EXPECTED}"
     else
-        echo "stale ${key} ${INST_VERSION} ${EXPECTED}  fix: claude plugin update ${key} --scope ${INST_SCOPE}"
+        echo "stale ${key} ${INST_VERSION} ${EXPECTED}  fix: $(plugin_fix_cmd stale "$key")"
         found=1
     fi
-done <<EOF
-$keys
-EOF
+done
 
 if [ -n "$running" ]; then
     run12="$(basename "$running")"
@@ -290,9 +270,9 @@ if [ -n "$running" ]; then
                 # copy, so an update changes nothing.
                 run_fix="restart the session"
             elif [ -z "$INST_VERSION" ]; then
-                run_fix="claude plugin install ${run_key} --scope project"
+                run_fix="$(plugin_fix_cmd missing "$run_key")"
             else
-                run_fix="claude plugin update ${run_key} --scope ${INST_SCOPE}"
+                run_fix="$(plugin_fix_cmd stale "$run_key")"
             fi
             echo "stale-running ${run_key} ${run12} ${EXPECTED}  fix: ${run_fix}"
             found=1
