@@ -86,7 +86,11 @@ time when you debug a failure.
 
 CI (`.github/workflows/self-test.yml`) also runs shellcheck, actionlint,
 yamllint, markdownlint, a JSON check, a check that each action is pinned to
-a full commit SHA, and `claude plugin validate`. CI uses shellcheck 0.11.0.
+a full commit SHA, `claude plugin validate`, and
+`.github/scripts/lint-flow-text.sh`. That script checks the flow command,
+agent and skill text for drift. The rules are in
+[docs/command-conventions.md](docs/command-conventions.md#text-lint).
+CI uses shellcheck 0.11.0.
 Install the same version locally, so local lint and CI lint give the same
 findings. Check it with `shellcheck --version`.
 

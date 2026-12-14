@@ -150,3 +150,21 @@ The commands are instructions for an agent. Use ASD-STE100 Strict: active
 voice, one instruction for each sentence, short sentences, no semicolons,
 and one word for one thing. Keep code identifiers, commands, and key names
 as they are.
+
+## Text lint
+
+`.github/scripts/lint-flow-text.sh` checks each `.md` file under
+`plugins/flow/commands`, `plugins/flow/agents` and `plugins/flow/skills`.
+The `lint` job of `self-test.yml` and the `lint` key run it. It finds
+drift before a session reads the text:
+
+| Rule | Finds |
+| --- | --- |
+| `retired-command` | `/flow:<name>` with no `commands/<name>.md`. A bare `/<name>` for a flow command, for example `/review-milestone`. The one exception is the status text `ready for /execute-plan`, which `flow-check-plan-state` matches. |
+| `old-path` | `Documents/Developer`. The folder moved to `~/Developer`. |
+| `emphasis-density` | More than 5 of `MUST`, `NEVER`, `ALWAYS`, `IMPORTANT` and `CRITICAL` for each 1000 words (`wc -w`), and more than 2 in the file. Current models over-apply text in capital letters. Write a plain instruction. |
+| `missing-script` | A `flow-<name>` script with no file in `plugins/flow/bin`. |
+| `missing-path` | A `${CLAUDE_PLUGIN_ROOT}/<path>` with no file under `plugins/flow`. A `references/<name>.md` with no file in `plugins/flow/skills/workflow/references`. |
+
+Each finding is one stderr line, `file:line: rule: text`. A new rule
+needs a case in `tests/scripts/test-lint-flow-text.sh`.
