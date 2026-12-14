@@ -131,23 +131,18 @@ previous edit was reverted or lost: flag them), and items not started.
 
 **If any item is marked `[x]` but the repo contradicts it**, ask the user
 with AskUserQuestion before you continue. Do not redo the item and do not
-trust the checkbox with no question. Ask about all such items in one round,
-as the `flow:workflow` skill, `references/review.md`, "Decision rounds",
-says:
+trust the checkbox with no question. Ask about all such items in one
+batched question, as the `flow:workflow` skill, `references/review.md`,
+"Decision rounds", says:
 
 - Collect every contradicted item before you ask.
-- Put one item in each question, and at most 4 questions in one
-  AskUserQuestion call. For more than 4 items, send the next call directly
-  after you get the answers.
-  Do no other work between the calls.
-- Question: "Plan says '`<item>`' is done, but I don't see it in `<file>`.
-  How should I proceed?"
-- Options: `Treat as not done, redo it`, `It's actually done — update the
-  checkbox, don't redo`, `Let me look myself first`. Put
-  `Treat as not done, redo it` first, with `(Recommended)` in its label.
-  Its description gives the reason.
+- Each line of the list: "`<item>` — marked done, not in `<file>`".
+- The recommended action is `Redo it`. The other actions are
+  `It is done — update the checkbox` and `Let me look myself first`.
+- The options are `Accept all recommended (Recommended)` and
+  `Accept, except`.
 
-Act on the answers only after the last call. If an answer is
+Act on the answers only after the call. If an answer is
 `Let me look myself first`, act on the other answers. Then stop and report
 that item to the user. Do not continue to Step 4.
 
@@ -325,23 +320,19 @@ Items that Step 5 fixed are already gone from the `ledger` file.
   Step 5 ("Ledger items"), or mark it N/A in Step 8. Proceed to Step 6.7.
 - **Exit 0, a line not in the plan** — offer it. Do not fix it with no
   question, and do not skip it with no record. Ask about all new items in
-  one round, as the `flow:workflow` skill, `references/review.md`,
-  "Decision rounds", says:
+  one batched question with AskUserQuestion, as the `flow:workflow` skill,
+  `references/review.md`, "Decision rounds", says:
   - Collect every new item before you ask.
-  - Put one item in each question, and at most 4 questions in one
-    AskUserQuestion call. For more than 4 items, send the next call
-    directly after you get the answers.
-    Do no other work between the calls.
-  - Each question states the file and the item text: "`<file>` has an open
-    cleanup-ledger item not in this plan: `<item text>`. Fix it in this
-    PR?"
-  - The options are `Fix now`, `Add to plan and fix now` and
-    `Leave for its own PR`. Put the recommended option first, with
-    `(Recommended)` in its label. Its description gives the reason.
-    Recommend `Fix now` only when the fix is small and stays in the plan's
-    files. Recommend `Add to plan and fix now` when the fix is larger.
+  - Each line of the list gives the file, the item text, and the
+    recommended action.
+  - The actions are `Fix now`, `Add to plan and fix now` and
+    `Leave for its own PR`. Recommend `Fix now` only when the fix is small
+    and stays in the plan's files. Recommend `Add to plan and fix now` when
+    the fix is larger.
+  - The options are `Accept all recommended (Recommended)` and
+    `Accept, except`.
 
-  Act on the answers only after the last call, in item order:
+  Act on the answers only after the call, in item order:
   - `Fix now` — fix it. Delete its line from the ledger file as in Step 5.
     Add the item to the plan's `## Ledger items` section as
     ``- [x] <item text> — `<path>` ``, word for word.
@@ -506,23 +497,20 @@ branch still has the same fingerprint.
 Scan the plan file. Each checklist item must be `[x]` or carry the N/A marker
 below. If any other item is `[ ]`, ask the user with AskUserQuestion. Do not
 decide yourself, even when the item looks unnecessary. Ask about all such
-items in one round, as the `flow:workflow` skill, `references/review.md`,
-"Decision rounds", says:
+items in one batched question, as the `flow:workflow` skill,
+`references/review.md`, "Decision rounds", says:
 
 - Collect every unchecked item before you ask.
-- Put one item in each question, and at most 4 questions in one
-  AskUserQuestion call. For more than 4 items, send the next call directly
-  after you get the answers.
-  Do no other work between the calls.
-- Question: "'`<item>`' is still unchecked. How should I handle it?"
-- Options: `Mark N/A with a reason` (only offer this when you can state why
-  it turned out unnecessary), `Do the work now`, `Let me look myself first`.
-  Put the recommended option first, with `(Recommended)` in its label. Its
-  description gives the reason. Recommend `Mark N/A with a reason` when you
-  can state why the item is unnecessary. Otherwise recommend
-  `Do the work now`.
+- Each line of the list gives the item and the recommended action.
+- The actions are `Mark N/A with a reason`, `Do the work now` and
+  `Let me look myself first`. Recommend `Do the work now`. Never recommend
+  `Mark N/A with a reason`: one click on `Accept all recommended` must not
+  drop planned work. Offer `Mark N/A with a reason` only when you can state
+  why the item is unnecessary.
+- The options are `Accept all recommended (Recommended)` and
+  `Accept, except`.
 
-Act on the answers only after the last call. If an answer is
+Act on the answers only after the call. If an answer is
 `Let me look myself first`, act on the other answers. Then stop and report
 that item to the user. Do not set the status line.
 
@@ -600,8 +588,8 @@ this command.
 - **Check the checklist before you trust it.** Step 3 runs every time.
 - **Update the plan file as each agent completes**, not in one batch.
 - **Never assume. Verify via code or ask.** Check objective facts directly.
-  Judgment calls go to AskUserQuestion, all in one round. The hand-off
-  (Step 9) is plain text, never a menu.
+  Judgment calls go to AskUserQuestion, in one batched question per list.
+  The hand-off (Step 9) is plain text, never a menu.
 - **Follow project conventions** from CLAUDE.md, the `standards` files, and
   the project's `.claude/rules/`.
 - **Never absorb a deviation** (Step 5, "Deviation rule").

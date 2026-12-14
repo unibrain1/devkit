@@ -329,7 +329,7 @@ each with the quoted issue/plan line — or "Spec: no issue found">
 **If there are Blocking items:**
 
 1. Do not fix a Blocking item that looks like a false positive. Ask about
-   all of them in the false-positive round (see "Blocking false positives"
+   all of them in the false-positive list (see "Blocking false positives"
    below).
 2. Fix each other Blocking item, and each item with the answer `Fix it`.
    Launch a `flow:software-developer` agent per file for non-trivial fixes,
@@ -339,24 +339,23 @@ each with the quoted issue/plan line — or "Spec: no issue found">
 4. Do NOT proceed until blocking items are resolved.
 
 **Decision rounds.** This step asks two lists of decisions: the Blocking
-false positives, then the Recommendation items. Ask each list in one round,
-as the `flow:workflow` skill, `references/review.md`, "Decision rounds",
-says:
+false positives and the Recommendation items. Ask one batched question for
+each list, both in one AskUserQuestion call, as the `flow:workflow` skill,
+`references/review.md`, "Decision rounds", says:
 
-- Collect every item of the list before you ask.
-- Ask with AskUserQuestion. Put one item in each question, and at most 4
-  questions in one call. For more than 4 items, send the next call directly
-  after the answers come back. Do no other work between the calls.
-- Put the recommended option first, with `(Recommended)` in its label. Its
-  description gives the reason.
-- Act on the answers only after the last call of the round, in item order.
+- Collect every item of both lists before you ask.
+- Each question is "Accept all recommended, except …?". Its text is a
+  numbered list, one item on each line, with a blank line between items.
+- The options are `Accept all recommended (Recommended)` and
+  `Accept, except`.
+- Act on the answers only after the call, in item order. Act on the
+  false-positive list first, because a `Fix it` answer adds a Blocking fix.
 
 **Blocking false positives.** Put each Blocking item that looks like a false
-positive in the false-positive round. Ask this round
-before the Recommendation round, because a `Fix it` answer adds a Blocking
-fix. Each question states the claim and the code, query or test result that
-contradicts it. The options are `False positive` and `Fix it`.
-After the last call of the round, act on each answer:
+positive in the false-positive list. Ask it in the same call as, and before,
+the Recommendation list. Each line states the claim and the code, query or
+test result that contradicts it, and the recommended action: `False
+positive` or `Fix it`. After the call, act on each answer:
 
 - **False positive** — no code change. Record the decision (see "Record each
   decision" below) as `False positive: <reason>`.
@@ -364,16 +363,18 @@ After the last call of the round, act on each answer:
 
 **If there are Recommendation items:**
 
-Ask all Recommendation items in one round. Each question has these parts:
+Ask all Recommendation items in one batched question. Each line of the list
+has these parts:
 
 1. The item (agent, file:line, suggestion).
-2. A one-line recommendation with a short pro and con for the other
-   options. The con of `Skip entirely` is the skip reason, unless the user
-   adds a note to the answer.
-3. The options for the item, from this table. Put the recommended option
-   first. Do not show an option that the table leaves out:
+2. The recommended action. Recommend `Skip entirely` only for an item that is
+   not a defect. Recommend the cheapest action that solves the
+   problem. If the user picks `Skip entirely`, the skip reason is the con of
+   that action, unless the user adds a note to the answer.
+3. The other actions for the item come from this table. Do not offer an
+   action that the table leaves out:
 
-   | Item | Options |
+   | Item | Actions |
    | --- | --- |
    | A `ledger` row | `Fix now`, `Keep in ledger`, `Skip entirely` |
    | A defect (a user or an operator can see a wrong result) | `Fix now`, `Cleanup ledger`, `New GitHub issue`, `Skip entirely` |
@@ -383,7 +384,7 @@ Ask all Recommendation items in one round. Each question has these parts:
    is absent, leave out `Cleanup ledger`. A finding that is not a defect is
    cleanup. It goes to the ledger, not to a new issue.
 
-After the last call, act on each answer in item order:
+After the call, act on each answer in item order:
 
 - **Fix now** — fix it. If the item is a `ledger` row, also delete its
   `- [ ]` line from the ledger file with the Edit tool. If that leaves its

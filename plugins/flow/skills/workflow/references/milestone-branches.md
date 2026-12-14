@@ -34,7 +34,7 @@ The script printed one or more mismatched issues. Do not go to Step 3 yet. Show 
 
 A "still has WIP prefix in release notes" line is never intended here. `/flow:review-milestone` Step 1 stops on it. Stop. Tell the user to type `/flow:finish-milestone <version>`.
 
-For each other line, ask whether the mismatch is intended, with AskUserQuestion. Put one line in each question, and at most 4 questions in one call. The options are `Intended` and `Not intended`. If every answer is `Intended`, go to Step 3. Otherwise stop.
+For the other lines, ask whether each mismatch is intended, in one batched question with AskUserQuestion, as the `flow:workflow` skill, `references/review.md`, "Decision rounds", says. Each line of the list gives the mismatch and the recommended action: `Intended` or `Not intended`. The options are `Accept all recommended (Recommended)` and `Accept, except`. Act on the answers only after the call. If every answer is `Intended`, go to Step 3. Otherwise stop.
 
 Do not fix the release notes here. Do not tell the user to fix them by hand and push. A hand push skips the verification, and the `sha:` line of the review marker no longer matches the branch. End with plain text: list the lines to fix in the "Issues Resolved" section of `NOTES_PATH`. Tell the user to run `/clear` and type `/flow:finish-milestone <version>`. Its Step 5.5 runs the same check and fixes the notes as a commit. Its Step 10 pushes and writes a new marker. Then the user types `/flow:review-milestone <version>` (it reuses the open PR), then `/flow:release-milestone <version>`.
 

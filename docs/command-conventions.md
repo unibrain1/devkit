@@ -89,12 +89,13 @@ Step 0b comes before each write command.
 - The hotfix procedure is the `flow:hotfix` skill.
 - Other commands: write `/flow:<name>`. `/commit` stays `/commit`.
 - A list of decisions for the user: the `flow:workflow` skill,
-  `references/review.md`, "Decision rounds", lists the steps that ask all
-  decisions in one round. Each of these steps cites that section. Some
-  older steps still ask about each item by itself. A new step with a list
-  of decisions uses the round rule. A step that you add or change to the
-  round rule cites the section, goes in its list, and gets a `bad_step`
-  line in `tests/commands/test-decision-rounds.sh`.
+  `references/review.md`, "Decision rounds", has two lists. A list of
+  items with a recommended action asks one batched question: "Accept all
+  recommended, except …?". A real choice (no option is better, or the
+  answer needs free text) gets its own question. A new step with a list of
+  decisions uses one of the two rules. It cites the section, goes in its
+  list, and gets a `bad_batched` or `bad_step` line in
+  `tests/commands/test-decision-rounds.sh`.
 
 ## Last step: report
 
