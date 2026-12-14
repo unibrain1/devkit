@@ -6,12 +6,16 @@
 # between commands of one issue.
 #
 # The test checks that:
-#   - SKILL.md and the CLAUDE.md flow block template state the in-issue
-#     rule, and the template is at rev 3 or later.
-#   - The in-issue hand-offs and the deviation re-approval text hold no
-#     /clear.
+#   - SKILL.md and claude-block.md state the in-issue rule, and the block is
+#     at rev 3 or later. The family templates and the devkit CLAUDE.md copy
+#     the block. The test-family-*.sh and test-flow-claude-block.sh tests
+#     compare them with claude-block.md, so this test does not.
+#   - These places hold no /clear or /compact advice: start-issue Step 10,
+#     execute-plan Step 9, the review-pr report, the commit-push-pr
+#     hand-offs, and the two deviation re-approval texts.
 #   - The in-issue rows of next-step.md say No in the /clear column.
-#   - The boundary advice stays.
+#   - The boundary advice stays: SKILL.md, claude-block.md, the start-issue
+#     context check, finish-issue Step 9, and two next-step.md rows.
 #
 # ROOT points the test at a copy of the repo.
 #
@@ -54,24 +58,19 @@ section() {
 }
 
 # no_clear_in_section <label> <file> <heading-line>: the section has no
-# /clear advice. The ban ("do not recommend `/clear`") may name /clear, so a
-# line with "recommend `/clear`" does not count.
+# /clear or /compact advice. The ban sentence names /clear. The sentence may
+# wrap across lines, so join the section into one line and delete only the
+# exact ban text first. Any other mention then fails the check.
 no_clear_in_section() {
     local text
     text="$(section "$2" "$3")"
     if [ -z "$text" ]; then
         fail "$1" "heading not found in ${2#"$ROOT"/}: $3"
-    elif printf '%s\n' "$text" | grep -vF 'recommend `/clear`' | grep -qF '/clear'; then
+    elif printf '%s\n' "$text" | tr '\n' ' ' | tr -s ' ' \
+        | sed -e 's/Do not recommend `\/clear` or `\/compact`//g' \
+              -e 's/Do not recommend `\/clear`//g' \
+        | grep -qE '/clear|/compact'; then
         fail "$1" "/clear found in ${2#"$ROOT"/}, $3"
-    else
-        pass "$1"
-    fi
-}
-
-# lacks <label> <fixed-text> <file>
-lacks() {
-    if grep -qF -- "$2" "$3" 2>/dev/null; then
-        fail "$1" "found in ${3#"$ROOT"/}: $2"
     else
         pass "$1"
     fi
@@ -98,14 +97,14 @@ no_clear_in_section "found deviation text has no /clear" \
     "$REF/found-branches.md" '## found Step 4: Deviation'
 no_clear_in_section "execute-plan deviation text has no /clear" \
     "$REF/execute-plan-branches.md" '## execute-plan Step 5: Deviation rule'
+no_clear_in_section "review-pr report has no /clear" \
+    "$CMD/review-pr.md" '## Last step: Report'
 has "review-pr names commit-push-pr next" \
     'Next command: `/flow:commit-push-pr`.' "$CMD/review-pr.md"
-lacks "review-pr has no /clear before commit-push-pr" \
-    'Next command: `/clear`' "$CMD/review-pr.md"
+no_clear_in_section "commit-push-pr has no /clear" \
+    "$CMD/commit-push-pr.md" '## Your task'
 has "commit-push-pr names address-pr-comments after CI" \
     'to post, then type `/flow:address-pr-comments`.' "$CMD/commit-push-pr.md"
-lacks "commit-push-pr has no /clear before address-pr-comments" \
-    'to post, run `/clear`' "$CMD/commit-push-pr.md"
 
 # The in-issue rows of next-step.md say No.
 for row in \
