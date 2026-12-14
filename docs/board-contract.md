@@ -19,7 +19,7 @@ milestone.
 
 Each row has its own work in progress (WIP) limit. The limit counts the
 cards in Doing. In the Ideas row, the limit counts the ideas in Shaping. A
-card that waits on a date does not count.
+card that has a start date in the future does not count.
 
 ## Columns and their GitHub state
 
@@ -50,7 +50,7 @@ to Live.
 
 ## Dates
 
-An issue or a milestone can wait on a date. Put one line in its
+An issue or a milestone can have a start date. Put one line in its
 description:
 
 ```text
@@ -75,8 +75,9 @@ note.
 
 - `plan-milestone` makes one milestone, the next one. It does not make
   later milestones.
-- `groom-backlog` takes an issue out of To decide: it sets a milestone, or
+- `groom-backlog` removes an issue from To decide: it sets a milestone, or
   removes `triage` to make a one-off task, or closes the issue.
 - The issue branch name starts with `issue/`. The board finds Doing by it.
-- `release-milestone` closes the milestone. In a `push` repo it makes a
-  draft release.
+- `release-milestone` closes the milestone. With `release: draft` it makes
+  a draft release. A `push` repo needs this setting. See the `release` row
+  in [project-md.md](project-md.md).

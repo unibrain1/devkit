@@ -85,7 +85,8 @@ for key in $REQUIRED_KEYS; do
     esac
 done
 
-# A wrong deploy_on value would put the repo on the wrong board path, so it is an error.
+# A wrong deploy_on value sends the repo down the wrong board path.
+# Count it as a problem.
 # Exit 1 of flow-project-fact means the optional key is absent. Any other
 # exit code is a real failure and must not pass as "absent".
 fact_rc=0

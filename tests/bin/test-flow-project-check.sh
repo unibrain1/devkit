@@ -64,6 +64,10 @@ project_md_write "$REPO" 'test: `t`' 'lint: `l`' 'deploy_on: `release`'
 check "deploy_on with a bad value exits 1" 1 "deploy_on is 'release'"
 check "bad deploy_on names the allowed values" 1 "Allowed values: merge image push."
 
+# An empty value is not an absent key. It must not fall back to merge.
+project_md_write "$REPO" 'test: `t`' 'lint: `l`' 'deploy_on: ``'
+check "empty deploy_on exits 1" 1 "deploy_on is ''"
+
 project_md_write "$REPO" 'test: `t`' 'lint: `l`' 'deploy_ons: `merge`'
 check "typo deploy_ons names deploy_on" 1 "Did you mean 'deploy_on'?"
 
@@ -154,6 +158,8 @@ check_deploy_on_docs() {
 }
 check_deploy_on_docs "$REAL_REPO/docs/board-contract.md" "$REAL_REPO/docs/project-md.md"
 
+# Acceptance criterion 1 of #211: the Code row names the card for a major
+# dependency update. The grep breaks if the table wording changes.
 if grep -qE '^\| Code \|.*major dependency update' "$REAL_REPO/docs/board-contract.md"; then
     pass "board contract Code row has a major dependency update card"
 else
