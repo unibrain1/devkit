@@ -17,10 +17,10 @@ plugin_fix_cmd() {
     esac
 }
 
-# settings_fix <jq filter>: the command that removes keys from the repo's
-# .claude/settings.json.
+# settings_fix <file> <jq filter>: the command that removes keys from a repo
+# settings file. Callers pass a fixed file name and a fixed filter only.
 settings_fix() {
-    printf "jq '%s' .claude/settings.json > .claude/settings.json.new && mv .claude/settings.json.new .claude/settings.json" "$1"
+    printf "jq '%s' %s > %s.new && mv %s.new %s" "$2" "$1" "$1" "$1" "$1"
 }
 
 # plugin_update_line <marketplace> <fix>...: one line that refreshes the

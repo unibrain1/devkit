@@ -87,7 +87,7 @@ rerun_exit2_fails() {
 }
 reports_conflict_without_fix() {
     [[ "$(section "$1" "$STEP7")" \
-        == *'For each `conflict` line, tell the user:'*'Show the `fix:` command of the line. Do not run it.'*'Add each conflict to the report.'* ]]
+        == *'For each `conflict` line other than `conflict source`, tell the user:'*'For `conflict source`,'*'Show the `fix:` text of the line. Do not run it.'*'Add each conflict to the report.'* ]]
 }
 settings_has_no_enabled_plugins() {
     local text sentence='It has no marketplace entry and no `enabledPlugins`: the plugins install at user level (Step 7).'

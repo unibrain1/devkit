@@ -19,8 +19,9 @@
 # Exit codes:
 #   0  `stable` is at <commit> now, or was before.
 #   1  `stable` is not an ancestor of <commit>. Nothing changed.
-#   2  Usage error, an unknown commit, or origin cannot be read. A failed
-#      git push or git fetch exits with the code of git.
+#   2  Usage error, an unknown commit, no jq, a marketplace.json that cannot
+#      be parsed, origin cannot be read or fetched, or git merge-base failed.
+#   Other  A failed git push exits with the code of git.
 
 set -euo pipefail
 
@@ -36,7 +37,21 @@ if ! sha="$(git rev-parse --verify --quiet "${1}^{commit}")"; then
     exit 2
 fi
 
-if ! git show "${sha}:.claude-plugin/marketplace.json" 2>/dev/null | jq -e '.name == "devkit"' >/dev/null 2>&1; then
+# A missing file is a normal skip. A file that cannot be parsed is an error:
+# a skip there would leave a devkit release off `stable` with no warning.
+if ! git cat-file -e "${sha}:.claude-plugin/marketplace.json" 2>/dev/null; then
+    echo "${sha} has no .claude-plugin/marketplace.json named devkit. Skip."
+    exit 0
+fi
+if ! command -v jq >/dev/null 2>&1; then
+    echo "${prog}: jq is not installed." >&2
+    exit 2
+fi
+if ! mkt_name="$(git show "${sha}:.claude-plugin/marketplace.json" | jq -r '.name // empty')"; then
+    echo "${prog}: cannot parse .claude-plugin/marketplace.json at ${sha}." >&2
+    exit 2
+fi
+if [ "$mkt_name" != "devkit" ]; then
     echo "${sha} has no .claude-plugin/marketplace.json named devkit. Skip."
     exit 0
 fi
@@ -58,10 +73,19 @@ if [ -n "$remote_sha" ]; then
             exit 2
         }
     fi
-    if ! git merge-base --is-ancestor "$remote_sha" "$sha"; then
-        echo "${prog}: stable (${remote_sha}) is not an ancestor of ${sha}. Not moving it. Check the release commit." >&2
-        exit 1
-    fi
+    ancestor_rc=0
+    git merge-base --is-ancestor "$remote_sha" "$sha" || ancestor_rc=$?
+    case "$ancestor_rc" in
+        0) ;;
+        1)
+            echo "${prog}: stable (${remote_sha}) is not an ancestor of ${sha}. Not moving it. Check the release commit." >&2
+            exit 1
+            ;;
+        *)
+            echo "${prog}: git merge-base failed (exit ${ancestor_rc}) for ${remote_sha} and ${sha}." >&2
+            exit 2
+            ;;
+    esac
 fi
 
 git push origin "${sha}:refs/heads/stable"

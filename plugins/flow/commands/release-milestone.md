@@ -247,9 +247,10 @@ Display:
 - After `A person reviewed the PR — continue` in Step 2: "CI review: none
   (self-review limit). A person reviewed the PR."
 - Remind: "This will merge the PR, delete the `milestone/<version>` branch,
-  create a tag, push to origin, and create a GitHub release." In a
-  marketplace repo (devkit), add: "It also moves the `stable` branch to the
-  release commit." Then add the merge method and the release case:
+  create a tag, push to origin, and create a GitHub release." In the devkit
+  repo (its `marketplace.json` is named `devkit`), add: "It also moves the
+  `stable` branch to the release commit." Then add the merge method and the
+  release case:
   - Merge method: squash if `main` requires linear history. Else a merge
     commit. The script chooses the method in Step 6 and prints it.
   - Release, **publish** case: "The release is published and marked
@@ -313,7 +314,7 @@ Release <version> created
 - GitHub Release (<published, Latest | draft>): <URL>
 - Merge method: <squash | merge commit>
 - Tag: <version> → <merge-commit>
-- stable: <version> → <merge-commit> (marketplace repo only; otherwise omit)
+- stable: <version> → <merge-commit> (devkit repo only; otherwise omit)
 - Milestone: closed
 - Branch: milestone/<version> deleted
 ```

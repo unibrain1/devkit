@@ -30,7 +30,7 @@ export GIT_AUTHOR_EMAIL="test-move-stable@localhost"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
 export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 
-# setup_case <name> [nomarket|othermarket]
+# setup_case <name> [nomarket|othermarket|badmarket]
 # Sets ORIGIN and WORK. WORK has one commit C1 on main, pushed. C1 has a
 # marketplace.json named devkit unless the second argument is "nomarket" (no
 # file) or "othermarket" (a file with another name).
@@ -49,6 +49,8 @@ setup_case() {
             mkdir -p .claude-plugin
             if [ "${2:-}" = "othermarket" ]; then
                 echo '{"name": "other"}' > .claude-plugin/marketplace.json
+            elif [ "${2:-}" = "badmarket" ]; then
+                echo '{ not json' > .claude-plugin/marketplace.json
             else
                 echo '{"name": "devkit"}' > .claude-plugin/marketplace.json
             fi
@@ -168,6 +170,12 @@ setup_case othermarket othermarket
 C1="$(git -C "$WORK" rev-parse HEAD)"
 run_move "$C1"
 check "marketplace.json named other -> skip, exit 0, nothing pushed" 0 "" "named devkit"
+
+# --- marketplace.json that does not parse --------------------------------
+setup_case badmarket badmarket
+C1="$(git -C "$WORK" rev-parse HEAD)"
+run_move "$C1"
+check "marketplace.json does not parse -> exit 2, nothing pushed" 2 "" "cannot parse"
 
 # --- origin unreadable -----------------------------------------------------
 setup_case noorigin

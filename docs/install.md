@@ -207,7 +207,7 @@ claude plugin marketplace update devkit && claude plugin uninstall flow@devkit -
 When `asd-ste100@devkit` is also stale, the chain adds its uninstall and
 install in the same way. The line reinstalls a stale plugin, because
 `claude plugin update` misses a new SHA when the version label stays the
-same (`asd-ste100` 0.4.1). If only the running copy is old and the
+same. If only the running copy is old and the
 install is current, the fix is `restart the session`.
 
 A repo must not set the marketplace entry, a `ref`, or these plugins. If
@@ -224,9 +224,11 @@ conflict. Uninstall it with the scope that the line names.
 
 ## Move to the user-level model
 
-A repo that has the old project-level keys moves to the user-level
-model after `/flow:release-milestone v1.7.0` moves `stable`. Before that
-release, `stable` is at v1.6.0. Do the one-time machine step in
+This is a one-time move for the repos that used flow before v1.7.0
+(December 2026). Delete this section when each repo has moved. A repo
+that has the old project-level keys moves after
+`/flow:release-milestone v1.7.0` moves `stable` to v1.7.0. Do the
+one-time machine step in
 [Choose the plugins](#choose-the-plugins) first. Then move the repos in
 this order:
 
@@ -239,8 +241,8 @@ For each repo:
 
 1. Remove the project-level keys. Use the `fix:` command that
    `flow-plugins --status` or `/flow:setup --check` prints, or edit
-   `.claude/settings.json` by hand. Registry pins a tag in its project
-   settings today. Remove its entry in the same step.
+   `.claude/settings.json` by hand. A repo that pins a tag (Registry, in
+   December 2026) removes its entry in the same step.
 2. Commit the change on a branch.
 3. Run `/flow:setup --check`. No `conflict` or `flow:` line must stay.
 4. Open a new session. Check that no `flow:` line prints.

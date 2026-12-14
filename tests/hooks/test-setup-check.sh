@@ -151,15 +151,22 @@ write_install "$HEAD12" "$ASD12"
 mkdir -p .claude
 printf '{"enabledPlugins": {"flow@devkit": true}}\n' > .claude/settings.json
 check "conflict enabled -> conflict sentence" \
-    "flow: this repo sets the plugin install in .claude/settings.json (conflict enabled flow@devkit). Run /flow:setup --check."
+    "flow: the plugin install has conflicts (conflict enabled flow@devkit). Run /flow:setup --check."
 jq -n '{extraKnownMarketplaces: {devkit: {source: {source: "github", repo: "unibrain1/devkit", ref: "v1.0.0"}}}, enabledPlugins: {"asd-ste100@devkit": true}}' \
     > .claude/settings.json
 check "conflict marketplace and enabled -> both named in one sentence" \
-    "flow: this repo sets the plugin install in .claude/settings.json (conflict marketplace devkit, conflict enabled asd-ste100@devkit). Run /flow:setup --check."
+    "flow: the plugin install has conflicts (conflict marketplace devkit, conflict enabled asd-ste100@devkit). Run /flow:setup --check."
 write_install "$OLD12" "$ASD12"
 check "conflict marketplace and stale plugin -> conflict only, no install line" \
-    "flow: this repo sets the plugin install in .claude/settings.json (conflict marketplace devkit, conflict enabled asd-ste100@devkit). Run /flow:setup --check."
+    "flow: the plugin install has conflicts (conflict marketplace devkit, conflict enabled asd-ste100@devkit). Run /flow:setup --check."
 rm -f .claude/settings.json
+write_install "$HEAD12" "$ASD12"
+# The machine devkit entry is on main: a conflict, and no install line.
+jq -n --arg l "$MKT" '{devkit: {source: {source: "github", repo: "unibrain1/devkit", ref: "main"}, installLocation: $l}}' > "$PLUGINS/known_marketplaces.json"
+write_install "$OLD12" "$ASD12"
+check "machine entry on main, stale plugin -> conflict source only" \
+    "flow: the plugin install has conflicts (conflict source devkit). Run /flow:setup --check."
+jq -n --arg l "$MKT" '{devkit: {source: {source: "github", repo: "unibrain1/devkit", ref: "stable"}, installLocation: $l}}' > "$PLUGINS/known_marketplaces.json"
 write_install "$HEAD12" "$ASD12"
 
 # --- Silent paths -----------------------------------------------------------

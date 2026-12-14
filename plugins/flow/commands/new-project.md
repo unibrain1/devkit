@@ -227,8 +227,9 @@ For `ios-app`, read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/new-projec
      remove them. Stop.
    - Any other exit code is an error. Show the output. Stop.
 7. For `other`, write `.claude/project.md` with the approved content.
-   Then run `flow-project-check --no-plugin-gate`. If it fails, show the error and fix the
-   file with the user.
+   Then run `flow-project-check --no-plugin-gate`. If it fails, show the
+   error and fix the file with the user. This command passes
+   `--no-plugin-gate`, because Step 13 checks the plugins itself.
 
 When this command stops after Step 6, tell the user that the GitHub repo
 exists and has no commit.

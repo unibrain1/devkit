@@ -35,6 +35,8 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
 
 1. Run `flow-project-fact --file`. Then check if that file exists.
 2. If it exists, run `flow-project-check --no-plugin-gate`. Keep its output for the report.
+   This command passes `--no-plugin-gate` at each call, because Step 7
+   fixes the plugins.
 3. Run `flow-claude-block --status`. Keep the output.
 4. Run `flow-labels --missing`. Keep the list of missing labels.
 5. Run `flow-baseline --status`. Keep the `missing` and `different` lines.
@@ -62,8 +64,11 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
      the plugin. Report it with the fix in the line. If the fix is
      `restart the session`, Step 7 runs no command for it.
    - A `conflict` line means that this repo sets the plugin install, a
-     marketplace entry, or a `ref` pin in `.claude/settings.json`, or has a
-     project-level install. Report it as a conflict. Step 7 shows the fix.
+     marketplace entry, or a `ref` pin in `.claude/settings.json` or
+     `.claude/settings.local.json`, or has a project-level install. A
+     `conflict source` line means that the machine's `devkit` entry is
+     missing or is not `unibrain1/devkit` on `stable`. Report it as a
+     conflict. Step 7 shows the fix.
 7. Run `flow-machine-check`. Keep its lines. Do not stop for a line. A
    step that needs the missing tool is skipped, with the reason.
    - Exit 0: no needed tool is missing. An `optional` line is not a
@@ -214,12 +219,14 @@ Do this step only if Step 2 found a `missing` line, a `stale` line, a
    not from the exit code of the command. An install that failed shows as
    `missing` or `stale` again. If this run exits 2, or with an exit code
    that is not 0 or 1, show its stderr. Record the plugins as failed.
-5. For each `conflict` line, tell the user: "This repo sets the plugin
-   install in `.claude/settings.json` (or has a project-level install).
-   The plugins install at user level on `stable`, so a project entry or
-   pin makes the machine use the last ref that a project set." Show the
-   `fix:` command of the line. Do not run it. The user runs it, or types
-   `Other` to ask for help. Add each conflict to the report.
+5. For each `conflict` line other than `conflict source`, tell the user:
+   "This repo sets the plugin install in a repo settings file (or has a
+   project-level install). The plugins install at user level on `stable`, so
+   a project entry or pin makes the machine use the last ref that a project
+   set." For `conflict source`, tell the user that the machine's `devkit`
+   entry must be `unibrain1/devkit` on `stable`, as `docs/install.md` says.
+   Show the `fix:` text of the line. Do not run it. The user runs it, or
+   types `Other` to ask for help. Add each conflict to the report.
 6. Tell the user to run `/reload-plugins`. The plugins load after it.
 
 ## Step 7b: Set the repo secret and the repo settings

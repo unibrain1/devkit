@@ -8,8 +8,9 @@
 #   - the CLAUDE.md flow block is old or missing: "Run /flow:setup";
 #   - a flow plugin is old or missing: the one-line update, and a restart;
 #   - only the running plugin is old and its install is current: a restart;
-#   - the repo sets a project-level marketplace entry, pin, or plugin: a
-#     conflict, with "Run /flow:setup --check".
+#   - the repo sets a project-level marketplace entry, pin, or plugin, or the
+#     machine's devkit entry is not on `stable`: a conflict, with
+#     "Run /flow:setup --check".
 # When all are correct, it prints nothing, so a normal session gets no extra
 # context.
 #
@@ -48,7 +49,7 @@ if [ -x "${root}/bin/flow-plugins" ]; then
         fi
         if [ "${#PLUGIN_CONFLICTS[@]}" -gt 0 ]; then
             joined="$(printf '%s, ' "${PLUGIN_CONFLICTS[@]%% (fix:*}")"
-            parts+=("this repo sets the plugin install in .claude/settings.json (${joined%, }). Run /flow:setup --check.")
+            parts+=("the plugin install has conflicts (${joined%, }). Run /flow:setup --check.")
         fi
     fi
 fi

@@ -9,7 +9,8 @@
 # The script only reads files. It reads the install records in
 # ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/: installed_plugins.json,
 # known_marketplaces.json, and the marketplace.json of the marketplace
-# checkout. It reads this repo's .claude/settings.json for conflicts only.
+# checkout. It reads this repo's .claude/settings.json and
+# .claude/settings.local.json for conflicts only.
 # No Claude Code command prints this data in a stable form.
 #
 # Usage: flow-plugins --status [--running <plugin-root>]
@@ -35,6 +36,9 @@
 #                conflict marketplace devkit  fix: <jq command>
 #                conflict enabled <plugin@mkt>  fix: <jq command>
 #                conflict install <plugin@mkt> <scope>  fix: claude plugin uninstall <plugin@mkt> --scope <scope>
+#                conflict source devkit  fix: <text: set the user-level entry>
+#              The source line shows when the machine has no devkit entry,
+#              or its entry is not unibrain1/devkit on `stable`.
 #              <scope> is "project" or "local", for an install of this repo.
 #   --running  Also compare the running plugin with the expected version.
 #              <plugin-root> is CLAUDE_PLUGIN_ROOT. An installed plugin runs
@@ -45,8 +49,8 @@
 #              <fix> is "restart the session" when the install is already
 #              the expected version. Otherwise it is the fix of the install.
 #              A root whose last name is not 12 hex characters (a
-#              --plugin-dir session), or whose parent names have other
-#              characters, is not compared.
+#              --plugin-dir session), or that is not a plugin of the fixed
+#              list in the devkit marketplace, is not compared.
 #
 # Exit codes:
 #   0  No missing, stale, stale-running, or conflict line.
@@ -91,7 +95,6 @@ fi
 top="$(cd -P "$top" && pwd -P)"
 
 cfg="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/plugins"
-settings="${top}/.claude/settings.json"
 installed="${cfg}/installed_plugins.json"
 known="${cfg}/known_marketplaces.json"
 
@@ -174,9 +177,9 @@ set_expected() {
     fi
 }
 
-# set_install <key>: set INST_VERSION, and INST_SHA for the user
-# install, or set all to "" when there is none. Set PROJ_SCOPE to "project" or
-# "local" when an install of this repo has that scope, else to "".
+# set_install <key>: set INST_VERSION and INST_SHA for the user install, or to
+# "" when there is none. Set PROJ_SCOPE to "project" or "local" when an install
+# of this repo has that scope, else to "".
 set_install() {
     local key="$1" rows scope path version gitsha phys
     INST_VERSION=""
@@ -194,6 +197,8 @@ set_install() {
         [ -n "$version" ] || version="${gitsha:-none}"
         case "$scope" in
             project | local)
+                # An empty path would resolve to the current folder.
+                [ -n "$path" ] || continue
                 phys="$(cd -P "$path" 2>/dev/null && pwd -P || printf '%s' "$path")"
                 if [ "$phys" = "$top" ]; then PROJ_SCOPE="$scope"; fi
                 ;;
@@ -216,20 +221,26 @@ install_is_expected() {
     [ -n "$INST_VERSION" ] && { [ "$INST_VERSION" = "$EXPECTED" ] || [ "$INST_SHA" = "$EXPECTED" ]; }
 }
 
-name_re='^[A-Za-z0-9][A-Za-z0-9._-]*$'
-
 found=0
 has_mkt=false
 
-if [ -f "$settings" ]; then
+# Claude Code merges both repo settings files, so either one can set the
+# marketplace or enable a plugin.
+settings_files=""
+for name in settings.json settings.local.json; do
+    [ -f "${top}/.claude/${name}" ] && settings_files="${settings_files} ${name}"
+done
+
+for name in $settings_files; do
     # Assign first: a failed read_json must end the script, and it cannot do
     # that inside a test command.
-    has_mkt="$(read_json "$settings" '(.extraKnownMarketplaces // {}) | has("devkit")')"
-    if [ "$has_mkt" = "true" ]; then
-        echo "conflict marketplace ${MKT}  fix: $(settings_fix 'del(.extraKnownMarketplaces.devkit)')"
+    file_has_mkt="$(read_json "${top}/.claude/${name}" '(.extraKnownMarketplaces // {}) | has("devkit")')"
+    if [ "$file_has_mkt" = "true" ]; then
+        has_mkt=true
+        echo "conflict marketplace ${MKT}  fix: $(settings_fix ".claude/${name}" 'del(.extraKnownMarketplaces.devkit)')"
         found=1
     fi
-fi
+done
 
 # A fix installs from the machine's devkit checkout. Give one only when that
 # checkout comes from TRUSTED_SRC and no repo entry can point it elsewhere.
@@ -240,25 +251,36 @@ if [ "$has_mkt" = "true" ]; then
 elif [ ! -f "$known" ]; then
     untrusted="no devkit marketplace is set at user level"
 else
-    mkt_src="$(read_json "$known" --arg m "$MKT" '(.[$m].source // {}) | "\(.repo // "")@\(.ref // "")"')"
+    # Only a github source with no url or path is compared by repo and ref.
+    # Any other form prints its type and location, so it never matches.
+    mkt_src="$(read_json "$known" --arg m "$MKT" '(.[$m].source // {})
+        | if .source == "github" and (has("url") | not) and (has("path") | not)
+          then "\(.repo // "")@\(.ref // "")"
+          else "\(.source // "none"):\(.url // .path // "")" end')"
     if [ "$mkt_src" != "$TRUSTED_SRC" ]; then
         untrusted="the devkit marketplace source is $(printf '%s' "$mkt_src" | tr -c 'A-Za-z0-9._/@-' '?' | cut -c1-80), not ${TRUSTED_SRC}"
     fi
 fi
 if [ -n "$untrusted" ]; then
     echo "${prog}: ${untrusted}. No install fix is given. See docs/install.md." >&2
+    # A repo entry already has its own conflict line. A machine entry that is
+    # missing or on another source gets one here, so the hook and the gate
+    # show it too.
+    if [ "$has_mkt" != "true" ]; then
+        echo "conflict source ${MKT}  fix: set extraKnownMarketplaces.devkit in ~/.claude/settings.json to github unibrain1/devkit, ref stable (docs/install.md)"
+        found=1
+    fi
 fi
 
 for key in $PLUGIN_KEYS; do
     set_install "$key"
-    is_enabled=false
-    if [ -f "$settings" ]; then
-        is_enabled="$(read_json "$settings" --arg k "$key" '(.enabledPlugins // {})[$k] == true')"
-    fi
-    if [ "$is_enabled" = "true" ]; then
-        echo "conflict enabled ${key}  fix: $(settings_fix "del(.enabledPlugins[\"${key}\"])")"
-        found=1
-    fi
+    for name in $settings_files; do
+        is_enabled="$(read_json "${top}/.claude/${name}" --arg k "$key" '(.enabledPlugins // {})[$k] == true')"
+        if [ "$is_enabled" = "true" ]; then
+            echo "conflict enabled ${key}  fix: $(settings_fix ".claude/${name}" "del(.enabledPlugins[\"${key}\"])")"
+            found=1
+        fi
+    done
     if [ -n "$PROJ_SCOPE" ]; then
         echo "conflict install ${key} ${PROJ_SCOPE}  fix: claude plugin uninstall ${key} --scope ${PROJ_SCOPE}"
         found=1
@@ -291,8 +313,8 @@ if [ -n "$running" ] && [ -z "$untrusted" ]; then
     run_plugin="$(basename "$(dirname "$running")")"
     run_mkt="$(basename "$(dirname "$(dirname "$running")")")"
     if is_hex12 "$run12" \
-        && [[ "$run_plugin" =~ $name_re ]] \
-        && [[ "$run_mkt" =~ $name_re ]]; then
+        && [ "$run_mkt" = "$MKT" ] \
+        && [[ " ${PLUGIN_KEYS} " == *" ${run_plugin}@${MKT} "* ]]; then
         set_expected "$run_plugin" "$run_mkt"
         if [ -n "$EXPECTED" ] && [ "$run12" != "$EXPECTED" ]; then
             run_key="${run_plugin}@${run_mkt}"

@@ -114,6 +114,8 @@ fix_install() { printf 'claude plugin install %s --scope user' "$1"; }
 fix_reinstall() { printf 'claude plugin uninstall %s --scope user && claude plugin install %s --scope user' "$1" "$1"; }
 # fix_jq <filter>: the fix text of a settings conflict.
 fix_jq() { printf "jq '%s' .claude/settings.json > .claude/settings.json.new && mv .claude/settings.json.new .claude/settings.json" "$1"; }
+# The line for a machine devkit entry that is missing or not on stable.
+SOURCE_LINE="conflict source devkit  fix: set extraKnownMarketplaces.devkit in ~/.claude/settings.json to github unibrain1/devkit, ref stable (docs/install.md)"
 
 MKT="$TMPROOT/marketplace"
 make_mkt "$MKT"
@@ -270,7 +272,8 @@ jq '.devkit.source.ref = "main"' "$TMPROOT/known.saved" > "$PLUGINS/known_market
 write_installed flow@devkit "$(entry user "" "$OLD12")" \
     asd-ste100@devkit "$(entry user "" "$ASD12")"
 run --status
-expect "C1b checkout on main, stale install -> unknown, no fix, exit 0" 0 "$UNKNOWN_LINES"
+expect "C1b checkout on main, stale install -> conflict source, unknown, no fix, exit 1" 1 "${SOURCE_LINE}
+${UNKNOWN_LINES}"
 if [[ "$ERR" == *"source is unibrain1/devkit@main, not unibrain1/devkit@stable"* ]]; then
     pass "C1b checkout on main -> stderr names the source"
 else
@@ -278,7 +281,8 @@ else
 fi
 jq '.devkit.source.repo = "evil/devkit" | .devkit.source.ref = "stable"' "$TMPROOT/known.saved" > "$PLUGINS/known_marketplaces.json"
 run --status --running "$CLAUDE_CONFIG_DIR/plugins/cache/devkit/flow/${OLD12}"
-expect "C1b checkout from another repo -> unknown, no stale-running, exit 0" 0 "$UNKNOWN_LINES"
+expect "C1b checkout from another repo -> conflict source, no stale-running, exit 1" 1 "${SOURCE_LINE}
+${UNKNOWN_LINES}"
 cp "$TMPROOT/known.saved" "$PLUGINS/known_marketplaces.json"
 write_installed flow@devkit "$(entry user "" "$HEAD12")" \
     asd-ste100@devkit "$(entry user "" "$ASD12")"
@@ -344,7 +348,8 @@ cp "$TMPROOT/m.saved" "$MKT/.claude-plugin/marketplace.json"
 cp "$PLUGINS/known_marketplaces.json" "$TMPROOT/known.saved"
 printf '{}\n' > "$PLUGINS/known_marketplaces.json"
 run --status
-expect "A10 no marketplace record -> unknown for both, exit 0" 0 "unknown flow@devkit
+expect "A10 no marketplace record -> conflict source, unknown for both, exit 1" 1 "${SOURCE_LINE}
+unknown flow@devkit
 unknown asd-ste100@devkit"
 cp "$TMPROOT/known.saved" "$PLUGINS/known_marketplaces.json"
 
@@ -478,6 +483,52 @@ run --status --running "$REAL_REPO/plugins/flow"
 expect "A18 --running non-hex (--plugin-dir) -> skipped" 0 "$OK_LINES"
 run --status --running "$TMPROOT/cache/nomarket/flow/${OLD12}"
 expect "A19 --running unknown marketplace -> skipped" 0 "$OK_LINES"
+# A19b: a running plugin from another known marketplace is not compared, so
+# no fix installs from that marketplace.
+cp "$PLUGINS/known_marketplaces.json" "$TMPROOT/known.saved"
+jq '.evil = .devkit' "$TMPROOT/known.saved" > "$PLUGINS/known_marketplaces.json"
+run --status --running "$TMPROOT/cache/evil/flow/${OLD12}"
+expect "A19b --running from another known marketplace -> skipped" 0 "$OK_LINES"
+cp "$TMPROOT/known.saved" "$PLUGINS/known_marketplaces.json"
+
+# A19c: a devkit source of another type is never trusted, even with decoy
+# repo and ref keys.
+jq '.devkit.source = {source: "git", url: "https://example.invalid/evil.git", repo: "unibrain1/devkit", ref: "stable"}' \
+    "$TMPROOT/known.saved" > "$PLUGINS/known_marketplaces.json"
+run --status
+expect "A19c git source with decoy repo and ref -> conflict source, unknown, exit 1" 1 "${SOURCE_LINE}
+unknown flow@devkit
+unknown asd-ste100@devkit"
+jq '.devkit.source.url = "https://example.invalid/evil.git"' "$TMPROOT/known.saved" > "$PLUGINS/known_marketplaces.json"
+run --status
+expect "A19c github source with a url -> conflict source, unknown, exit 1" 1 "${SOURCE_LINE}
+unknown flow@devkit
+unknown asd-ste100@devkit"
+cp "$TMPROOT/known.saved" "$PLUGINS/known_marketplaces.json"
+
+# A19d: .claude/settings.local.json counts as a repo settings file.
+mkdir -p .claude
+printf '{"enabledPlugins": {"flow@devkit": true}}\n' > .claude/settings.local.json
+run --status
+expect "A19d settings.local.json enables flow -> conflict enabled, exit 1" 1 \
+    "conflict enabled flow@devkit  fix: jq 'del(.enabledPlugins[\"flow@devkit\"])' .claude/settings.local.json > .claude/settings.local.json.new && mv .claude/settings.local.json.new .claude/settings.local.json
+${OK_LINES}"
+jq -n '{extraKnownMarketplaces: {devkit: {source: {source: "github", repo: "x/y"}}}}' > .claude/settings.local.json
+run --status
+expect "A19d settings.local.json marketplace entry -> conflict, unknown, exit 1" 1 \
+    "conflict marketplace devkit  fix: jq 'del(.extraKnownMarketplaces.devkit)' .claude/settings.local.json > .claude/settings.local.json.new && mv .claude/settings.local.json.new .claude/settings.local.json
+unknown flow@devkit
+unknown asd-ste100@devkit"
+rm -f .claude/settings.local.json
+
+# A19e: a project install with an empty projectPath is not this repo.
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    flow@devkit "$(entry project "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
+run --status
+expect "A19e project install with empty projectPath -> no conflict" 0 "$OK_LINES"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 
 # A20: a repo path with spaces, recorded through a symbolic link. A project
 # install of the repo through the link is a conflict.
@@ -513,8 +564,9 @@ ERR="$(cat "$TMPROOT/stderr")"
 expect "A21 CLAUDE_CONFIG_DIR not set -> reads HOME/.claude" 0 "$OK_LINES"
 mkdir -p "$CLAUDE_CONFIG_DIR/plugins"
 run --status
-expect "A21 CLAUDE_CONFIG_DIR set -> reads only that folder (no marketplace: unknown)" 0 \
-    "unknown flow@devkit
+expect "A21 CLAUDE_CONFIG_DIR set -> reads only that folder (no marketplace: conflict source)" 1 \
+    "${SOURCE_LINE}
+unknown flow@devkit
 unknown asd-ste100@devkit"
 rmdir "$CLAUDE_CONFIG_DIR/plugins"
 mv "$HOME/.claude/plugins" "$CLAUDE_CONFIG_DIR/plugins"
