@@ -511,8 +511,8 @@ Skipped steps:
 
 Write "Skipped steps: none" when no step skipped.
 
-Next command: `/clear`, then `/flow:commit-push-pr`. Tell the user as plain
-text. The report and the plan file hold the review result. Do not start
-`/flow:commit-push-pr` through the Skill tool, because its `model:` differs.
+Next command: `/flow:commit-push-pr`. Tell the user as plain text. Do not
+recommend `/clear`, because the next command works on the same issue. Do
+not start `/flow:commit-push-pr` through the Skill tool, because its `model:` differs.
 The hand-off rule is in the `flow:workflow` skill, `SKILL.md`,
 `Hand-offs between commands`.

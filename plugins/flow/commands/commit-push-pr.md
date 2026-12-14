@@ -188,8 +188,8 @@ message and the PR title and body.
      plan` section from step 5, so that the user can add them by hand.
 
      Then tell the user, as plain text: wait for CI and the automated review
-     to post, run `/clear`, then type `/flow:address-pr-comments`. Do not
-     start it through the Skill tool, because its `model:` differs (the
+     to post, then type `/flow:address-pr-comments`. Do not start it through
+     the Skill tool, because its `model:` differs (the
      `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands").
    - `1` — refused. The stderr gives one of these reasons:
      - usage error (a missing `--message-file`, `--title` or `--body-file`)

@@ -13,15 +13,15 @@ A command starts the next command only under `SKILL.md`, "Hand-offs between comm
 | Milestone branch exists, issue is `status:ready` | `/flow:start-issue <N>` | Yes, at an issue boundary |
 | Plan stopped before approval (plan `Draft`) | `/flow:start-issue <N>`. It resumes at the approval step. | No, unless the session holds another issue |
 | `/flow:execute-plan` stopped on a deviation (plan back to `Draft`) | `/flow:start-issue <N>`, then `/flow:execute-plan <N>` | No |
-| Plan `Approved` | `/flow:execute-plan <N>` | Optional. The plan file holds the state. |
+| Plan `Approved` | `/flow:execute-plan <N>` | No |
 | `/flow:execute-plan` stopped part way | `/flow:execute-plan <N>`. It re-checks the checklist against the repo. | No |
-| Plan `Implemented`, work uncommitted | `/commit` | Optional |
-| Work committed, not reviewed | `/flow:review-pr` | Optional. The plan file holds the state. |
-| Review clean | `/flow:commit-push-pr` | Yes |
+| Plan `Implemented`, work uncommitted | `/commit` | No |
+| Work committed, not reviewed | `/flow:review-pr` | No |
+| Review clean | `/flow:commit-push-pr` | No |
 | `/flow:commit-push-pr` stopped | `/flow:commit-push-pr`. Safe to run again. It reuses an open PR. | No |
-| PR open, CI and automated review running | `/flow:address-pr-comments` after they post | Yes |
+| PR open, CI and automated review running | `/flow:address-pr-comments` after they post | No |
 | `/flow:address-pr-comments` stopped (CI red, or checks still running) | Fix the cause, then `/flow:address-pr-comments` | No |
-| PR clean | `/flow:finish-issue <N>` (the issue number, not the PR number) | Yes |
+| PR clean | `/flow:finish-issue <N>` (the issue number, not the PR number) | No |
 | `/flow:finish-issue` stopped (CI red, risk flag, failed step) | Fix the cause, then `/flow:finish-issue <N>`. If the PR already merged, it continues at the close step. | No |
 | User answered `Stop` at the merge confirmation | `/flow:finish-issue <N>` when ready to merge. Nothing merged. | No |
 | Hotfix merged | See `interrupts.md`, "After the hotfix merges". | Yes |

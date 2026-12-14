@@ -44,7 +44,7 @@ agree.
 - Do not change the production database by hand.
 - Do not push to `main` directly. Use a PR.
 
-<!-- flow:begin rev 2 -->
+<!-- flow:begin rev 3 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each
@@ -60,7 +60,8 @@ issue, to the milestone branch. A hotfix branches from `main` (the
 
 Hand-offs: start the next command through the Skill tool only when both
 commands declare the same `model:`. Otherwise, tell the user to type it.
-At an issue or milestone boundary, recommend `/clear` first.
+At an issue or milestone boundary, recommend `/clear` first. Between
+commands of one issue, do not recommend `/clear`.
 
 Commit messages: the first line is a short summary, in the imperative, of
 exactly what changed. Then a blank line, then why it changed and the
