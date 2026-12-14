@@ -14,12 +14,14 @@
 #                     positive integer. The default is the CPU count, with a
 #                     maximum of 8. TESTS_JOBS=1 runs one file at a time.
 #   TESTS_INNER_JOBS  Passed to each test file as a hint for its own parallel
-#                     work. The default is max(2, CPU count / TESTS_JOBS), so
-#                     the pool and the test files do not overload the CPUs.
-#                     A value that the caller sets is not changed.
+#                     work. The default is max(2, CPU count / TESTS_JOBS), with
+#                     a maximum of 8, so the pool and the test files do not
+#                     overload the CPUs. A value that the caller sets is not
+#                     changed. Only the family tests use it now.
 #
-# It runs on bash 5 (macOS with Homebrew bash, and Ubuntu). It also still runs
-# on bash 3.2, because it uses no mapfile, no associative array, and no wait -n.
+# It runs on bash 5 (macOS with Homebrew bash, and Ubuntu). It uses no mapfile,
+# no associative array, and no wait -n, so a run with the macOS system bash 3.2
+# also works. No test checks that.
 
 set -u
 
@@ -39,6 +41,10 @@ if [ -n "${TESTS_JOBS:-}" ]; then
     esac
     # 10# stops bash from reading 08 or 010 as octal.
     jobs=$((10#$TESTS_JOBS))
+    if [ "$jobs" -lt 1 ]; then
+        echo "run.sh: TESTS_JOBS must be a positive integer, not '${TESTS_JOBS}'." >&2
+        exit 2
+    fi
 else
     jobs="$cpus"
     [ "$jobs" -gt 8 ] && jobs=8
@@ -47,6 +53,7 @@ fi
 if [ -z "${TESTS_INNER_JOBS:-}" ]; then
     inner=$((cpus / jobs))
     [ "$inner" -lt 2 ] && inner=2
+    [ "$inner" -gt 8 ] && inner=8
     TESTS_INNER_JOBS="$inner"
 fi
 export TESTS_INNER_JOBS
@@ -57,6 +64,12 @@ trap 'exit 130' INT TERM
 export TESTS_RUN_TMP="$tmp"
 
 find "$tests_dir" -type f -name 'test-*.sh' | LC_ALL=C sort > "$tmp/list"
+# An empty list must not pass. A run that tests nothing is not a green run.
+if [ ! -s "$tmp/list" ]; then
+    echo "run.sh: no test-*.sh files found under ${tests_dir}." >&2
+    exit 2
+fi
+expected="$(wc -l < "$tmp/list" | tr -d ' ')"
 
 # xargs reads index and path as NUL-separated pairs, so a path with a space is
 # safe. The worker always exits 0. It writes the test exit code to a file, so
@@ -89,4 +102,10 @@ done < "$tmp/list"
 
 echo ""
 echo "${total} file(s) run, ${failed} failed."
+# A test can remove the work folder, and a tmp reaper can too. Then the report
+# has fewer files than the pool started, so the run must fail.
+if [ "$total" -ne "$expected" ]; then
+    echo "run.sh: the pool started ${expected} file(s), the report has ${total}." >&2
+    exit 1
+fi
 [ "$failed" -eq 0 ]

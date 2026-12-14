@@ -2,7 +2,7 @@
 #
 # Tests for tests/run.sh. Each scenario copies run.sh to a temp tests folder
 # with fake test files, runs it, and checks the order, the exit code, and the
-# output. Parallel and serial runs are proved with marker files, not timing.
+# output. Marker files, not timing alone, prove the parallel and serial runs.
 #
 # Usage: bash tests/scripts/test-run-sh.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
@@ -148,7 +148,7 @@ fi
 # 9. A bad TESTS_JOBS exits 2 and runs no file.
 d="$(mkcase badjobs)"
 fake "$d/a/test-a.sh" 'exit 0'
-for bad in abc 0 -1 1.5; do
+for bad in abc 0 00 000 -1 1.5; do
     runit "$d" TESTS_JOBS="$bad"
     if [ "$rc" -eq 2 ] && ! echo "$out" | grep -q '^PASS'; then
         pass "TESTS_JOBS=$bad exits 2"
@@ -160,14 +160,85 @@ done
 # 9b. A leading zero is a decimal job count. Bash reads 08 as octal by default
 # and prints an arithmetic error, but the run goes on, so check the output.
 d="$(mkcase leadzero)"
-fake "$d/a/test-a.sh" 'exit 0'
+fake "$d/a/test-a.sh" 'echo "${TESTS_INNER_JOBS:-unset}" > "$(dirname "$0")/../inner.txt"; exit 0'
 for lz in 08 09 010; do
     runit "$d" TESTS_JOBS="$lz"
     if [ "$rc" -eq 0 ] && echo "$out" | grep -q '^PASS: a/test-a.sh$' \
-        && ! echo "$out" | grep -q 'too great'; then
+        && ! echo "$out" | grep -q 'too great' \
+        && grep -q '^[1-9][0-9]*$' "$d/inner.txt"; then
         pass "TESTS_JOBS=$lz is a decimal count"
     else
         fail "TESTS_JOBS=$lz is a decimal count" "exit: $rc" "output: [$out]"
+    fi
+done
+
+# 9c. TESTS_INNER_JOBS has a maximum of 8, also with TESTS_JOBS=1.
+d="$(mkcase innercap)"
+fake "$d/a/test-a.sh" 'echo "inner=[${TESTS_INNER_JOBS:-unset}]"; exit 1'
+runit "$d" TESTS_JOBS=1
+val="$(echo "$out" | sed -n 's/^ *inner=\[\(.*\)\]$/\1/p')"
+case "$val" in
+    '' | *[!0-9]* | 0) fail "TESTS_INNER_JOBS is at most 8" "value: [$val]" ;;
+    *) if [ "$val" -le 8 ]; then
+           pass "TESTS_INNER_JOBS is at most 8"
+       else
+           fail "TESTS_INNER_JOBS is at most 8" "value: [$val]"
+       fi ;;
+esac
+
+# 9d. A folder with no test file fails. Zero files must not look green.
+d="$(mkcase empty)"
+runit "$d" TESTS_JOBS=2
+if [ "$rc" -eq 2 ] && echo "$out" | grep -q 'no test-\*.sh files'; then
+    pass "no test files: exit 2 and a message"
+else
+    fail "no test files: exit 2 and a message" "exit: $rc" "output: [$out]"
+fi
+
+# 9e. A test that removes the runner's work folder fails the run.
+d="$(mkcase vanish)"
+fake "$d/a/test-k.sh" 'rm -rf "$TESTS_RUN_TMP"; exit 0'
+runit "$d" TESTS_JOBS=2
+if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the pool started 1 file(s), the report has 0'; then
+    pass "a vanished work folder fails the run"
+else
+    fail "a vanished work folder fails the run" "exit: $rc" "output: [$out]"
+fi
+
+# 9f. A test that a signal kills shows as FAIL.
+d="$(mkcase killed)"
+fake "$d/a/test-k.sh" 'kill -9 $$'
+runit "$d" TESTS_JOBS=2
+if [ "$rc" -eq 1 ] && echo "$out" | grep -q '^FAIL: a/test-k.sh$'; then
+    pass "a killed test file shows as FAIL"
+else
+    fail "a killed test file shows as FAIL" "exit: $rc" "output: [$out]"
+fi
+
+# 9g. With no TESTS_JOBS the pool runs files at the same time. The default is
+# the CPU count, so this needs two CPUs. A one-CPU machine skips it.
+cpus_here="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+if [ "$cpus_here" -ge 2 ]; then
+    d="$(mkcase defaultjobs)"
+    fake "$d/a/test-a.sh" "$MARKS; other=b; : > \"\$marks/a\"; $WAIT"
+    fake "$d/b/test-b.sh" "$MARKS; other=a; : > \"\$marks/b\"; $WAIT"
+    runit "$d"
+    if [ "$rc" -eq 0 ]; then
+        pass "the default job count runs two files at the same time"
+    else
+        fail "the default job count runs two files at the same time" "exit: $rc" "output: [$out]"
+    fi
+else
+    pass "the default job count (skipped on a one-CPU machine)"
+fi
+
+# 9h. Each family test reads TESTS_INNER_JOBS. A run of the family tests
+# would pass without it, so check the text.
+for fam in a b i w; do
+    if grep -q 'TESTS_INNER_JOBS' "$REAL_REPO/tests/templates/test-family-$fam.sh"; then
+        pass "test-family-$fam.sh reads TESTS_INNER_JOBS"
+    else
+        fail "test-family-$fam.sh reads TESTS_INNER_JOBS"
     fi
 done
 

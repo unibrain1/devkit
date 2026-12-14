@@ -46,8 +46,9 @@ entry, and the last project that opens sets its ref for all projects.
 - **Scripts run on bash 5, on macOS and Ubuntu.** Each shipped script starts
   with `#!/usr/bin/env bash`, because `/bin/bash` on macOS is bash 3.2.
   `tests/scripts/test-shebangs.sh` checks this. Use no GNU-only flags
-  (`stat -c`) and no `sed -i` with no suffix: macOS has the BSD tools. Some
-  script tests still reject `mapfile` and associative arrays.
+  (`stat -c`) and no `sed -i` with no suffix: macOS has the BSD tools.
+  `test-flow-template.sh` and `test-flow-plugins.sh` still reject `mapfile`
+  and associative arrays.
 - **Exit codes:** 10 means only "step skipped, optional key absent". 2 means
   that a needed key is absent.
 - **Tests:** each new or changed script gets a test. Use

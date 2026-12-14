@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Tests that each shipped script starts with "#!/usr/bin/env bash". devkit
-# needs bash 5 on the Mac (#183). A "#!/bin/bash" line runs bash 3.2 on
+# needs bash 5 on the Mac. A "#!/bin/bash" line runs bash 3.2 on
 # macOS, so a test run under bash 5 would not test the script as it runs.
 #
 # Usage: bash tests/scripts/test-shebangs.sh
@@ -35,15 +35,18 @@ bad_shebangs() {
 }
 
 # 1. The glob finds the scripts. An empty list would pass the next check.
-count="$(shipped "$REAL_REPO" | wc -l | tr -d ' ')"
-if [ "$count" -ge 30 ]; then
+# The count uses the same root as check 2. 37 scripts exist today, and the
+# limit leaves room for a few removed ones, but not for a lost folder.
+ROOT="${SHEBANG_ROOT:-$REAL_REPO}"
+count="$(shipped "$ROOT" | wc -l | tr -d ' ')"
+if [ "$count" -ge 35 ]; then
     pass "the glob finds the shipped scripts ($count)"
 else
-    fail "the glob finds the shipped scripts" "found: $count (want 30 or more)"
+    fail "the glob finds the shipped scripts" "found: $count (want 35 or more)"
 fi
 
 # 2. Each shipped script has the env bash shebang.
-bad="$(bad_shebangs "${SHEBANG_ROOT:-$REAL_REPO}")"
+bad="$(bad_shebangs "$ROOT")"
 if [ -z "$bad" ]; then
     pass "each shipped script starts with #!/usr/bin/env bash"
 else
@@ -61,5 +64,21 @@ if [ "$(bad_shebangs "$copy")" = "plugins/flow/bin/flow-repo" ]; then
 else
     fail "a #!/bin/bash copy fails the check" "got: [$(bad_shebangs "$copy")]"
 fi
+
+# 4. The docs name the parallel runner and the bash 5 rule.
+# The pattern holds a literal $PATH on purpose.
+# shellcheck disable=SC2016
+for doc in CLAUDE.md README.md; do
+    if grep -q 'TESTS_JOBS' "$REAL_REPO/$doc"; then
+        pass "$doc describes TESTS_JOBS"
+    else
+        fail "$doc describes TESTS_JOBS"
+    fi
+    if grep -q 'bash 5' "$REAL_REPO/$doc" && ! grep -qF 'PATH="/bin:$PATH" bash tests/run.sh' "$REAL_REPO/$doc"; then
+        pass "$doc requires bash 5 and has no bash 3.2 run"
+    else
+        fail "$doc requires bash 5 and has no bash 3.2 run"
+    fi
+done
 
 harness_report
