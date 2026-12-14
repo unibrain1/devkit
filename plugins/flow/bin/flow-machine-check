@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Checks that this machine has the tools that the flow commands use. A new
 # machine often has no gh, jq, or pre-commit, and a command then fails in the

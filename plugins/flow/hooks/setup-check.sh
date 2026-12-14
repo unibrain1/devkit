@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # SessionStart hook. Says "Run /flow:setup" when this repo has no
 # .claude/project.md, its CLAUDE.md flow block is old or missing, or a plugin

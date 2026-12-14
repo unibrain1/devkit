@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Lists the open cleanup-ledger items for a set of files. The ledger is the
 # file that the `ledger` key of .claude/project.md names, in the repository

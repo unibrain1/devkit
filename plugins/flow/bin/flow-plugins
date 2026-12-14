@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Compares the plugins that this repo enables in .claude/settings.json with
 # the plugins that Claude Code installed. Claude Code does not update a

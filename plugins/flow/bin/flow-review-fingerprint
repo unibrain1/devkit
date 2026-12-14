@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Prints a fingerprint of a branch's changes: the SHA-256 of the diff from the
 # merge base to the working tree, untracked files included. /execute-plan

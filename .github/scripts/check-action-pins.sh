@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Fails when a workflow uses an action that is not pinned to a full commit
 # SHA. A tag can move, so a SHA is the only pin that cannot change under us

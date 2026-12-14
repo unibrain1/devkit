@@ -28,6 +28,9 @@
 # expects the named check to fail. Set FAMILY_W_NO_CONTROLS=1 to skip them.
 #
 # Env overrides, for the controls on scratch copies:
+#   FAMILY_W_TOOLS_OK  1 skips the tool check (the parent passed it)
+#   FAMILY_W_VF_CACHE  the folder that holds the version-form results (default: in the scratch folder)
+#   TESTS_INNER_JOBS   how many controls run at once (default: the cores, 2 to 8)
 #   TEMPLATES_DIR      the templates folder: baseline/, web-app/, web-app-hosts/, claude-block.md
 #   BASELINE_DIR       the baseline folder (default: $TEMPLATES_DIR/baseline)
 #   FAMILIES_DOC       docs/families.md
@@ -36,7 +39,8 @@
 #   PIN_CHECK          .github/scripts/check-action-pins.sh
 #
 # The version-form check needs git, jq, and npm. npm runs offline, with a
-# scratch HOME and cache, and with --no-git-tag-version.
+# scratch HOME and cache, and with --no-git-tag-version. Controls on copies
+# reuse the result of an unchanged row.
 #
 # Usage: bash tests/templates/test-family-w.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
@@ -97,8 +101,11 @@ ARGV.each do |f|
 end
 RUBY
 
-if command -v ruby >/dev/null 2>&1 && ruby -ryaml -rjson -e 'exit 0' 2>/dev/null \
-    && command -v jq >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
+# A control run on a copy gets FAMILY_W_TOOLS_OK=1 from the parent, which
+# passed this check already. This saves one Ruby start in each control.
+if [ "${FAMILY_W_TOOLS_OK:-}" = 1 ] \
+    || { command -v ruby >/dev/null 2>&1 && ruby -ryaml -rjson -e 'exit 0' 2>/dev/null \
+    && command -v jq >/dev/null 2>&1 && command -v git >/dev/null 2>&1; }; then
     pass "ruby with yaml and json, jq, and git are available"
 else
     fail "ruby with yaml and json, jq, and git are available" "install ruby, jq, and git"
@@ -191,6 +198,50 @@ version_cells() {
         }' "$FAMILIES_DOC" 2>/dev/null
 }
 
+# The commands run offline in a new repo, so the result depends only on the
+# form name and the two commands. The first run stores the result under that
+# key. A later run, such as a control on a copy, reads it. The npm row costs
+# about 1 s each time without the cache.
+VF_CACHE="${FAMILY_W_VF_CACHE:-$TMPROOT/vf}"
+export FAMILY_W_VF_CACHE="$VF_CACHE"
+mkdir -p "$VF_CACHE"
+
+# run_version_form <name> <setup> <checks> <dest>: runs the three steps in a
+# scratch repo. It stores the exit code and output of each step in <dest> as
+# rc1 out1, rc2 out2, and rc3 out3. The move into place is atomic, so a
+# parallel run never reads a half result.
+run_version_form() {
+    local name="$1" setup="$2" checks="$3" dest="$4" repo out rc tmp
+    tmp="$(mktemp -d "$VF_CACHE/tmp.XXXXXX")" || return 1
+    repo="$TMPROOT/version-$name-$$-$RANDOM"
+    scratch_git "$repo"
+    # vrun <command>: runs one command in the repo, offline, with the scratch
+    # HOME and npm cache. Output on stdout.
+    vrun() {
+        (cd "$repo" && HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 \
+            npm_config_cache="$repo/home/npm-cache" npm_config_offline=true \
+            npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false \
+            sh -c "$1" 2>&1)
+    }
+    vrun 'git checkout -q -b milestone/v1.2.3 && git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m init' >/dev/null
+    [ "$name" = npm ] && printf '{"name":"x","version":"0.0.0"}\n' > "$repo/package.json"
+
+    out="$(vrun "$setup")"; rc=$?
+    if [ "$rc" -eq 0 ]; then
+        out="$(vrun "$checks")"; rc=$?
+    fi
+    printf '%s' "$rc" > "$tmp/rc1"; printf '%s' "$out" > "$tmp/out1"
+
+    out="$(vrun "$setup")"; rc=$?
+    printf '%s' "$rc" > "$tmp/rc2"; printf '%s' "$out" > "$tmp/out2"
+
+    vrun 'git checkout -q -b milestone/v1.2.4' >/dev/null
+    out="$(vrun "$checks")"; rc=$?
+    printf '%s' "$rc" > "$tmp/rc3"; printf '%s' "$out" > "$tmp/out3"
+    rm -rf "$repo"
+    if [ -d "$dest" ]; then rm -rf "$tmp"; else mv "$tmp" "$dest"; fi
+}
+
 # check_version_form <name> <row label>: runs the commands of one row in a
 # scratch git repo on milestone/v1.2.3. release_checks must pass after
 # milestone_setup, and fail on milestone/v1.2.4 with no new setup.
@@ -211,38 +262,23 @@ check_version_form() {
         return
     fi
 
-    repo="$TMPROOT/version-$name"
-    scratch_git "$repo"
-    # vrun <command>: runs one command in the repo, offline, with the scratch
-    # HOME and npm cache. Output on stdout.
-    vrun() {
-        (cd "$repo" && HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 \
-            npm_config_cache="$repo/home/npm-cache" npm_config_offline=true \
-            npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false \
-            sh -c "$1" 2>&1)
-    }
-    vrun 'git checkout -q -b milestone/v1.2.3 && git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m init' >/dev/null
-    [ "$name" = npm ] && printf '{"name":"x","version":"0.0.0"}\n' > "$repo/package.json"
-
-    out="$(vrun "$setup")"; rc=$?
-    if [ "$rc" -eq 0 ]; then
-        out="$(vrun "$checks")"; rc=$?
-    fi
+    key="$(printf '%s\n%s\n%s\n' "$name" "$setup" "$checks" | cksum | tr ' ' _)"
+    [ -d "$VF_CACHE/$key" ] || run_version_form "$name" "$setup" "$checks" "$VF_CACHE/$key"
+    rc="$(cat "$VF_CACHE/$key/rc1")"; out="$(cat "$VF_CACHE/$key/out1")"
     if [ "$rc" -eq 0 ]; then
         pass "version form $name: release_checks passes after milestone_setup"
     else
         fail "version form $name: release_checks passes after milestone_setup" "exit: $rc" "$out"
     fi
 
-    out="$(vrun "$setup")"; rc=$?
+    rc="$(cat "$VF_CACHE/$key/rc2")"; out="$(cat "$VF_CACHE/$key/out2")"
     if [ "$rc" -eq 0 ]; then
         pass "version form $name: milestone_setup runs again on the same branch"
     else
         fail "version form $name: milestone_setup runs again on the same branch" "exit: $rc" "$out"
     fi
 
-    vrun 'git checkout -q -b milestone/v1.2.4' >/dev/null
-    out="$(vrun "$checks")"; rc=$?
+    rc="$(cat "$VF_CACHE/$key/rc3")"; out="$(cat "$VF_CACHE/$key/out3")"
     if [ "$rc" -eq 1 ]; then
         pass "version form $name: release_checks fails on a new milestone branch"
     else
@@ -584,13 +620,22 @@ EOF
     repo="$TMPROOT/gitignore-$$"
     scratch_git "$repo"
     if [ -f "$WEB_APP/.gitignore" ] && cp "$WEB_APP/.gitignore" "$repo/.gitignore"; then
+        # One git call lists the ignored paths. A path that is not in the list is not ignored.
+        f="$(cd "$repo" && HOME="$repo/home" XDG_CONFIG_HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 \
+            git -c core.excludesFile= check-ignore -- .env .env.local app/.env.production .dev.vars .dev.vars.staging docs/plans/issue-1.md .env.example config/.env.sample .dev.vars.example src/app.ts 2>/dev/null)"
         for rel in .env .env.local app/.env.production .dev.vars .dev.vars.staging docs/plans/issue-1.md; do
-            (cd "$repo" && HOME="$repo/home" XDG_CONFIG_HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 git -c core.excludesFile= check-ignore -q -- "$rel") \
-                || got="$got [not ignored: $rel]"
+            case "
+$f
+" in *"
+$rel
+"*) ;; *) got="$got [not ignored: $rel]" ;; esac
         done
         for rel in .env.example config/.env.sample .dev.vars.example src/app.ts; do
-            (cd "$repo" && HOME="$repo/home" XDG_CONFIG_HOME="$repo/home" GIT_CONFIG_NOSYSTEM=1 git -c core.excludesFile= check-ignore -q -- "$rel") \
-                && got="$got [ignored: $rel]"
+            case "
+$f
+" in *"
+$rel
+"*) got="$got [ignored: $rel]" ;; esac
         done
     else
         got=" [.gitignore missing]"
@@ -638,15 +683,23 @@ fresh_copy() {
 }
 # run_on_copy: run this script on the copy. Output on stdout.
 run_on_copy() {
-    FAMILY_W_NO_CONTROLS=1 TEMPLATES_DIR="$T" BASELINE_DIR="$T/baseline" FAMILIES_DOC="$D" \
+    FAMILY_W_NO_CONTROLS=1 FAMILY_W_TOOLS_OK=1 TEMPLATES_DIR="$T" BASELINE_DIR="$T/baseline" FAMILIES_DOC="$D" \
         SETTINGS_TEMPLATE="$S" FLOW_BIN="$FLOW_BIN" PIN_CHECK="$P" bash "$SELF" 2>&1
 }
 # The controls run in parallel. Each one writes its result to $RES/<n>.
 RES="$TMPROOT/res"; mkdir -p "$RES"
 NCTL=0
-JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-[ "$JOBS" -gt 8 ] && JOBS=8
-[ "$JOBS" -lt 2 ] && JOBS=2
+PIDS=()
+# tests/run.sh sets TESTS_INNER_JOBS when it runs several files at once, so
+# that the files share the cores.
+case "${TESTS_INNER_JOBS:-}" in
+    ''|*[!0-9]*|0)
+        JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+        [ "$JOBS" -gt 8 ] && JOBS=8
+        [ "$JOBS" -lt 2 ] && JOBS=2
+        ;;
+    *) JOBS="$TESTS_INNER_JOBS" ;;
+esac
 # control <name> <expected-failing-check> <mutation>
 # <mutation> runs with T, D, S, P, WA, WH set (all in a scratch copy). The
 # script runs on the copy and must print "FAIL: <expected-failing-check>"
@@ -667,7 +720,13 @@ control() {
         fi
         rm -rf "$TMPROOT/scratch-$n"
     ) &
-    if [ $((n % JOBS)) -eq 0 ]; then wait; fi
+    # Wait for the oldest control when JOBS run. A batch wait would leave
+    # cores idle while the slowest control of the batch runs.
+    PIDS+=("$!")
+    if [ "${#PIDS[@]}" -ge "$JOBS" ]; then
+        wait "${PIDS[0]}"
+        PIDS=("${PIDS[@]:1}")
+    fi
 }
 # controls_report: wait for all controls, then print one result for each.
 controls_report() {

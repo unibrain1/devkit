@@ -63,6 +63,10 @@ The facts for the flow commands are in
 bash tests/run.sh
 ```
 
+The runner runs test files in parallel. `TESTS_JOBS=N` sets the job count
+(default: CPU count, at most 8). Use `TESTS_JOBS=1` to run the files one at a
+time when you debug a failure.
+
 CI (`.github/workflows/self-test.yml`) also runs shellcheck, actionlint,
 yamllint, markdownlint, a JSON check, a check that each action is pinned to
 a full commit SHA, and `claude plugin validate`. CI uses shellcheck 0.11.0.
@@ -70,8 +74,9 @@ Install the same version locally, so local lint and CI lint give the same
 findings. Check it with `shellcheck --version`.
 
 Branch protection on `main` requires the jobs `lint` and
-`test (ubuntu-24.04)`. CI has no macOS job. Before a push, run the tests on
-the Mac with bash 3.2: `PATH="/bin:$PATH" bash tests/run.sh`.
+`test (ubuntu-24.04)`. CI has no macOS job. The scripts need bash 5. On the
+Mac, install bash with Homebrew and put it first in `PATH`, because
+`/bin/bash` is bash 3.2.
 
 ## Contributing
 

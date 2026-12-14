@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Prints the workflow files that claude-code-action compares with the default
 # branch before it reviews a PR. When the PR head copy of one of them

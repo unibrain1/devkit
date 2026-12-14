@@ -109,7 +109,7 @@ CLAUDE_PLUGIN_ROOT="$CACHE_ROOT" check "B27 running flow stale, install stale ->
 # plugins. The install is stale, so with jq the hook prints a line.
 NOJQ="$TMPROOT/nojq-bin"
 mkdir -p "$NOJQ"
-for t in git basename dirname cat sed awk grep head tail mktemp diff mv rm cut tr wc; do
+for t in bash git basename dirname cat sed awk grep head tail mktemp diff mv rm cut tr wc; do
     ln -s "$(command -v "$t")" "$NOJQ/$t"
 done
 PATH="$NOJQ" check "B31 no jq -> silent about plugins, exit 0" ""

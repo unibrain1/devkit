@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # PreToolUse hook (Bash matcher): blocks a forced `git add` of a private path.
 # The paths come from the `private_paths` key of .claude/project.md. They are

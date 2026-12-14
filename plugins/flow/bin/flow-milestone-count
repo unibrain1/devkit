@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Counts the milestones in progress and applies the milestone limit rule
 # (design section 4). A milestone is in progress when its milestone/* branch

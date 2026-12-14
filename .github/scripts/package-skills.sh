@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Checks each skill in plugins/brain/skills/ against the claude.ai upload
 # rules, then zips it to dist/<skill>.skill. A .skill file is a zip file.

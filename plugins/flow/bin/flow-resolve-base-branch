@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Prints the review/diff base ref for a branch: the milestone branch it
 # forked from, or origin/main if none applies. Commands such as
