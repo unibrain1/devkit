@@ -12,6 +12,7 @@
 #     names the nearest known key. An old flow install does not know a new
 #     key, so the message also gives the update command.
 #   - The necessary keys (test, lint) are present.
+#   - A key with a fixed set of values (deploy_on) has one of those values.
 #
 # Exit codes:
 #   0  The file is valid.
@@ -21,7 +22,10 @@
 set -euo pipefail
 
 # Keep in step with docs/project-md.md.
-KNOWN_KEYS="test test_quick lint format verify deploy standards plans release_notes ledger private_paths milestone_setup issue_checks milestone_checks release_checks required_checks release vault"
+KNOWN_KEYS="test test_quick lint format verify deploy deploy_on standards plans release_notes ledger private_paths milestone_setup issue_checks milestone_checks release_checks required_checks release vault"
+# The values that deploy_on accepts. Keep in step with docs/board-contract.md
+# and the deploy_on row of docs/project-md.md. A test checks both.
+DEPLOY_ON_VALUES="merge image push"
 REQUIRED_KEYS="test lint"
 
 if [ "$#" -ne 0 ]; then
@@ -80,6 +84,29 @@ for key in $REQUIRED_KEYS; do
             ;;
     esac
 done
+
+# A wrong deploy_on value would put the repo on the wrong board path, so it is an error.
+# Exit 1 of flow-project-fact means the optional key is absent. Any other
+# exit code is a real failure and must not pass as "absent".
+fact_rc=0
+deploy_on="$("$(dirname "${BASH_SOURCE[0]}")/flow-project-fact" deploy_on)" || fact_rc=$?
+case "$fact_rc" in
+    0)
+        deploy_on_ok=0
+        for allowed in $DEPLOY_ON_VALUES; do
+            [ "$allowed" = "$deploy_on" ] && deploy_on_ok=1
+        done
+        if [ "$deploy_on_ok" -ne 1 ]; then
+            echo "$(basename "$0"): deploy_on is '${deploy_on}' in ${file}. Allowed values: ${DEPLOY_ON_VALUES}." >&2
+            problems=$((problems + 1))
+        fi
+        ;;
+    1) ;;
+    *)
+        echo "$(basename "$0"): flow-project-fact failed with exit ${fact_rc} for deploy_on." >&2
+        problems=$((problems + 1))
+        ;;
+esac
 
 if [ "$problems" -gt 0 ]; then
     exit 1
