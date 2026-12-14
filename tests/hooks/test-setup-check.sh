@@ -169,6 +169,81 @@ check "machine entry on main, stale plugin -> conflict source only" \
 jq -n --arg l "$MKT" '{devkit: {source: {source: "github", repo: "unibrain1/devkit", ref: "stable"}, installLocation: $l}}' > "$PLUGINS/known_marketplaces.json"
 write_install "$HEAD12" "$ASD12"
 
+# --- #209: local drift ------------------------------------------------------
+# Each case writes its own drift files and removes them. A file that stays
+# would change a later case.
+write_install "$HEAD12" "$ASD12"
+DRIFT_ALLOW="$REPO/.claude/settings.local.json"
+DRIFT_SETTINGS="$REPO/.claude/settings.json"
+allow101() { jq -n '{permissions: {allow: [range(101) | "Bash(cmd\(.))"]}}'; }
+drift_clean() {
+    rm -f "$DRIFT_ALLOW" "$DRIFT_SETTINGS" "$REPO/.mcp.json" "$CLAUDE_CONFIG_DIR/.claude.json" "$CLAUDE_CONFIG_DIR/settings.json"
+}
+DRIFT_ONE="flow: local config drift: 1 settings file over 100 allow rules. Run flow-local-drift to list them."
+
+allow101 > "$DRIFT_ALLOW"
+check "#209 set up, plugins current, 101 allow rules -> drift part only" "$DRIFT_ONE"
+
+allow101 > "$DRIFT_SETTINGS"
+check "#209 two settings files over the limit -> plural" \
+    "flow: local config drift: 2 settings files over 100 allow rules. Run flow-local-drift to list them."
+rm -f "$DRIFT_SETTINGS"
+
+jq -n '{mcpServers: {a: {command: "npx", args: ["x"]}, b: {command: "npx", args: ["y@latest"]}}}' > "$REPO/.mcp.json"
+jq -n '{projects: {"/gone/one": {}}}' > "$CLAUDE_CONFIG_DIR/.claude.json"
+check "#209 all three kinds -> counts only, fixed order, singular and plural" \
+    "flow: local config drift: 1 settings file over 100 allow rules, 2 unpinned npx MCP packages, 1 gone project path in .claude.json. Run flow-local-drift to list them."
+jq -n '{projects: {"/gone/one": {}, "/gone/two": {}}}' > "$CLAUDE_CONFIG_DIR/.claude.json"
+rm -f "$DRIFT_ALLOW" "$REPO/.mcp.json"
+check "#209 two gone paths only -> plural, no other kind" \
+    "flow: local config drift: 2 gone project paths in .claude.json. Run flow-local-drift to list them."
+jq -n '{mcpServers: {a: {command: "npx", args: ["x"]}}}' > "$REPO/.mcp.json"
+rm -f "$CLAUDE_CONFIG_DIR/.claude.json"
+check "#209 one unpinned package only -> singular" \
+    "flow: local config drift: 1 unpinned npx MCP package. Run flow-local-drift to list them."
+drift_clean
+
+allow101 > "$DRIFT_ALLOW"
+rm -f CLAUDE.md
+check "#209 block problem and drift -> one line, block part first" \
+    "flow: CLAUDE.md is missing. Run /flow:setup. local config drift: 1 settings file over 100 allow rules. Run flow-local-drift to list them."
+printf '# Project\n' > CLAUDE.md
+"$CLAUDE_PLUGIN_ROOT/bin/flow-claude-block" --apply >/dev/null
+
+write_install "$OLD12" "$ASD12"
+check "#209 stale plugin and drift -> one line with both" \
+    "flow: a flow plugin is old or missing. Run: claude plugin marketplace update devkit && ${FLOW_REINSTALL}. Then restart the session. local config drift: 1 settings file over 100 allow rules. Run flow-local-drift to list them."
+write_install "$HEAD12" "$ASD12"
+
+drift_clean
+jq -n '{enabledPlugins: {"flow@devkit": true}, permissions: {allow: [range(101) | "Bash(cmd\(.))"]}}' > "$DRIFT_SETTINGS"
+check "#209 conflict and drift -> one line with both" \
+    "flow: the plugin install has conflicts (conflict enabled flow@devkit). Run /flow:setup --check. local config drift: 1 settings file over 100 allow rules. Run flow-local-drift to list them."
+drift_clean
+
+allow101 > "$DRIFT_ALLOW"
+mv .claude/project.md "$TMPROOT/project.md.aside"
+check "#209 no project.md and drift -> silent" ""
+mv "$TMPROOT/project.md.aside" .claude/project.md
+
+# A copy of the plugin root: its flow-local-drift can change or go away.
+DRIFT_ROOT="$TMPROOT/drift-root"
+cp -R "$REAL_REPO/plugins/flow" "$DRIFT_ROOT"
+CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 copy of the plugin root with drift -> drift part" "$DRIFT_ONE"
+rm -f "$DRIFT_ROOT/bin/flow-local-drift"
+CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 no flow-local-drift in the plugin root -> no drift part, no error" ""
+printf '#!/usr/bin/env bash\necho "allow x 101"\nexit 2\n' > "$DRIFT_ROOT/bin/flow-local-drift"
+chmod +x "$DRIFT_ROOT/bin/flow-local-drift"
+CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that prints a finding and exits 2 -> no drift part" ""
+printf '#!/usr/bin/env bash\necho "some text"\nexit 2\n' > "$DRIFT_ROOT/bin/flow-local-drift"
+CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that prints text and exits 2 -> no drift part" ""
+printf '#!/usr/bin/env bash\nexit 2\n' > "$DRIFT_ROOT/bin/flow-local-drift"
+CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that exits 2 -> no drift part" ""
+printf '#!/usr/bin/env bash\nexit 1\n' > "$DRIFT_ROOT/bin/flow-local-drift"
+CLAUDE_PLUGIN_ROOT="$DRIFT_ROOT" check "#209 stub that exits 1 with an unknown finding kind -> drift found, no counts" \
+    "flow: local config drift found. Run flow-local-drift to list it."
+drift_clean
+
 # --- Silent paths -----------------------------------------------------------
 write_install "$OLD12" "$OLD12"
 # B31: no jq on PATH. flow-plugins exits 2, so the hook says nothing about

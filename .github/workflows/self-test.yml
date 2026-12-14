@@ -47,6 +47,9 @@ jobs:
       - name: Action pins
         run: .github/scripts/check-action-pins.sh
 
+      - name: Flow text
+        run: .github/scripts/lint-flow-text.sh
+
       - name: actionlint
         env:
           ACTIONLINT_VERSION: 1.7.12

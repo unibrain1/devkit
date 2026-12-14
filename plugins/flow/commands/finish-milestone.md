@@ -1,5 +1,5 @@
 ---
-description: Gate a milestone branch — verify it, review it, and bring documentation up to date before /review-milestone opens a PR
+description: Gate a milestone branch — verify it, review it, and bring documentation up to date before /flow:review-milestone opens a PR
 model: fable
 argument-hint: "<version>"
 ---
