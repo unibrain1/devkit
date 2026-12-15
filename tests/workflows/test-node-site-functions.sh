@@ -50,8 +50,17 @@ run_step() {
     RC=$?
 }
 
+# The step must pin Wrangler to an exact X.Y.Z version. The test reads the
+# version from the step, so a pin update needs no test change.
+WRANGLER="$(grep -oE 'wrangler(@[^[:space:]]*)?' "$TMPROOT/step.sh" | head -n 1)"
+if [[ "$WRANGLER" =~ ^wrangler@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    pass "wrangler is pinned to an exact version"
+else
+    fail "wrangler is pinned to an exact version" "got: ${WRANGLER:-no wrangler call}"
+fi
+
 # line <folder> <n>: the call that the stub records.
-line() { echo "$1 --yes wrangler@4 pages functions build --outdir /rt/functions/$2"; }
+line() { echo "$1 --yes $WRANGLER pages functions build --outdir /rt/functions/$2"; }
 
 # expect <label> <wanted exit> <wanted calls>
 expect() {
