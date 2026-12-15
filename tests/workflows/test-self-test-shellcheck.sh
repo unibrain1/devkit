@@ -9,11 +9,11 @@
 # then local lint and CI lint give different findings.
 #
 # It also tests that the actionlint step comes after the shellcheck step and
-# runs with -shellcheck "$SHELLCHECK_BIN", the pinned binary. Two repo rules
-# for shellcheck 0.12.0 follow: each `shellcheck disable=SC2016` has a reason
+# runs with -shellcheck "$SHELLCHECK_BIN", the pinned binary. These repo rules
+# apply to the shell files: each `shellcheck disable=SC2016` has a reason
 # (on the same line after #, or in a plain comment line directly above, not a
-# directive line of shellcheck), and the pipefail files that #221 fixed have
-# no `printf ... | grep -q` (or -m, -L) or `echo ... | grep -q` pipe (SC2337).
+# directive line of shellcheck), and the files in PIPEFAIL_FILES have no
+# `printf ... | grep -q` (or -m, -L) or `echo ... | grep -q` pipe (SC2337).
 # CLAUDE.md names the pinned version too.
 #
 # Usage: bash tests/workflows/test-self-test-shellcheck.sh
@@ -106,7 +106,7 @@ fi
 # check_actionlint <workflow>
 # Prints one reason for each broken rule. Returns 1 when any rule is broken.
 check_actionlint() {
-    # shellcheck disable=SC2016 # Ruby code: the $ names are Ruby and YAML text
+    # shellcheck disable=SC2016 # the single-quoted Ruby program holds $ that the shell must not expand
     ruby -ryaml -e '
         doc = YAML.safe_load(File.read(ARGV[0]))
         steps = (doc["jobs"] || {}).values.flat_map { |j| j["steps"] || [] }
@@ -152,7 +152,7 @@ sc2016_without_reason() {
 
 # grep_q_pipes <file>...
 # Prints each line that pipes printf or echo into grep -q, -m or -L.
-# In pipefail mode, shellcheck 0.12.0 reports it as SC2337.
+# In pipefail mode, shellcheck reports it as SC2337.
 grep_q_pipes() {
     grep -nE '(printf|echo)[^|]*\|[[:space:]]*grep[[:space:]]+-[A-Za-z]*[qmL]' "$@"
 }
@@ -171,8 +171,8 @@ while IFS= read -r f; do
 done < <(git -C "$REAL_REPO" ls-files -- 'plugins/flow/bin/*' 'plugins/flow/hooks/*.sh' \
     'plugins/flow/templates/*.sh' 'tests/*.sh' '.github/scripts/*.sh' '.github/workflows/*.yml')
 
-# The pipefail files where shellcheck 0.12.0 found SC2337 (issue #221).
-# A workflow run block always runs in pipefail mode.
+# The files where shellcheck found SC2337 (pipefail mode). actionlint checks each
+# workflow run block as a pipefail script, also when the block sets no shell.
 PIPEFAIL_FILES=()
 for f in plugins/flow/bin/flow-release-hotfix plugins/flow/bin/flow-release-milestone \
     plugins/flow/hooks/guard-private-paths.sh .github/scripts/check-action-pins.sh \
@@ -192,6 +192,9 @@ else
         fail "each shellcheck disable=SC2016 has a reason" "$WHY"
     fi
     WHY="$(grep_q_pipes "${PIPEFAIL_FILES[@]}")"
+    for f in "${PIPEFAIL_FILES[@]}"; do
+        [ -f "$f" ] || WHY="${WHY}${WHY:+$'\n'}missing file: $f"
+    done
     if [ -z "$WHY" ]; then
         pass "no printf or echo pipe into grep -q (SC2337)"
     else
