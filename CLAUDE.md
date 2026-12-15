@@ -31,7 +31,7 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
   (default: CPU count, at most 8). Use `TESTS_JOBS=1` to run the files one at
   a time when you debug a failure.
 - The Mac needs bash 5 from Homebrew, first in `PATH`. CI has no macOS job.
-- Lint: the `lint` key in `.claude/project.md`. Use shellcheck 0.11.0, the
+- Lint: the `lint` key in `.claude/project.md`. Use shellcheck 0.12.0, the
   version that `self-test.yml` pins.
 - `main` requires `lint`, `test (ubuntu-24.04)`,
   `semgrep-cloud-platform/scan`, and `GitGuardian Security Checks`.

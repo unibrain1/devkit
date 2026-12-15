@@ -142,7 +142,7 @@ if [ "$PR_STATE" != "MERGED" ] || [ "$PR_BASE" != "main" ]; then
   echo "${NAME}: PR #${PR_NUMBER} is ${PR_STATE:-unknown} with base ${PR_BASE:-unknown}. It must be MERGED with base main. Stop." >&2
   exit 1
 fi
-if ! printf '%s' "$MERGE_SHA" | grep -qE '^[0-9a-f]{40}$'; then
+if ! grep -qE '^[0-9a-f]{40}$' <<< "$MERGE_SHA"; then
   echo "${NAME}: cannot read the merge commit of PR #${PR_NUMBER} (got '${MERGE_SHA}'). Stop." >&2
   exit 1
 fi
@@ -262,7 +262,7 @@ VIEW_STATUS=0
 # false failure message.
 VIEW_OUT="$(trap - ERR; gh release view "$NEXT" --repo "$REPO" --json isDraft --jq .isDraft 2>&1)" || VIEW_STATUS=$?
 if [ "$VIEW_STATUS" -ne 0 ]; then
-  if printf '%s' "$VIEW_OUT" | grep -q 'release not found'; then
+  if grep -q 'release not found' <<< "$VIEW_OUT"; then
     RELEASE_EXISTS=0
   else
     echo "${NAME}: cannot read release ${NEXT}: ${VIEW_OUT}" >&2

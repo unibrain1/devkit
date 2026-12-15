@@ -368,7 +368,7 @@ jobs:
           # Validate before use: PR_NUM reaches `ref: refs/pull/<n>/head` in
           # the checkout step below, so anything but digits is rejected
           # outright instead of going into a git ref.
-          if ! printf '%s' "$PR_NUM" | grep -qE '^[0-9]+$'; then
+          if ! grep -qE '^[0-9]+$' <<< "$PR_NUM"; then
             echo "::error::PR number '${PR_NUM}' is not numeric — refusing to continue."
             exit 1
           fi
@@ -702,7 +702,7 @@ jobs:
           REF_PART="${WF_REF%@*}"
           CANDIDATE="${REF_PART#*/}"
           CANDIDATE="${CANDIDATE#*/}"
-          if printf '%s' "$CANDIDATE" | grep -qE '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$'; then
+          if grep -qE '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$' <<< "$CANDIDATE"; then
             WF_PATH="$CANDIDATE"
           else
             echo "::warning::Could not parse a workflow path from github.workflow_ref ('${WF_REF}'). Skipping the self-referential guard."
@@ -818,7 +818,7 @@ jobs:
           # clean calls it after the last marker is gone, so a token that a
           # removed marker joins is redacted whole. See docs/ci-workflows.md,
           # "File reach of the review".
-          # shellcheck disable=SC2016
+          # shellcheck disable=SC2016 # the jq program is literal: jq, not bash, reads $in
           RENDER_FILTER='
             def redact:
               gsub("gh[pousr]_[A-Za-z0-9]{20,}"; "[redacted]")
@@ -1495,7 +1495,7 @@ jobs:
           REF_PART="${WF_REF%@*}"
           CANDIDATE="${REF_PART#*/}"
           CANDIDATE="${CANDIDATE#*/}"
-          if printf '%s' "$CANDIDATE" | grep -qE '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$'; then
+          if grep -qE '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$' <<< "$CANDIDATE"; then
             WF_PATH="$CANDIDATE"
           else
             echo "::warning::Could not parse a workflow path from github.workflow_ref ('${WF_REF}'). Skipping the self-referential guard."
@@ -1593,7 +1593,7 @@ jobs:
           # clean calls it after the last marker is gone, so a token that a
           # removed marker joins is redacted whole. See docs/ci-workflows.md,
           # "File reach of the review".
-          # shellcheck disable=SC2016
+          # shellcheck disable=SC2016 # the jq program is literal: jq, not bash, reads $in
           RENDER_FILTER='
             def redact:
               gsub("gh[pousr]_[A-Za-z0-9]{20,}"; "[redacted]")
@@ -1900,7 +1900,7 @@ jobs:
           set -euo pipefail
           PR_NUM="$ISSUE_PR_NUM"
 
-          if ! printf '%s' "$PR_NUM" | grep -qE '^[0-9]+$'; then
+          if ! grep -qE '^[0-9]+$' <<< "$PR_NUM"; then
             echo "::error::PR number '${PR_NUM}' is not numeric — refusing to continue."
             exit 1
           fi
@@ -2240,7 +2240,7 @@ jobs:
           REF_PART="${WF_REF%@*}"
           CANDIDATE="${REF_PART#*/}"
           CANDIDATE="${CANDIDATE#*/}"
-          if printf '%s' "$CANDIDATE" | grep -qE '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$'; then
+          if grep -qE '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$' <<< "$CANDIDATE"; then
             WF_PATH="$CANDIDATE"
           else
             echo "::warning::Could not parse a workflow path from github.workflow_ref ('${WF_REF}'). Skipping the self-referential guard."
@@ -2338,7 +2338,7 @@ jobs:
           # clean calls it after the last marker is gone, so a token that a
           # removed marker joins is redacted whole. See docs/ci-workflows.md,
           # "File reach of the review".
-          # shellcheck disable=SC2016
+          # shellcheck disable=SC2016 # the jq program is literal: jq, not bash, reads $in
           RENDER_FILTER='
             def redact:
               gsub("gh[pousr]_[A-Za-z0-9]{20,}"; "[redacted]")
