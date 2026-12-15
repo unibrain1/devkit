@@ -34,6 +34,9 @@ mkdir -p "$FIX"
 STUB_LOG="$TMPROOT/gh.log"
 STUB_EXTRA="$TMPROOT/extra.sh"
 export STUB_LOG STUB_EXTRA FIX
+# A value from the developer's own settings would change the result of the
+# default-owner tests.
+unset FLOW_DEPS_OWNERS
 
 # The hook. A fixture file name is the call type and the owner, or the
 # call type and the repo with "/" as "_" (pr- and alerts- files).
@@ -354,6 +357,44 @@ else
     fail "15: two owners: both are searched" "log: $(cat "$STUB_LOG")"
 fi
 check "15b: the PRs of both owners are in one output" '.prs | length == 5'
+
+# 17: no owner argument, FLOW_DEPS_OWNERS set: each owner in the variable.
+: > "$STUB_LOG"
+FLOW_DEPS_OWNERS="example-org other-org" run > /dev/null 2>&1
+status=$?
+if [ "$status" -eq 0 ] && grep -q -- '--state open --owner example-org' "$STUB_LOG" \
+    && grep -q -- '--state open --owner other-org' "$STUB_LOG" && ! grep -q '^repo view' "$STUB_LOG"; then
+    pass "17: FLOW_DEPS_OWNERS: each owner is searched, and flow-repo is not used"
+else
+    fail "17: FLOW_DEPS_OWNERS: each owner is searched, and flow-repo is not used" "exit: $status" "log: $(cat "$STUB_LOG")"
+fi
+: > "$STUB_LOG"
+FLOW_DEPS_OWNERS="other-org" run --since 3 > /dev/null 2>&1
+if grep -q -- '--state open --owner other-org' "$STUB_LOG" && ! grep -q '^repo view' "$STUB_LOG"; then
+    pass "17b: --since with no owner keeps FLOW_DEPS_OWNERS"
+else
+    fail "17b: --since with no owner keeps FLOW_DEPS_OWNERS" "log: $(cat "$STUB_LOG")"
+fi
+: > "$STUB_LOG"
+FLOW_DEPS_OWNERS="example-org" run other-org > /dev/null 2>&1
+if grep -q -- '--state open --owner other-org' "$STUB_LOG" && ! grep -q 'example-org' "$STUB_LOG"; then
+    pass "17c: an owner argument replaces FLOW_DEPS_OWNERS"
+else
+    fail "17c: an owner argument replaces FLOW_DEPS_OWNERS" "log: $(cat "$STUB_LOG")"
+fi
+: > "$STUB_LOG"
+FLOW_DEPS_OWNERS="  " STUB_REPO="other-org/alpha" run > /dev/null 2>&1
+if grep -q '^repo view' "$STUB_LOG" && grep -q -- '--state open --owner other-org' "$STUB_LOG"; then
+    pass "17d: FLOW_DEPS_OWNERS with only spaces: the owner comes from flow-repo"
+else
+    fail "17d: FLOW_DEPS_OWNERS with only spaces: the owner comes from flow-repo" "log: $(cat "$STUB_LOG")"
+fi
+header="$(awk '/^#/ { print; next } { exit }' "$SCRIPT")"
+if [[ "$header" == *FLOW_DEPS_OWNERS* ]] && [[ "$header" == *'~/.claude/settings.json'* ]]; then
+    pass "17e: the header says how to set FLOW_DEPS_OWNERS"
+else
+    fail "17e: the header says how to set FLOW_DEPS_OWNERS" "header: $header"
+fi
 
 # 16: every gh call went to the stub. The stub logs each call, and the
 # script makes no call that the stub does not answer.

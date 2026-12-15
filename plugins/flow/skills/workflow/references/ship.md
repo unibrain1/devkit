@@ -53,7 +53,7 @@ It checks that the CI review posted and CI is green. `flow-verify-ci-review` acc
 - If the `required_checks` key exists, `flow-check-required-checks` passes on the milestone PR. A skipped check does not pass.
 - If the `release_checks` key exists, the command passes. `{version}` in the value is the milestone version.
 
-After the user approves, `flow-release-milestone` merges the PR, tags the merge commit, creates a GitHub release, and closes the milestone. It removes the `milestone/*` branch. Before the merge, it waits until the required checks of `main` pass on the PR head that it pushed.
+After the user approves, `flow-release-milestone` merges the PR, tags the merge commit, creates a GitHub release, and closes the milestone. It removes the `milestone/*` branch. Before the merge, it waits until the required checks of `main` and the checks in the `required_checks` key pass on the PR head that it pushed.
 
 The script reads the branch protection and the rulesets of `main` to choose the merge method:
 

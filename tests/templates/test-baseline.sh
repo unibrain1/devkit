@@ -2,9 +2,10 @@
 #
 # Tests for the baseline files in plugins/flow/templates/baseline/: YAML
 # validity, pinned hook revs, caller refs, permissions and triggers equal
-# to docs/ci-workflows.md, caller permissions, inputs, and secrets that the
-# reusable workflows accept, the merge-gate check name, the Dependabot
-# config, the action pin check, whitespace, and the rules in the docs.
+# to docs/ci-workflows.md, caller permissions, the read-only block of the
+# secrets-scan caller, inputs, and secrets that the reusable workflows
+# accept, the merge-gate check name, the Dependabot config, the action pin
+# check, whitespace, and the rules in the docs.
 #
 # Env overrides, for the break-it checks on scratch copies:
 #   BASELINE_DIR  the baseline folder
@@ -198,6 +199,27 @@ else
     fail "control: perm_gaps finds read < write and accepts write >= read"
 fi
 
+# scan_perm_ok <caller-file>: succeeds when the caller job grants exactly
+# contents: read, and the comment lines directly above the permissions: line
+# have the words "least privilege" on one line.
+scan_perm_ok() {
+    local j
+    j="$(y2j "$1")" || return 1
+    [ "$(printf '%s' "$j" | jq -c '[.jobs[]][0].permissions // null')" = '{"contents":"read"}' ] \
+        && awk '/^[[:space:]]*#/ { blk = blk $0 "\n"; next }
+                /^[[:space:]]*permissions:/ { printf "%s", blk }
+                { blk = "" }' "$1" | grep -Eiq 'least privilege'
+}
+grep -v -e 'permissions:' -e 'contents: read' "$WF/secrets-scan.yml" > "$TMPROOT/scan-noblock.yml"
+grep -v 'least privilege' "$WF/secrets-scan.yml" > "$TMPROOT/scan-nocomment.yml"
+{ grep -v 'least privilege' "$WF/secrets-scan.yml"; echo "# least privilege"; } > "$TMPROOT/scan-farcomment.yml"
+if ! scan_perm_ok "$TMPROOT/scan-noblock.yml" && ! scan_perm_ok "$TMPROOT/scan-nocomment.yml" \
+    && ! scan_perm_ok "$TMPROOT/scan-farcomment.yml"; then
+    pass "control: scan_perm_ok rejects a caller with no block, no comment, or a comment far from the block"
+else
+    fail "control: scan_perm_ok rejects a caller with no block, no comment, or a comment far from the block"
+fi
+
 # --- A8-A11: callers ---------------------------------------------------
 docs_json() { # docs_json <name>: JSON of the docs example, or nothing
     local body
@@ -257,6 +279,15 @@ for name in $CALLERS; do
             pass "$name: grants each permission that $reusable asks for"
         else
             fail "$name: grants each permission that $reusable asks for" "missing: $gaps"
+        fi
+    fi
+    # The secrets-scan caller grants read access only, and says why.
+    if [ "$name" = "secrets-scan.yml" ]; then
+        if scan_perm_ok "$WF/$name"; then
+            pass "$name: job permissions are contents: read, with a least privilege comment"
+        else
+            fail "$name: job permissions are contents: read, with a least privilege comment" \
+                "permissions: $(printf '%s' "$CJ" | jq -c '[.jobs[]][0].permissions // null')"
         fi
     fi
     # The permissions lists must not be empty for the two Claude callers.

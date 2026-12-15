@@ -24,8 +24,11 @@ the repo, the resume prompt, and the hub log.
    `references/header.md`. An append keeps `generated` ("Append to a
    note" there). Never write `verified`.
 9. Do not read a note again to check a write. A write that returns a
-   `revision` is done. If Baalda refuses a write, read the note, and do the
-   write one more time. If it fails again, tell the user which write failed.
+   `revision` is done.
+   One exception: a `create_note` result with `adopted: true` is not done.
+   Follow step 5.4.
+   If Baalda refuses a write, read the note, and do the write one more time.
+   If it fails again, tell the user which write failed.
 
 ## Call budget
 
@@ -44,8 +47,9 @@ A wrap of work that continues makes 8 vault calls or fewer:
 
 These calls are outside the budget. Do them only when they apply: a
 `search_notes` for a prompt or a hub with no known docId, one retry after a
-refused write, the end of an activity (step 8), an answered open question
-(step 7), a lesson (step 9), and an Inbox note (step 10).
+refused write, the append after an adopted create (step 5.4), the end of an
+activity (step 8), an answered open question (step 7), a lesson (step 9), and
+an Inbox note (step 10).
 
 ## Steps
 
@@ -95,6 +99,10 @@ refused write, the end of an activity (step 8), an answered open question
       `references/ids.md`) with the header of a new note
       (`references/header.md`, `type: daily`, description
       `Log of <YYYY-MM-DD>.`) and the line as its body (call 4).
+      If the result of `create_note` has `adopted: true`, another session
+      made the note first. Do not treat the line as written. Append the line
+      to that note with `append_note` and the key of step 5.2. Do not change
+      the header of that note.
    5. Do not write the daily index `Daily/AGENTS.md`. Tidy adds its rows.
 6. **State.** Do this step only when the state changed.
    1. Resume prompt (call 5). Append one block:
