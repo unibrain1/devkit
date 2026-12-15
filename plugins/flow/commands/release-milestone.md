@@ -220,9 +220,9 @@ result as a shell command from the repo root, on the milestone branch.
 ### Step 4.5: Check the required checks
 
 A repo without branch protection (for example a private repo on GitHub
-Free) has no required status checks. Then the wait in Step 6 has no check
-to wait for. This step checks the names in the `required_checks` key on
-the milestone PR:
+Free) has no required status checks. This step checks the names in the
+`required_checks` key on the milestone PR head from before Step 6. The
+Step 6 wait checks them again on the head that the script pushes:
 
 ```bash
 flow-check-required-checks <pr-number>
@@ -278,8 +278,9 @@ output:
 flow-release-milestone --reviewed-sha <reviewed-sha> <version> <pr-number> <milestone-number>
 ```
 
-`--checks-timeout <minutes>` sets the time limit of the wait. The default
-is 30.
+The script waits for the required checks of `main` and the checks in the
+`required_checks` key on the head that it pushes. `--checks-timeout
+<minutes>` sets the time limit of the wait. The default is 30.
 
 The header of `plugins/flow/bin/flow-release-milestone` lists each step
 and each exit code. It also explains the merge method, the release type,
