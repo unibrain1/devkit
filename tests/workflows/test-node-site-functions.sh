@@ -52,7 +52,7 @@ run_step() {
 
 # The step must pin Wrangler to an exact X.Y.Z version. The test reads the
 # version from the step, so a pin update needs no test change.
-WRANGLER="$(grep -oE 'wrangler(@[^[:space:]]*)?' "$TMPROOT/step.sh" | head -n 1)"
+WRANGLER="$(grep -oE '&& npx --yes wrangler[^[:space:]]*' "$TMPROOT/step.sh" | head -n 1 | sed 's/^&& npx --yes //')"
 if [[ "$WRANGLER" =~ ^wrangler@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     pass "wrangler is pinned to an exact version"
 else
