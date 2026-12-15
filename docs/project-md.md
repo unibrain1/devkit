@@ -55,6 +55,30 @@ other exceptions. Else git does not see the file.
 | `required_checks` | Optional | A list of check names, separated by commas | Skip the step | The CI checks that must pass before `finish-issue` and `release-milestone` merge a PR. Write each name as `gh pr checks --json name` prints it, for example `Test & Coverage, secrets-scan / trufflehog`. Spaces around a name have no effect. A name can contain spaces, `&`, and `/`, but not a comma. A check that is missing, skipped, pending, failed, or cancelled stops the merge. Use this key when GitHub does not require the checks, for example in a private repo on GitHub Free. `flow-check-required-checks` reads it. |
 | `vault` | Optional, v1.1 | A path | No effect. No command reads it yet | The hub note path in the Baalda vault. |
 
+## `flow-run-key`
+
+`flow-run-key <key>` runs the command of the `test`, `test_quick`, or
+`lint` key. Commands and agents use it in place of the raw command.
+
+- A pass prints one line: `PASS <key> (<N>s): <last output line> - log:
+  <path>`.
+- A pass with no output prints `(no output)` in place of the last line.
+- A fail prints `FAIL <key> (exit <code>, <N>s) - log: <path>`. Then it
+  prints up to 40 log lines that match `fail`, `error`, `not ok`, `✗`, or
+  `✘` (any case). If more match, the line `... N more lines in the log`
+  follows. Then it prints `--- last 5 lines of the log ---` and the last 5
+  log lines. If no line matches, it prints the last 40 lines of the log.
+- The log file holds the full output. Open it only when the summary is not
+  enough.
+- Exit code 0 or the exit code of the command: the script passes it
+  through. A command that exits 10 gives 1, so it is not read as an absent
+  `test_quick`. The FAIL line shows the real exit code.
+- Exit code 2: a usage error, not in a git repo, no `project.md`, an
+  absent key that is needed (`test`, `lint`), an empty value, or a log
+  folder that cannot be made. If the command itself exits 2, the script also
+  gives 2. Read the message or the FAIL line to tell the two apart.
+- Exit code 10: `test_quick` is absent. Run `flow-run-key test` instead.
+
 ## Missing keys
 
 - If the file is missing, a shared command stops and tells you to create it.

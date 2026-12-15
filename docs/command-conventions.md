@@ -48,8 +48,11 @@ Step 0b comes before each write command.
   `CLEANUP_LEDGER.md`, `elan-registry/registry`, `usersc/`, `UserSpice`.
 - Get the repo with `flow-repo` and the visibility with
   `flow-repo --visibility`.
-- During an issue, run `test_quick` if the key exists, else `test`. Before
-  a PR opens, run `test`.
+- During an issue, run `flow-run-key test_quick`. If it exits 10, run
+  `flow-run-key test`. Before a PR opens, run `flow-run-key test`. Open the
+  log only when the summary is not enough.
+- `flow-run-key <key>` runs the `test`, `test_quick`, or `lint` command and
+  prints a short summary. See [project-md.md](project-md.md).
 
 ## Scripts
 
