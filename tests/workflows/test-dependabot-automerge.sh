@@ -85,6 +85,9 @@ check_structure() {
     [ "$(echo "$f" | jq -r '.job_permissions["pull-requests"]')" = "write" ] || { echo "job needs pull-requests: write"; return 1; }
     [ "$(echo "$f" | jq -r '.job_permissions["checks"]')" = "read" ] || { echo "job needs checks: read"; return 1; }
     [ "$(echo "$f" | jq -r '.job_permissions["statuses"]')" = "read" ] || { echo "job needs statuses: read"; return 1; }
+    # gh pr checks reads the workflow run of each check. Without this scope it
+    # fails with "Resource not accessible by integration".
+    [ "$(echo "$f" | jq -r '.job_permissions["actions"]')" = "read" ] || { echo "job needs actions: read"; return 1; }
     [ "$(echo "$f" | jq -r '.concurrency["cancel-in-progress"]')" = "true" ] || { echo "concurrency needs cancel-in-progress: true"; return 1; }
     [ "$(echo "$f" | jq -r '.concurrency.group')" = 'dependabot-automerge-${{ github.event.pull_request.number }}' ] \
         || { echo "concurrency group is not one for each PR"; return 1; }
@@ -269,7 +272,7 @@ check_devkit_caller() {
     [ "$(echo "$j" | jq -c '.jobs | keys')" = '["dependabot-automerge"]' ] || { echo "devkit caller job id is not dependabot-automerge"; return 1; }
     [ "$(echo "$j" | jq -r '.jobs["dependabot-automerge"].uses')" = "./.github/workflows/dependabot-automerge.yml" ] \
         || { echo "devkit caller does not call ./.github/workflows/dependabot-automerge.yml"; return 1; }
-    for pat in contents:write pull-requests:write checks:read statuses:read; do
+    for pat in contents:write pull-requests:write checks:read statuses:read actions:read; do
         [ "$(echo "$j" | jq -r --arg k "${pat%%:*}" '.jobs["dependabot-automerge"].permissions[$k]')" = "${pat##*:}" ] \
             || { echo "devkit caller permission $pat is missing"; return 1; }
     done
@@ -354,6 +357,8 @@ mutate_sed "drop concurrency" check_structure "concurrency needs" \
     -e '/^concurrency:/,/^  cancel-in-progress: true$/d'
 mutate_sed "drop checks: read" check_structure "job needs checks: read" \
     -e '/^      checks: read$/d'
+mutate_sed "drop actions: read" check_structure "job needs actions: read" \
+    -e '/^      actions: read$/d'
 mutate_sed "missing counts as a pass" check_merge "no wait" \
     -e 's/if length == 0 then "missing"/if length == 0 then "pass"/'
 mutate_sed "keep the empty entry" check_merge "empty list entry" \

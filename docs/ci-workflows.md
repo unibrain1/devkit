@@ -900,7 +900,9 @@ also stops the job.
 | `timeout_minutes` | number | `30` | How long the job waits for the required checks, in minutes. Use at most 55: the job limit is 60. |
 
 Job: `automerge`. No secret. The caller grants `contents: write`,
-`pull-requests: write`, `checks: read`, and `statuses: read`.
+`pull-requests: write`, `checks: read`, `statuses: read`, and
+`actions: read`. `gh pr checks` reads the workflow run of each check, and it
+fails with "Resource not accessible by integration" without `actions: read`.
 
 The `dependabot/fetch-metadata` step gives the ecosystem, the update type,
 and the dependency names. A grouped PR reports the highest update type of
@@ -973,6 +975,7 @@ jobs:
       pull-requests: write
       checks: read
       statuses: read
+      actions: read
     uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 

@@ -50,6 +50,7 @@ jobs:
       pull-requests: write
       checks: read
       statuses: read
+      actions: read
     steps:
       - name: Fetch metadata
         id: metadata
