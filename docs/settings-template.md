@@ -9,7 +9,7 @@ migrates. After that, the project owns its copy (design section 5).
 | Key | Value | Why |
 | --- | --- | --- |
 | `attribution` | empty commit and PR text, no session URL | Commits and PRs get no tool attribution lines. |
-| `permissions.allow` | flow scripts that only read, and `gh` commands that only read | Commands call these often. Each one changes nothing. |
+| `permissions.allow` | flow scripts that only read, `flow-run-key`, and `gh` commands that only read | Commands call these often. Each one changes nothing, except `flow-run-key` (see below). |
 | `permissions.deny` | `Skill(commit-commands:commit-push-pr)` and its `:*` form | `/flow:commit-push-pr` replaces it. The deny stops Claude from picking the other one. From Registry. |
 
 ## Not in the allowlist
@@ -30,6 +30,12 @@ before each run:
 `tests/templates/test-settings-template.sh` fails if one of them goes into
 the allowlist, or if the allowlist names a script that does not exist.
 
+The template allows `flow-run-key`. It runs the command of the `test`,
+`test_quick`, or `lint` key from the checked-in `.claude/project.md`. It
+asks for no approval. This has the same trust as a project's own
+`Bash(<test command>)` entry. It is allowed so that a command gets a short
+summary and a log file, not the full output of the test run.
+
 The template allows `flow-machine-check`. It only reads, and it takes no
 argument.
 
@@ -42,7 +48,8 @@ that a later version adds.
 
 1. Add the project's own test and lint commands to `permissions.allow`, for
    example `Bash(composer test:quick *)`. They are the `test`, `test_quick`,
-   and `lint` keys in `.claude/project.md`.
+   and `lint` keys in `.claude/project.md`. `flow-run-key` is already in the
+   template.
 2. Keep the project's own `hooks` and other keys. Merge, do not replace.
 3. Do not add a marketplace entry, a `ref`, or `enabledPlugins` for
    `flow` and `asd-ste100`. The machine sets them once at user level. The

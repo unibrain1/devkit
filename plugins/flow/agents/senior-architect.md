@@ -68,9 +68,8 @@ security-reviewer does the security audit.
 - Give code examples that follow project conventions.
 - Rate security or privacy issues: critical, high, medium, low.
 - When trade-offs exist, give options with pros and cons.
-- Recommend that the caller run the project's tests (the `test_quick` key if
-  it exists, else the `test` key in `.claude/project.md`) and diagnostics
-  after changes.
+- Recommend that the caller run the project's tests (`flow-run-key test_quick`,
+  and `flow-run-key test` if it exits 10) and diagnostics after changes.
 
 ## When You're Uncertain
 

@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+#
+# Runs the command of one .claude/project.md key and prints a short result.
+# A long test or lint log costs many tokens in a session. This script writes
+# the full output to a log file and prints only a summary, so a caller reads
+# the log file only when the summary is not enough.
+#
+# Usage: flow-run-key <key>
+#   key  One of: test, test_quick, lint.
+#
+# Output (stdout):
+#   Pass  One line: PASS <key> (<N>s): <last output line> - log: <path>
+#         The last output line shows a run that passed but ran no test.
+#   Fail  The line FAIL <key> (exit <code>, <N>s) - log: <path>, then the log
+#         lines that match fail, error, or not ok (at most 40). If no line
+#         matches, the last 40 lines of the log.
+#
+# The command runs with "bash -c" from the repo root. Its output (stdout and
+# stderr) goes to <log dir>/<key>.log. The log dir is a new folder under
+# $TMPDIR (default /tmp).
+#
+# Exit codes:
+#   0..n  The exit code of the command. A command that exits 2 also gives 2.
+#         Read the message to tell it from the codes below. A command that
+#         exits 10 gives 1, so it is not read as an absent test_quick. The
+#         FAIL line shows the real exit code.
+#   2     Usage error, not in a git repo, .claude/project.md is missing, the
+#         key test or lint is absent, or the value of the key is empty. Also
+#         the log folder cannot be made.
+#   10    The key test_quick is absent. It is optional. The caller runs
+#         "flow-run-key test" instead.
+
+set -euo pipefail
+
+name="$(basename "$0")"
+max_lines=40
+
+if [ "$#" -ne 1 ]; then
+    echo "Usage: ${name} <test|test_quick|lint>" >&2
+    exit 2
+fi
+
+key="$1"
+case "$key" in
+    test | test_quick | lint) ;;
+    *)
+        echo "${name}: key '${key}' is not one of: test, test_quick, lint." >&2
+        exit 2
+        ;;
+esac
+
+fact="$(dirname "$0")/flow-project-fact"
+
+rc=0
+value="$("$fact" "$key")" || rc=$?
+if [ "$rc" -eq 1 ]; then
+    echo "${name}: key '${key}' is absent in .claude/project.md." >&2
+    if [ "$key" = "test_quick" ]; then
+        exit 10
+    fi
+    exit 2
+elif [ "$rc" -ne 0 ]; then
+    exit "$rc"
+fi
+
+if [ -z "${value//[[:space:]]/}" ]; then
+    echo "${name}: key '${key}' is empty in .claude/project.md." >&2
+    exit 2
+fi
+
+top="$(git rev-parse --show-toplevel)"
+log_dir="$(mktemp -d "${TMPDIR:-/tmp}/flow-run-key.XXXXXX")" || {
+    echo "${name}: cannot make a log folder in ${TMPDIR:-/tmp}." >&2
+    exit 2
+}
+log="${log_dir}/${key}.log"
+
+start=$SECONDS
+code=0
+(cd "$top" && bash -c "$value") >"$log" 2>&1 || code=$?
+elapsed=$((SECONDS - start))
+
+if [ "$code" -eq 0 ]; then
+    last="$(grep -v '^[[:space:]]*$' "$log" | tail -n 1 | LC_ALL=C cut -c 1-200 || true)"
+    [ -n "$last" ] || last="(no output)"
+    printf 'PASS %s (%ss): %s - log: %s\n' "$key" "$elapsed" "$last" "$log"
+    exit 0
+fi
+
+printf 'FAIL %s (exit %s, %ss) - log: %s\n' "$key" "$code" "$elapsed" "$log"
+
+matches="$(grep -a -c -i -e 'fail' -e 'error' -e 'not ok' -e '✗' -e '✘' "$log" || true)"
+if [ "${matches:-0}" -gt 0 ]; then
+    grep -a -i -e 'fail' -e 'error' -e 'not ok' -e '✗' -e '✘' "$log" | head -n "$max_lines" || true
+    if [ "$matches" -gt "$max_lines" ]; then
+        printf '... %s more lines in the log\n' "$((matches - max_lines))"
+    fi
+else
+    tail -n "$max_lines" "$log"
+fi
+
+if [ "$code" -eq 10 ]; then
+    exit 1
+fi
+exit "$code"

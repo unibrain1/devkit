@@ -15,7 +15,8 @@ argument-hint: "[issue-number | plan-file]"
    - `plans` — the plan folder. If the key is absent, tell the user to add
      `plans` to `.claude/project.md`. Stop.
    - `test`, `test_quick`, `lint` — the test and lint commands. During this
-     command, run `test_quick` if the key exists, else `test`.
+     command, run `flow-run-key test_quick`. If it exits 10, run
+     `flow-run-key test`. Open the log only when the summary is not enough.
    - `issue_checks`, `release_notes`, `ledger` — optional. If a key is
      absent, add "`<name>`: no `<key>` key in .claude/project.md" to the
      skipped list. The name is "issue checks", "release notes" or
@@ -169,8 +170,8 @@ Launch `flow:software-developer` agents per Step 4's grouping. Give each agent:
 - The plan's Architecture & Design section for context
 - Any Database & Security Considerations relevant to its files
 - This instruction: "Do not run the `test` or `test_quick` command. You may
-  run `lint`, or a scan of your own files. Step 6 runs the test command
-  once."
+  run `lint` with `flow-run-key lint`, or a scan of your own files. Step 6
+  runs the test command once."
 - This instruction: "If the item needs a change the plan does not list (a
   file outside the plan, a different approach, a dropped requirement), do
   not make it. Stop and report it." Then apply the deviation rule below.
@@ -216,9 +217,9 @@ Test Plan and Documentation Plan):
 - **`flow:technical-documentation-writer`**: update docs per the plan's
   Documentation Plan.
 
-Run quality checks: the `test_quick` command (or `test`, if the key is
-absent) and the `lint` command (run each with the Bash tool
-`timeout: 600000`).
+Run quality checks: `flow-run-key test_quick` (if it exits 10, run
+`flow-run-key test`) and `flow-run-key lint`. Run each with the Bash tool
+`timeout: 600000`. Open the log only when the summary is not enough.
 
 **Execute, do not only read, for two risk classes.** A code-review pass
 misses them, because nothing ran the risky path. For the details,
@@ -372,8 +373,8 @@ code for reuse, simplification, and efficiency. Run it before Step 7, so the
 reviewers see the simplified code and the Step 7 fingerprint matches at
 hand-off.
 
-After the skill returns, run the `test_quick` command (or `test`, if the key
-is absent) again, with the Bash tool `timeout: 600000`. If a test fails, fix
+After the skill returns, run `flow-run-key test_quick` again (if it exits 10, run
+`flow-run-key test`), with the Bash tool `timeout: 600000`. If a test fails, fix
 the simplification or revert it. If the skill edited a file that the plan
 does not list, revert that edit (Step 5, "Deviation rule").
 

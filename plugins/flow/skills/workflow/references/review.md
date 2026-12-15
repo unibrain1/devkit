@@ -100,7 +100,7 @@ Do not ask a follow-up question for a decision. Give each question all the optio
 
 A change that passes locally and fails in CI means the two gates differ. Treat that as a defect in the gates. Close the gap. Do not retry CI.
 
-- The `lint` and `test` commands run locally before a review.
+- `flow-run-key lint` and `flow-run-key test` run locally before a review.
 - Run the project's full `verify` command before a milestone review or release.
 
 ## CI review is a backstop

@@ -82,6 +82,12 @@ for bad in "Bash(flow-baseline --apply:*)" "Bash(flow-baseline:*)" "Bash(flow-ba
     fi
 done
 
+if jq -e '.permissions.allow | index("Bash(flow-run-key:*)")' "$TEMPLATE" >/dev/null; then
+    pass "allow has Bash(flow-run-key:*)"
+else
+    fail "allow has Bash(flow-run-key:*)"
+fi
+
 for rule in "${READ_MODE_RULES[@]}"; do
     if jq -e --arg r "$rule" '.permissions.allow | index($r)' "$TEMPLATE" >/dev/null; then
         pass "allow has $rule"
@@ -152,6 +158,14 @@ for f in "${SETTINGS_FILES[@]}"; do
         pass "$rel allows flow-plugins --status only"
     else
         fail "$rel allows flow-plugins --status only" "$(jq -c '[.permissions.allow[] | select(startswith("Bash(flow-plugins"))]' "$f")"
+    fi
+done
+for f in "${SETTINGS_FILES[@]}"; do
+    rel="${f#"$REAL_REPO"/}"
+    if jq -e '.permissions.allow | index("Bash(flow-run-key:*)")' "$f" >/dev/null; then
+        pass "$rel allows flow-run-key"
+    else
+        fail "$rel allows flow-run-key"
     fi
 done
 # The plugins install at user level (design section 5), so no settings file
