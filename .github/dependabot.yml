@@ -24,6 +24,8 @@ updates:
       default-days: 7
       exclude: ["unibrain1/*"]
     groups:
+      devkit:
+        patterns: ["unibrain1/devkit*"]
       actions:
         patterns: ["*"]
 

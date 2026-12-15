@@ -95,6 +95,23 @@ else
     fail "$L_NOIGNORE" "files:$bad"
 fi
 
+# The devkit pin PR merges only at a milestone boundary, so each github-actions
+# entry puts the devkit callers in a group of their own, before "actions".
+L_DEVGROUP="each github-actions entry has a devkit group before the actions group"
+bad=""
+for f in "$ROOT/.github/dependabot.yml" "$ROOT"/plugins/flow/templates/*/.github/dependabot.yml; do
+    [ -f "$f" ] || continue
+    if ! ruby -ryaml -rjson -e 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))' "$f" 2>/dev/null \
+        | jq -e '[.updates[] | select(.["package-ecosystem"] == "github-actions") | (.groups | keys_unsorted) == ["devkit", "actions"] and .groups.devkit.patterns == ["unibrain1/devkit*"]] | length > 0 and all' >/dev/null; then
+        bad="$bad ${f#"$ROOT"/}"
+    fi
+done
+if [ -z "$bad" ]; then
+    pass "$L_DEVGROUP"
+else
+    fail "$L_DEVGROUP" "files:$bad"
+fi
+
 L_DIRS="devkit dependabot.yml github-actions entry lists / and the 4 template workflow folders"
 want_dirs='["/","/plugins/flow/templates/baseline/.github/workflows","/plugins/flow/templates/container-ghcr/.github/workflows","/plugins/flow/templates/static-site-cloudflare/.github/workflows","/plugins/flow/templates/static-site-host/.github/workflows"]'
 if got="$(ruby -ryaml -rjson -e 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))' "$ROOT/.github/dependabot.yml" 2>/dev/null \
@@ -190,6 +207,10 @@ if [ "${COOLDOWN_NO_CONTROLS:-0}" != 1 ]; then
         'sub plugins/flow/templates/ios-app/.github/dependabot.yml "s/default-days: 7/default-days: 7, exclude: [\"x\"]/"'
     control devkit-ignore-back "$L_NOIGNORE" \
         'printf "    ignore:\n      - dependency-name: unibrain1/devkit\n" >> plugins/flow/templates/static-site-host/.github/dependabot.yml'
+    control devkit-group-missing "$L_DEVGROUP" \
+        'sub plugins/flow/templates/baseline/.github/dependabot.yml "/devkit:/,+1d"'
+    control devkit-group-renamed "$L_DEVGROUP" \
+        'sub .github/dependabot.yml "s/devkit:/zdevkit:/"'
     control devkit-folder-missing "$L_DIRS" \
         'sub .github/dependabot.yml "/templates\/static-site-host/d"'
     control dependabot-bad-yaml "$L_COOLDOWN" \

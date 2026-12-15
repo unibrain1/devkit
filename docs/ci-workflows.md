@@ -33,6 +33,9 @@ The `github-actions` cooldown in the template `dependabot.yml` has
 `exclude: ["unibrain1/*"]`, so the 7-day wait does not apply to devkit. The
 devkit `dependabot.yml` also reads the template workflow folders, so each
 devkit tag opens one PR that moves the template pin.
+The `github-actions` entry has a `devkit` group (`unibrain1/devkit*`) before
+the `actions` group. The devkit pin PR is then not in the PR of the other
+action updates, which a person can merge at any time.
 
 A person merges a PR that moves the devkit pin only at a milestone boundary.
 That is after `/flow:release-milestone` and before `/flow:start-milestone`.
@@ -521,7 +524,7 @@ Edit a caller only at a milestone boundary (design section 8).
 
 devkit has its own `.github/workflows/claude-code-review.yml`. It calls
 `./.github/workflows/claude-review.yml`, the copy in the same commit, not
-`@main`. Each devkit PR gets the review. Two kinds of PR skip it:
+a pinned SHA. Each devkit PR gets the review. Two kinds of PR skip it:
 
 - A PR that changes the caller file, as in every repo.
 - A PR that changes `claude-review.yml`. `claude-code-action` requires a

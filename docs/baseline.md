@@ -20,7 +20,7 @@ template or in the project.
 | `.github/workflows/claude-code-review.yml` | The caller of `claude-review.yml`, with its `permissions:` block. |
 | `.github/workflows/claude.yml` | The caller of `claude.yml`, with its `permissions:` block. |
 | `.github/workflows/secrets-scan.yml` | The caller of `secrets-scan.yml`. The job ID is `secrets-scan`, so the check name is `secrets-scan / trufflehog`. |
-| `.github/dependabot.yml` | Dependabot for the `github-actions` ecosystem, weekly, with the commit prefix `chore(deps):`. Each entry has `cooldown` with `default-days: 7`: Dependabot waits 7 days after a release before it opens a PR, so that a bad or compromised release can be found first. The cooldown has `exclude: ["unibrain1/*"]`, so Dependabot opens the devkit bump PR at the next weekly run after a devkit release. A family override keeps the cooldown in each entry that it adds. |
+| `.github/dependabot.yml` | Dependabot for the `github-actions` ecosystem, weekly, with the commit prefix `chore(deps):`. Each entry has `cooldown` with `default-days: 7`: Dependabot waits 7 days after a release before it opens a PR, so that a bad or compromised release can be found first. The cooldown has `exclude: ["unibrain1/*"]`, so Dependabot opens the devkit bump PR at the next weekly run after a devkit release. The `github-actions` entry has a `devkit` group, so that PR is not in the PR of the other action updates. A family override keeps the cooldown in each entry that it adds. |
 
 The three callers are the examples in [ci-workflows.md](ci-workflows.md).
 Each caller is pinned to the commit SHA of a devkit release tag, with the

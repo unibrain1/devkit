@@ -580,8 +580,7 @@ jobs:
   <tr><td>1. Edit</td><td>Edit Registry's 1,052-line <code>claude-code-review.yml</code> on a branch.</td><td>Edit <code>claude-review.yml</code> on a devkit branch.</td></tr>
   <tr><td>2. Test</td><td>The PR that edits the file skips the review. You cannot see the change work before the merge.</td><td>Point the <code>devkit-sandbox</code> caller on <code>main</code> at your devkit branch. Open a test PR in the sandbox. The caller matches <code>main</code>, so the review runs your new logic.</td></tr>
   <tr><td>3. Merge</td><td>Merge to the milestone branch. Copy it to <code>main</code> for the parity rule.</td><td>Merge the devkit PR. Set the sandbox caller back to <code>@main</code>.</td></tr>
-  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>All private repos run the new logic on their next PR event. No repo PRs, and no skipped reviews.</td></tr>
-  <tr><td>5. Registry</td><td>Done in step 3</td><td>At the next milestone boundary, tag devkit. Open one PR to Registry <code>main</code> that changes the <code>ref</code> in <code>.claude/settings.json</code> (since #207, the PR removes that entry) and the <code>@vX.Y.Z</code> in each caller. The review skips this PR one time. Merge. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
+  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>At the next milestone boundary, tag devkit. Dependabot opens one pin PR in each repo, Registry too. The review skips each PR one time. Merge each PR. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
 </table>
 </div>
 
@@ -674,7 +673,7 @@ jobs:
   <tr><th>Part</th><th>Add it when</th></tr>
   <tr><td>A stack plugin (<code>php</code>, <code>node</code>, <code>python</code>, <code>infra</code>)</td><td>Two or more repos need the same stack item, and you copied it by hand one time</td></tr>
   <tr><td>A shared stack CI workflow</td><td>Same rule: a second repo needs the same CI</td></tr>
-  <tr><td>Version pins for more repos</td><td>A <code>main</code> change breaks private repos more than once. Or a second repo gets outside contributors.</td></tr>
+  <tr><td>A second pin tool</td><td>Dependabot does not open the pin PR in a repo, or a repo needs a pin rule that Dependabot cannot express.</td></tr>
   <tr><td>Renovate</td><td>More than two repos pin a tag, and the manual plugin bump becomes work</td></tr>
   <tr><td><code>flow</code> in CI</td><td>A CI job needs a flow agent or command. The <code>plugin_marketplaces</code> input of <code>claude-code-action</code> v1.0.261 takes only a URL that ends in <code>.git</code>, or a local path, so a URL always loads devkit <code>main</code>. A tagged repo must check out devkit at its tag and load <code>flow</code> from a local path.</td></tr>
   <tr><td>Infra and device repos</td><td>You next work in DryFireTimer, ESPHome, or Arduino</td></tr>
