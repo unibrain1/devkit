@@ -1,0 +1,19 @@
+# devkit's own caller of dependabot-automerge.yml. It calls the reusable
+# workflow from the same commit (./). The exclude list holds the unibrain1
+# devkit pin (a person merges it at a milestone boundary), the two actions
+# that hold the review and scan secrets, and fetch-metadata. The caller runs
+# the reusable file from the PR merge commit, so a bump of fetch-metadata
+# would run the new code in a job with a write token before a person reads it.
+name: Dependabot auto-merge
+on:
+  pull_request:
+jobs:
+  dependabot-automerge:
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    uses: ./.github/workflows/dependabot-automerge.yml
+    with:
+      exclude: "unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata"
