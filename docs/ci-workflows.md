@@ -896,7 +896,7 @@ also stops the job.
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
-| `exclude` | string | `unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata` | Dependency-name glob patterns, with a space or a comma between each two. A PR that updates a match stays manual. The match ignores case. |
+| `exclude` | string | `unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata docker/*` | Dependency-name glob patterns, with a space or a comma between each two. A PR that updates a match stays manual. The match ignores case. |
 | `timeout_minutes` | number | `30` | How long the job waits for the required checks, in minutes. Use at most 55: the job limit is 60. |
 
 Job: `automerge`. No secret. The caller grants `contents: write`,
@@ -919,10 +919,12 @@ number, for example `latest` or `version-v26.12`. It stays manual. A
 
 The workflow token cannot read Dependabot alerts, so the job cannot find a
 security-fix PR. Put each dependency that needs a person in `exclude`. The
-default list has the devkit pin and three actions: `claude-code-action` and
-`trufflehog` hold the review and scan secrets, and `fetch-metadata` runs in
-the job that has the write token. A caller that sets its own `exclude`
-replaces the default, so it must list these patterns too.
+default list has the devkit pin and these actions: `claude-code-action` and
+`trufflehog` hold the review and scan secrets, `docker/*` handles the
+registry login and the image push, and `fetch-metadata` runs in the job that
+has the write token. A caller that sets its own `exclude` replaces the
+default, so it must list these patterns too. The list stops a merge. It
+does not stop the job from running the code of the action.
 
 The job takes the required check names from the `required_checks` key of
 `.claude/project.md` on the base branch. A PR cannot change its own gate.
@@ -952,9 +954,12 @@ the [devkit pin rule](#devkit-pin-rule)).
 
 devkit has its own caller, `.github/workflows/dependabot-merge.yml`. It calls
 `./.github/workflows/dependabot-automerge.yml` and keeps the default
-`exclude`. The job runs the file of the PR merge commit, so a bump of
-`fetch-metadata` would otherwise run the new code with a write token before
-a person reads it. A test checks the default list.
+`exclude`. The job runs the file of the PR merge commit. On a PR that bumps
+`fetch-metadata`, the new action code therefore runs with the write token
+before a person reads the PR. The exclude list stops only the merge. The
+risk is small: one bump PR in devkit, the 7-day cooldown, and a person
+reviews that PR. Other repos pin a release commit, so they are not
+affected. A test checks the default list.
 
 ```yaml
 # .github/workflows/dependabot-automerge.yml

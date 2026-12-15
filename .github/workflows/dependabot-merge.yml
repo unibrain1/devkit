@@ -1,8 +1,9 @@
 # devkit's own caller of dependabot-automerge.yml. It calls the reusable
 # workflow from the same commit (./), so the job runs the file of the PR
-# merge commit. The default exclude list holds fetch-metadata for this
-# reason: a bump of it would run the new code in a job with a write token
-# before a person reads it.
+# merge commit. On a PR that bumps fetch-metadata, the new action code runs
+# with the write token before a person reads the PR. The default exclude
+# list stops only the merge of that PR, not the run. Accepted: the risk is
+# small (docs/ci-workflows.md, "dependabot-automerge.yml").
 name: Dependabot auto-merge
 on:
   pull_request:

@@ -89,7 +89,7 @@ check_structure() {
     [ "$(echo "$f" | jq -r '.concurrency.group')" = 'dependabot-automerge-${{ github.event.pull_request.number }}' ] \
         || { echo "concurrency group is not one for each PR"; return 1; }
     local pat
-    for pat in unibrain1/devkit anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata; do
+    for pat in unibrain1/devkit anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata "docker/*"; do
         case " $(echo "$f" | jq -r '.inputs.exclude.default') " in
             *" $pat"*) ;;
             *) echo "exclude default lacks $pat"; return 1 ;;
@@ -276,7 +276,7 @@ check_devkit_caller() {
     # With no with: exclude, the job takes the default of the reusable file.
     ex="$(echo "$j" | jq -r --arg d "$(facts "$WORKFLOW" | jq -r '.inputs.exclude.default')" '.jobs["dependabot-automerge"].with.exclude // $d')"
     step_run "$WORKFLOW" "$DECIDE" > "$script"
-    for pat in unibrain1/devkit anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata; do
+    for pat in unibrain1/devkit anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata docker/login-action docker/build-push-action; do
         : > "$out"
         ECOSYSTEM=github_actions UPDATE_TYPE=version-update:semver-patch DEPENDENCIES="$pat" EXCLUDE="$ex" GITHUB_OUTPUT="$out" \
             bash -e "$script" > /dev/null 2>&1 < /dev/null

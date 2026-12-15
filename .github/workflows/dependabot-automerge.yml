@@ -18,10 +18,10 @@ on:
   workflow_call:
     inputs:
       exclude:
-        description: "Dependency-name glob patterns, separated by spaces or commas. A PR that updates a match stays manual. The default holds the devkit pin and the actions that hold a secret or a write token."
+        description: "Dependency-name glob patterns, separated by spaces or commas. A PR that updates a match stays manual. The default holds the devkit pin and the actions that handle a secret, a registry login, or a write token. It stops a merge. It does not stop the job from running the action code."
         type: string
         required: false
-        default: "unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata"
+        default: "unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata docker/*"
       timeout_minutes:
         description: "How long the job waits for the required checks, in minutes. At most 55: the job limit is 60."
         type: number
