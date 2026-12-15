@@ -8,7 +8,7 @@
 #     with a version comment, no run: text holds a ${{ }} expression
 #   - decide: the run: block of the "Decide" step, run with the values that
 #     dependabot/fetch-metadata gives. The cases come from real Dependabot PRs
-#     of 2026-12-14 (devkit, GitHubDashboard, HomeLab, MyGunLog, mock-brevo).
+#     of 2026-12-14 (devkit, GitHubDashboard, HomeLab, MyGunLog).
 #   - merge: the run: block of the wait step, run with a stub gh. It merges
 #     only when each required check passes. It reads required_checks from the
 #     base branch, then the branch protection, and merges nothing with no name.
@@ -88,7 +88,13 @@ check_structure() {
     [ "$(echo "$f" | jq -r '.concurrency["cancel-in-progress"]')" = "true" ] || { echo "concurrency needs cancel-in-progress: true"; return 1; }
     [ "$(echo "$f" | jq -r '.concurrency.group')" = 'dependabot-automerge-${{ github.event.pull_request.number }}' ] \
         || { echo "concurrency group is not one for each PR"; return 1; }
-    [ "$(echo "$f" | jq -r '.inputs.exclude.default')" = "unibrain1/devkit*" ] || { echo "exclude default is not unibrain1/devkit*"; return 1; }
+    local pat
+    for pat in unibrain1/devkit anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata; do
+        case " $(echo "$f" | jq -r '.inputs.exclude.default') " in
+            *" $pat"*) ;;
+            *) echo "exclude default lacks $pat"; return 1 ;;
+        esac
+    done
     local bad
     bad="$(grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:' "$1" | grep -vE 'uses: [^@]+@[0-9a-f]{40} # v[0-9]' || true)"
     [ -z "$bad" ] || { echo "uses: without a full SHA and a version comment: $bad"; return 1; }
@@ -102,7 +108,7 @@ check_structure() {
 decide() {
     local script="$TMPROOT/decide.sh" out="$TMPROOT/decide.out"
     : > "$out"
-    ECOSYSTEM="$1" UPDATE_TYPE="$2" DEPENDENCIES="$3" EXCLUDE="${4-unibrain1/devkit*}" GITHUB_OUTPUT="$out" \
+    ECOSYSTEM="$1" UPDATE_TYPE="$2" DEPENDENCIES="$3" EXCLUDE="${4-$DEFAULT_EXCLUDE}" GITHUB_OUTPUT="$out" \
         bash -e "$script" > "$TMPROOT/decide.log" 2>&1 < /dev/null || { echo "Decide exit $?"; return 1; }
     cat "$out"
 }
@@ -110,11 +116,12 @@ decide() {
 # check_decide <yml>
 check_decide() {
     local label want eco type deps excl got
+    DEFAULT_EXCLUDE="$(facts "$1" | jq -r '.inputs.exclude.default')"
     step_run "$1" "$DECIDE" > "$TMPROOT/decide.sh"
     [ -s "$TMPROOT/decide.sh" ] || { echo "no Decide step"; return 1; }
     # label|merge|ecosystem|update-type|dependencies|exclude
     while IFS='|' read -r label want eco type deps excl; do
-        got="$(decide "$eco" "$type" "$deps" "${excl:-unibrain1/devkit*}")" || { echo "$label: $got"; return 1; }
+        got="$(decide "$eco" "$type" "$deps" "${excl:-$DEFAULT_EXCLUDE}")" || { echo "$label: $got"; return 1; }
         [ "$got" = "merge=$want" ] || { echo "$label: wanted merge=$want, got '$got'"; return 1; }
     done <<'CASES'
 devkit 201, actions group|true|github_actions|version-update:semver-minor|actions/checkout, actions/setup-node|
@@ -150,6 +157,7 @@ case "$all" in
         cat "$T/req"
         exit 0 ;;
     "pr checks"*"--json name,bucket"*)
+        [ -n "${FAIL_JSON:-}" ] && { echo "gh: simulated failure" >&2; exit 1; }
         n=0; [ -f "$T/counter" ] && n="$(cat "$T/counter")"
         n=$((n + 1)); echo "$n" > "$T/counter"
         # A script with no time limit would poll for ever. Stop it.
@@ -174,7 +182,7 @@ merge_case() {
     for f in "$@"; do i=$((i + 1)); printf '%s' "$f" > "$TMPROOT/checks-$i.json"; done
     if [ "$pm" != "-" ]; then printf '%s\n' "$pm" > "$TMPROOT/pm.md"; fi
     if [ "$req" != "-" ]; then printf '%s' "$req" > "$TMPROOT/req"; fi
-    PATH="$TMPROOT/bin:$PATH" T="$TMPROOT" STUB_EXTRA="$TMPROOT/extra" STUB_LOG="$TMPROOT/gh.log" \
+    PATH="$TMPROOT/bin:$PATH" T="$TMPROOT" FAIL_JSON="${FAIL_JSON:-}" STUB_EXTRA="$TMPROOT/extra" STUB_LOG="$TMPROOT/gh.log" \
         GH_TOKEN=x REPO=o/r PR=7 HEAD_SHA=abc123 BASE_REF=milestone/v1 TIMEOUT_MINUTES="${TIMEOUT_MINUTES:-5}" POLL_SECONDS=0 \
         bash -e "$script" > "$TMPROOT/wait.log" 2>&1 < /dev/null &
     echo $! > "$TMPROOT/pid"
@@ -235,6 +243,9 @@ check_merge() {
     # A required check that never appears is not a pass.
     TIMEOUT_MINUTES=0 merge_case "$PM_LINE" - '[{"name":"lint","bucket":"pass"}]' || return 1
     time_limit_hit || { echo "a required check that never appears: wanted exit 1 and no merge, got exit $MERGE_RC"; return 1; }
+    # A failing gh pr checks is not a pass: the job waits, then fails.
+    FAIL_JSON=1 TIMEOUT_MINUTES=0 merge_case "$PM_LINE" - "$PASS_ALL" || return 1
+    time_limit_hit || { echo "gh pr checks fails: wanted exit 1 and no merge, got exit $MERGE_RC"; return 1; }
     # No project.md: use the names of the branch protection.
     merge_case - 'lint,secrets-scan / trufflehog' "$PASS_ALL" || return 1
     merged_ok || { echo "branch protection names: no merge"; return 1; }
@@ -262,7 +273,8 @@ check_devkit_caller() {
         [ "$(echo "$j" | jq -r --arg k "${pat%%:*}" '.jobs["dependabot-automerge"].permissions[$k]')" = "${pat##*:}" ] \
             || { echo "devkit caller permission $pat is missing"; return 1; }
     done
-    ex="$(echo "$j" | jq -r '.jobs["dependabot-automerge"].with.exclude // ""')"
+    # With no with: exclude, the job takes the default of the reusable file.
+    ex="$(echo "$j" | jq -r --arg d "$(facts "$WORKFLOW" | jq -r '.inputs.exclude.default')" '.jobs["dependabot-automerge"].with.exclude // $d')"
     step_run "$WORKFLOW" "$DECIDE" > "$script"
     for pat in unibrain1/devkit anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata; do
         : > "$out"
@@ -355,7 +367,7 @@ mutate_sed "tag instead of SHA" check_structure "without a full SHA" \
 mutate_sed "expression in run:" check_structure "holds a" \
     -e 's/^          patterns="\${EXCLUDE\/\/,\/ }"$/          patterns="${{ inputs.exclude }}"/'
 mutate_sed "exclude default is empty" check_structure "exclude default" \
-    -e 's/default: "unibrain1\/devkit\*"/default: ""/'
+    -e 's/default: "unibrain1\/devkit\* [^"]*"/default: "unibrain1\/devkit*"/'
 mutate_sed "exclude is case-sensitive" check_decide "exclude ignores case" \
     -e '/shopt -s nocasematch/d'
 mutate_ruby "keep only the first backtick pair" check_merge "backticks around each name" '
@@ -379,13 +391,9 @@ mutate_sed "merge with no names" check_merge "no names: merged" \
 mutate_sed "no time limit" check_merge "time limit" \
     -e 's/if \[ "\$SECONDS" -ge "\$deadline" \]; then/if false; then/'
 
-# Devkit caller control: the exclude list loses fetch-metadata.
-sed 's| dependabot/fetch-metadata||' "$DEVKIT_CALLER" > "$BROKEN"
-if cmp -s "$BROKEN" "$DEVKIT_CALLER"; then
-    fail "control drop fetch-metadata from the caller: the edit changed nothing"
-else
-    control "drop fetch-metadata from the caller" check_devkit_caller "$BROKEN" "does not hold dependabot/fetch-metadata"
-fi
+# Devkit caller control: the caller sets a short exclude list of its own.
+{ cat "$DEVKIT_CALLER"; printf '    with:\n      exclude: "unibrain1/devkit*"\n'; } > "$BROKEN"
+control "short exclude in the caller" check_devkit_caller "$BROKEN" "does not hold anthropics/claude-code-action"
 
 # Doc controls.
 BROKEN_DOC="$TMPROOT/broken.md"

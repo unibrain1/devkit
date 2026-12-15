@@ -116,7 +116,7 @@ td code { white-space: nowrap; }
 <header class="doc">
   <div class="eyebrow">Design doc · Draft 6 · Lean version</div>
   <h1>Devkit: one source for Claude workflows and CI</h1>
-  <p class="lede">One public repo holds one Claude plugin and five reusable CI workflows. Plugins follow the <code>stable</code> branch at user level. Every repo pins its CI callers to a release commit.</p>
+  <p class="lede">One public repo holds one Claude plugin and six reusable CI workflows. Plugins follow the <code>stable</code> branch at user level. Every repo pins its CI callers to a release commit.</p>
   <div class="meta">
     <span><b>Owner</b> The maintainer</span>
     <span><b>Date</b> 2026-10-26</span>
@@ -137,7 +137,7 @@ td code { white-space: nowrap; }
     <tr><td>Distribution</td><td>Claude Code plugin marketplace, in a public repo</td></tr>
     <tr><td>Repo layout</td><td>One repo for the plugin and the reusable CI</td></tr>
     <tr><td>Plugins</td><td><code>flow</code> for all repos. <code>brain</code> for your user settings only, in v1.1. Stack items stay in their projects.</td></tr>
-    <tr><td>Shared CI</td><td>Five reusable workflows. Stack CI stays in each project. The secret scanner is trufflehog.</td></tr>
+    <tr><td>Shared CI</td><td>Six reusable workflows. Stack CI stays in each project. The secret scanner is trufflehog.</td></tr>
     <tr><td>CI work during the build</td><td>A short freeze in Registry and MyGunLog, from the base SHAs to <code>v0.1.0</code>. See <a href="#rollout">section 10</a>.</td></tr>
     <tr><td>Updates</td><td>Plugins follow <code>stable</code> at user level (#207). Every repo pins its CI callers to a release commit SHA.</td></tr>
     <tr><td>Project facts</td><td>A small reference file, <code>.claude/project.md</code>. Commands read it when they run. CLAUDE.md does not load it.</td></tr>

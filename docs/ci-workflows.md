@@ -896,8 +896,8 @@ also stops the job.
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
-| `exclude` | string | `unibrain1/devkit*` | Dependency-name glob patterns, with a space or a comma between each two. A PR that updates a match stays manual. |
-| `timeout_minutes` | number | `30` | How long the job waits for the required checks. |
+| `exclude` | string | `unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata` | Dependency-name glob patterns, with a space or a comma between each two. A PR that updates a match stays manual. The match ignores case. |
+| `timeout_minutes` | number | `30` | How long the job waits for the required checks, in minutes. Use at most 55: the job limit is 60. |
 
 Job: `automerge`. No secret. The caller grants `contents: write`,
 `pull-requests: write`, `checks: read`, and `statuses: read`.
@@ -913,13 +913,16 @@ the group. The job then decides:
 | Other ecosystem, patch or minor | Merge after the checks. |
 | Other ecosystem, major, or an empty update type | Manual. |
 
-An empty update type is a tag that has no version number, for example
-`latest` or `version-v26.12`. It stays manual.
+In another ecosystem, an empty update type is a tag that has no version
+number, for example `latest` or `version-v26.12`. It stays manual. A
+`github-actions` update merges with any update type, also an empty one.
 
-"Security-sensitive" is a dependency in `exclude`. The workflow token cannot
-read Dependabot alerts. Devkit's own caller adds `anthropics/claude-code-action`
-and `trufflesecurity/trufflehog` to the list, because those actions hold the
-review and scan secrets.
+The workflow token cannot read Dependabot alerts, so the job cannot find a
+security-fix PR. Put each dependency that needs a person in `exclude`. The
+default list has the devkit pin and three actions: `claude-code-action` and
+`trufflehog` hold the review and scan secrets, and `fetch-metadata` runs in
+the job that has the write token. A caller that sets its own `exclude`
+replaces the default, so it must list these patterns too.
 
 The job takes the required check names from the `required_checks` key of
 `.claude/project.md` on the base branch. A PR cannot change its own gate.
@@ -930,7 +933,8 @@ polls `gh pr checks` every 30 seconds:
 - All names pass: `gh pr merge --squash --match-head-commit <head SHA>`. A
   push after the wait stops the merge.
 - A name has `fail`, `cancel`, or `skipping`: no merge, and the job ends
-  green. The red check shows the cause.
+  green. The red check shows the cause. A run that was cancelled and
+  started again does not restart the job. A person merges that PR.
 - A name is missing or pending at the time limit: the job fails.
 
 A Dependabot rebase starts a new run and cancels the old one. A private repo
@@ -943,17 +947,14 @@ push by a person. The PR checks ran on the same tree before the merge. A
 repo that must build the image at once builds it by hand after the merge.
 
 The job never merges an update of `unibrain1/devkit` while the caller keeps
-the default `exclude`. A caller that sets its own `exclude` replaces the
-default, so it must list `unibrain1/devkit*` too. A person merges that PR at
-a milestone boundary (see the [devkit pin rule](#devkit-pin-rule)).
+the default `exclude`. A person merges that PR at a milestone boundary (see
+the [devkit pin rule](#devkit-pin-rule)).
 
 devkit has its own caller, `.github/workflows/dependabot-merge.yml`. It calls
-`./.github/workflows/dependabot-automerge.yml`, so the job runs the file of
-the PR merge commit. Its `exclude` is `unibrain1/devkit*
-anthropics/claude-code-action trufflesecurity/trufflehog
-dependabot/fetch-metadata`. A bump of `fetch-metadata` would otherwise run
-the new code in a job with a write token before a person reads it. A test
-checks the list.
+`./.github/workflows/dependabot-automerge.yml` and keeps the default
+`exclude`. The job runs the file of the PR merge commit, so a bump of
+`fetch-metadata` would otherwise run the new code with a write token before
+a person reads it. A test checks the default list.
 
 ```yaml
 # .github/workflows/dependabot-automerge.yml

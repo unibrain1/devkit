@@ -18,12 +18,12 @@ on:
   workflow_call:
     inputs:
       exclude:
-        description: "Dependency-name glob patterns, separated by spaces or commas. A PR that updates a match stays manual."
+        description: "Dependency-name glob patterns, separated by spaces or commas. A PR that updates a match stays manual. The default holds the devkit pin and the actions that hold a secret or a write token."
         type: string
         required: false
-        default: "unibrain1/devkit*"
+        default: "unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata"
       timeout_minutes:
-        description: "How long the job waits for the required checks."
+        description: "How long the job waits for the required checks, in minutes. At most 55: the job limit is 60."
         type: number
         required: false
         default: 30
@@ -37,8 +37,9 @@ concurrency:
 jobs:
   automerge:
     name: automerge
-    # A person who pushes to a Dependabot branch changes the actor, and so
-    # the job skips. An upstream-sync PR has another author.
+    # A push by a person starts a run for another actor. That run cancels the
+    # running job (same concurrency group), and its own job skips. An
+    # upstream-sync PR has another author.
     if: >-
       github.actor == 'dependabot[bot]'
       && github.event.pull_request.user.login == 'dependabot[bot]'
@@ -111,7 +112,7 @@ jobs:
           # base branch. It takes the first matching line, as
           # flow-project-fact does.
           names=""
-          if content="$(gh api "repos/$REPO/contents/.claude/project.md?ref=$BASE_REF" --jq .content 2>/dev/null)"; then
+          if content="$(gh api "repos/$REPO/contents/.claude/project.md?ref=$BASE_REF" --jq .content)"; then
             line="$(printf '%s' "$content" | base64 -d | grep -m1 -E '^[[:space:]]*-[[:space:]]+required_checks:' || true)"
             if [ -n "$line" ]; then
               # Remove every backtick, so that one pair around the list and
@@ -122,7 +123,7 @@ jobs:
           fi
           # The second source: the required checks of the branch protection.
           if [ -z "${names//[[:space:],]/}" ]; then
-            names="$(gh pr checks "$PR" -R "$REPO" --required --json name --jq '[.[].name] | join(",")' 2>/dev/null || true)"
+            names="$(gh pr checks "$PR" -R "$REPO" --required --json name --jq '[.[].name] | join(",")' || true)"
           fi
           required_names=()
           IFS=',' read -r -a raw_names <<< "$names"
@@ -137,7 +138,7 @@ jobs:
 
           deadline=$((SECONDS + TIMEOUT_MINUTES * 60))
           while true; do
-            json="$(gh pr checks "$PR" -R "$REPO" --json name,bucket 2>/dev/null || true)"
+            json="$(gh pr checks "$PR" -R "$REPO" --json name,bucket || true)"
             [ -n "$json" ] || json="[]"
             pending=""
             for name in "${required_names[@]}"; do
