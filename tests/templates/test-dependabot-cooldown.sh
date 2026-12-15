@@ -57,7 +57,7 @@ is_full_version() {
 }
 
 # --- 1. cooldown in each Dependabot entry ------------------------------
-L_COOLDOWN="each dependabot.yml entry has cooldown default-days 7"
+L_COOLDOWN="each dependabot.yml entry has cooldown default-days 7, and github-actions excludes unibrain1/*"
 bad=""
 n=0
 for f in "$ROOT/.github/dependabot.yml" "$ROOT"/plugins/flow/templates/*/.github/dependabot.yml; do
@@ -67,7 +67,7 @@ for f in "$ROOT/.github/dependabot.yml" "$ROOT"/plugins/flow/templates/*/.github
     # a plain string, so the file parses as it is.
     # A parse error must fail the check, so read the JSON before jq.
     if ! json="$(ruby -ryaml -rjson -e 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))' "$f" 2>/dev/null)" \
-        || ! got="$(printf '%s' "$json" | jq -er 'if (.updates | length) == 0 then error("no updates") else . end | [.updates[] | select(.cooldown != {"default-days": 7}) | .["package-ecosystem"]] | join(",")')"; then
+        || ! got="$(printf '%s' "$json" | jq -er 'if (.updates | length) == 0 then error("no updates") else . end | [.updates[] | select(.cooldown != (if .["package-ecosystem"] == "github-actions" then {"default-days": 7, "exclude": ["unibrain1/*"]} else {"default-days": 7} end)) | .["package-ecosystem"]] | join(",")')"; then
         bad="$bad ${f#"$ROOT"/}:parse-error"
     elif [ -n "$got" ]; then
         bad="$bad ${f#"$ROOT"/}:$got"
@@ -78,6 +78,31 @@ if [ "$n" -ge 6 ] && [ -z "$bad" ]; then
     pass "$L_COOLDOWN"
 else
     fail "$L_COOLDOWN" "files: $n, entries with no cooldown:$bad"
+fi
+
+# --- 1b. no ignore of unibrain1/devkit, devkit reads the template folders
+L_NOIGNORE="no dependabot.yml ignores unibrain1/devkit"
+bad=""
+for f in "$ROOT/.github/dependabot.yml" "$ROOT"/plugins/flow/templates/*/.github/dependabot.yml; do
+    [ -f "$f" ] || continue
+    if grep -qE 'dependency-name:[[:space:]]*"?unibrain1/devkit' "$f"; then
+        bad="$bad ${f#"$ROOT"/}"
+    fi
+done
+if [ -z "$bad" ]; then
+    pass "$L_NOIGNORE"
+else
+    fail "$L_NOIGNORE" "files:$bad"
+fi
+
+L_DIRS="devkit dependabot.yml github-actions entry lists / and the 4 template workflow folders"
+want_dirs='["/","/plugins/flow/templates/baseline/.github/workflows","/plugins/flow/templates/container-ghcr/.github/workflows","/plugins/flow/templates/static-site-cloudflare/.github/workflows","/plugins/flow/templates/static-site-host/.github/workflows"]'
+if got="$(ruby -ryaml -rjson -e 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))' "$ROOT/.github/dependabot.yml" 2>/dev/null \
+    | jq -ce '[.updates[] | select(.["package-ecosystem"] == "github-actions") | .directories // [.directory]] | add | sort')" \
+    && [ "$got" = "$(printf '%s' "$want_dirs" | jq -ce 'sort')" ]; then
+    pass "$L_DIRS"
+else
+    fail "$L_DIRS" "got: ${got:-parse error}"
 fi
 
 # --- 2. full Node version in each template .nvmrc ----------------------
@@ -159,6 +184,14 @@ if [ "${COOLDOWN_NO_CONTROLS:-0}" != 1 ]; then
         'sub plugins/flow/templates/container-ghcr/.github/dependabot.yml "/stack_ecosystem/,\$ {/cooldown:/d; /default-days/d;}"'
     control cooldown-1-day "$L_COOLDOWN" \
         'sub plugins/flow/templates/ios-app/.github/dependabot.yml "s/default-days: 7/default-days: 1/"'
+    control actions-no-exclude "$L_COOLDOWN" \
+        'sub plugins/flow/templates/baseline/.github/dependabot.yml "/exclude:/d"'
+    control other-entry-has-exclude "$L_COOLDOWN" \
+        'sub plugins/flow/templates/ios-app/.github/dependabot.yml "s/default-days: 7/default-days: 7, exclude: [\"x\"]/"'
+    control devkit-ignore-back "$L_NOIGNORE" \
+        'printf "    ignore:\n      - dependency-name: unibrain1/devkit\n" >> plugins/flow/templates/static-site-host/.github/dependabot.yml'
+    control devkit-folder-missing "$L_DIRS" \
+        'sub .github/dependabot.yml "/templates\/static-site-host/d"'
     control dependabot-bad-yaml "$L_COOLDOWN" \
         'printf "updates: [\n" > plugins/flow/templates/baseline/.github/dependabot.yml'
     control dependabot-no-file "$L_COOLDOWN" \

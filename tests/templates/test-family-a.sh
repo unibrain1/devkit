@@ -280,10 +280,10 @@ EOF
 
     # 5. ci.yml caller
     got="$(printf '%s' "$cij" | jq -r '[.jobs[]?.uses] | join(",")')"
-    if [ "$got" = "unibrain1/devkit/.github/workflows/node-site.yml@main" ]; then
-        pass "$kind: ci.yml uses node-site.yml@main"
+    if [[ "$got" =~ ^unibrain1/devkit/\.github/workflows/node-site\.yml@[0-9a-f]{40}$ ]]; then
+        pass "$kind: ci.yml uses node-site.yml@<sha>"
     else
-        fail "$kind: ci.yml uses node-site.yml@main" "uses: $got"
+        fail "$kind: ci.yml uses node-site.yml@<sha>" "uses: $got"
     fi
     got="$(jq -nr --argjson c "$cij" --argjson r "$(y2j "$NODE_SITE" || echo '{}')" '
         [$c.jobs[]? | (.with // {}) | keys[]] - (($r.on.workflow_call.inputs // {}) | keys) | join(",")')"
@@ -679,8 +679,8 @@ if [ "${FAMILY_A_NO_CONTROLS:-}" != "1" ]; then
         'printf "// only a comment\n" > "$HO/.markdownlint-cli2.jsonc"'
     control jsonc-broken "host: parses: .markdownlint-cli2.jsonc" \
         'printf "// c\n{ \"a\": \n" > "$HO/.markdownlint-cli2.jsonc"'
-    control ci-ref "cloudflare: ci.yml uses node-site.yml@main" \
-        'sub "$CF/.github/workflows/ci.yml" "s#node-site.yml@main#node-site.yml@v1#"'
+    control ci-ref "cloudflare: ci.yml uses node-site.yml@<sha>" \
+        'sub "$CF/.github/workflows/ci.yml" "s#node-site.yml@[0-9a-f]*#node-site.yml@main#"'
     control ci-input-unknown "host: each with: key of ci.yml is an input of node-site.yml" \
         'printf "      bogus_input: x\n" >> "$HO/.github/workflows/ci.yml"'
     control ci-input-removed-from-reusable "host: each with: key of ci.yml is an input of node-site.yml" \

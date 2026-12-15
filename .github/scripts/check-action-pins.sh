@@ -6,9 +6,9 @@
 #
 # A devkit reusable workflow, unibrain1/devkit/.github/workflows/<name>.yml
 # (or .yaml), can also use @main or a full @vX.Y.Z tag. The devkit pin rule
-# in docs/ci-workflows.md lets a repo with no outside contributors use
-# @main, and a repo with outside contributors a release tag. A SHA also
-# passes. Other devkit paths, look-alike owners or repos, other branches,
+# in docs/ci-workflows.md asks each repo for a full commit SHA. The script
+# accepts @main and a tag too, because devkit-sandbox points its caller at
+# a devkit branch. A SHA also passes. Other devkit paths, look-alike owners or repos, other branches,
 # and short tags such as @v1 or @v1.4 still fail.
 #
 # Known limit: the script reads only block style. It does not see a "uses:"

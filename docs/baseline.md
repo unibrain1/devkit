@@ -20,11 +20,12 @@ template or in the project.
 | `.github/workflows/claude-code-review.yml` | The caller of `claude-review.yml`, with its `permissions:` block. |
 | `.github/workflows/claude.yml` | The caller of `claude.yml`, with its `permissions:` block. |
 | `.github/workflows/secrets-scan.yml` | The caller of `secrets-scan.yml`. The job ID is `secrets-scan`, so the check name is `secrets-scan / trufflehog`. |
-| `.github/dependabot.yml` | Dependabot for the `github-actions` ecosystem, weekly, with the commit prefix `chore(deps):`. It ignores `unibrain1/devkit`, because the devkit pin moves only by hand. Each entry has `cooldown` with `default-days: 7`: Dependabot waits 7 days after a release before it opens a PR, so that a bad or compromised release can be found first. A family override keeps the cooldown in each entry that it adds. |
+| `.github/dependabot.yml` | Dependabot for the `github-actions` ecosystem, weekly, with the commit prefix `chore(deps):`. Each entry has `cooldown` with `default-days: 7`: Dependabot waits 7 days after a release before it opens a PR, so that a bad or compromised release can be found first. The cooldown has `exclude: ["unibrain1/*"]`, so Dependabot opens the devkit bump PR at the next weekly run after a devkit release. A family override keeps the cooldown in each entry that it adds. |
 
 The three callers are the examples in [ci-workflows.md](ci-workflows.md).
-They use `@main`. A repo with outside contributors changes them to a tag.
-See the [devkit pin rule](ci-workflows.md#devkit-pin-rule).
+Each caller is pinned to the commit SHA of a devkit release tag, with the
+tag in a comment. See the [devkit pin rule](ci-workflows.md#devkit-pin-rule).
+`flow-baseline --status` shows a repo with another pin as `different`.
 
 The hook revs stay pinned until a person changes them. No tool updates
 them.

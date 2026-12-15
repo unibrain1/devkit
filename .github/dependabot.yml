@@ -1,12 +1,20 @@
 # Dependabot bumps the pinned actions and the CI lint tools one time for all
-# repos (design section 6). Callers in other repos pick up the change from
-# devkit main, or from the next tag for Registry.
+# repos (design section 6). The github-actions entry also reads the template
+# workflow folders, so a devkit release tag opens one PR that moves the
+# template pin (docs/ci-workflows.md, devkit pin rule). For a folder other
+# than /, Dependabot reads the YAML files in that folder itself, so each
+# entry names the .github/workflows folder.
 # Each entry waits 7 days after a release (cooldown), so that a bad or
 # compromised release can be found before Dependabot opens a PR for it.
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /plugins/flow/templates/baseline/.github/workflows
+      - /plugins/flow/templates/container-ghcr/.github/workflows
+      - /plugins/flow/templates/static-site-cloudflare/.github/workflows
+      - /plugins/flow/templates/static-site-host/.github/workflows
     schedule:
       interval: weekly
       day: monday
@@ -14,6 +22,7 @@ updates:
       timezone: America/Los_Angeles
     cooldown:
       default-days: 7
+      exclude: ["unibrain1/*"]
     groups:
       actions:
         patterns: ["*"]

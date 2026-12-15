@@ -55,9 +55,8 @@ rule, and the user confirms it. The first match wins:
    `/flow:setup` template. A test checks that the two settings files are
    the same.
 
-Three answers change the files in each family:
+Two answers change the files in each family:
 
-- Outside contributors: the devkit pin. See [Devkit pin](#devkit-pin).
 - Private: the `required_checks` key in `.claude/project.md`.
 - Secrets or a database: the `.env` block hook. `web-app` always has it.
   For another family, `flow-template --env-hook` adds it. See
@@ -78,7 +77,7 @@ Cloudflare Pages deploys `main` through its Git integration.
 
 | File | What it holds |
 | --- | --- |
-| `.github/workflows/ci.yml` | The `node-site.yml@main` caller, with no `with:`. A comment shows `pages_functions: true` for a site with Pages Functions. |
+| `.github/workflows/ci.yml` | The `node-site.yml` caller, with no `with:`. A comment shows `pages_functions: true` for a site with Pages Functions. |
 | `.github/dependabot.yml` | Override. The baseline `github-actions` entry, then a weekly `npm` entry. |
 | `.claude/project.md` | `test`, `lint`, `plans`, `release_notes`, and `deploy`. |
 | `.claude/settings.json` | `templates/settings.json`, plus allow `npm run build` and `npm run lint`, and deny `Read` and `Edit` in `node_modules/` and `_site/`. |
@@ -98,7 +97,7 @@ pages.
 
 | File | What it holds |
 | --- | --- |
-| `.github/workflows/ci.yml` | The `node-site.yml@main` caller, with `lint_script: lint`. |
+| `.github/workflows/ci.yml` | The `node-site.yml` caller, with `lint_script: lint`. |
 | `.github/dependabot.yml` | Override. The baseline `github-actions` entry, then a weekly `npm` entry and a weekly `composer` entry. The `composer` entry uses `directory: /`. If `composer.json` is in a subfolder, change the directory. |
 | `.pre-commit-config.yaml` | Override. The baseline hooks, then a `repo: local` hook. The hook runs `npm run lint` when a CSS or PHP file changes. |
 | `.claude/project.md` | `test`, `lint`, `plans`, `release_notes`, and `deploy`. |
@@ -161,17 +160,15 @@ host in place of `{{deployment}}`.
 
 ### Devkit pin
 
-The devkit pin is a setup answer. Each devkit caller in the baseline uses
-`@main`. The `web-app` template adds no devkit caller. For a repo with
-outside contributors, replace
-`@main` on each `uses: unibrain1/devkit/` line with the full commit SHA of a
-release tag and the tag in a comment:
+The devkit pin is not a setup answer. `/flow:new-project` pins each devkit
+caller to the latest release with `flow-template --pin`. The pin is the full
+commit SHA of the release tag, with the tag in a comment:
 
 ```yaml
 uses: unibrain1/devkit/.github/workflows/claude-review.yml@<full SHA> # vX.Y.Z
 ```
 
-See the [devkit pin rule](ci-workflows.md#devkit-pin-rule).
+The `web-app` template adds no devkit caller. See the [devkit pin rule](ci-workflows.md#devkit-pin-rule).
 
 ### Version
 
@@ -252,7 +249,7 @@ pulls `latest` or a version tag, never `edge`, a `sha-` tag, or `main`.
 
 | File | What it holds |
 | --- | --- |
-| `.github/workflows/container-image.yml` | The `container-image.yml@main` caller. It runs on each PR, on each push to `main`, on each `v[0-9]+.[0-9]+.[0-9]+` tag, and on each `v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+` tag. All tag runs share one concurrency group. The job `image` has `contents: read` and `packages: write`. The job ID `image` gives the check names `image / Lint (Dockerfile)` and `image / Build`. A comment shows the `with:` inputs, `build-args` included. |
+| `.github/workflows/container-image.yml` | The `container-image.yml` caller. It runs on each PR, on each push to `main`, on each `v[0-9]+.[0-9]+.[0-9]+` tag, and on each `v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+` tag. All tag runs share one concurrency group. The job `image` has `contents: read` and `packages: write`. The job ID `image` gives the check names `image / Lint (Dockerfile)` and `image / Build`. A comment shows the `with:` inputs, `build-args` included. |
 | `.github/workflows/ci.yml` | The `App` job, as in `web-app`. It runs on each PR and on each push to `main` and `milestone/**`. It runs `{{lint}}` and `{{test}}`. Commented examples show the Node and the PHP setup steps, with pinned SHAs. |
 | `.github/dependabot.yml` | Override. The baseline `github-actions` entry, then a weekly `docker` entry and a weekly stack entry. Both use `directory: /`. If the Dockerfile is in a subfolder, change the `docker` directory. |
 | `.pre-commit-config.yaml` | Override. The baseline hooks, then a `repo: local` block. The `hadolint` hook runs the image `ghcr.io/hadolint/hadolint` at a pinned tag and digest. The `test-quick` hook runs `{{test_quick}}` through `bash -c` at each commit. |
@@ -373,7 +370,8 @@ example a tab as `\t`). These are the only placeholders:
 - `flow-template --leftover` lists each placeholder that is left in the
   repo. It ignores `${{`.
 - `flow-template --pin <sha> <tag>` sets the devkit pin in each
-  `.github/workflows/*.yml` and `*.yaml` file.
+  `.github/workflows/*.yml` and `*.yaml` file. It changes `@main` or an
+  existing `@<sha> # vX.Y.Z` pin.
 - `flow-template --env-hook` adds the `.env` block hook.
 
 The model does only the structural edits, for example a hook to remove or
@@ -405,7 +403,7 @@ For `web-app`, `/flow:new-project` also does these steps:
    `.github/dependabot.yml`.
 7. Add an allow rule to `.claude/settings.json` for each stack command,
    as Family A allows `npm run build` and `npm run lint`.
-8. For a repo with outside contributors, change the devkit pin with
+8. Pin the devkit callers to the latest release with
    `flow-template --pin` (see [Devkit pin](#devkit-pin)).
 9. Run `flow-template --leftover`. Check that no placeholder from the [Placeholders](#placeholders) table
    is left in the repo. A GitHub expression, `${{ ... }}`, is not a
@@ -422,7 +420,7 @@ For `container-ghcr`, `/flow:new-project` does these steps:
    `.pre-commit-config.yaml`, the `test_quick` key from
    `.claude/project.md`, and the `{{test_quick}}` row from the command
    table in `CLAUDE.md`.
-4. For a repo with outside contributors, change the devkit pin with
+4. Pin the devkit callers to the latest release with
    `flow-template --pin` (see [Devkit pin](#devkit-pin)). In
    `container-ghcr`, the `container-image.yml` caller is also a devkit
    caller.

@@ -116,7 +116,7 @@ td code { white-space: nowrap; }
 <header class="doc">
   <div class="eyebrow">Design doc · Draft 6 · Lean version</div>
   <h1>Devkit: one source for Claude workflows and CI</h1>
-  <p class="lede">One public repo holds one Claude plugin and five reusable CI workflows. Plugins follow the <code>stable</code> branch at user level. Registry pins a tag in its CI callers because it has outside contributors.</p>
+  <p class="lede">One public repo holds one Claude plugin and five reusable CI workflows. Plugins follow the <code>stable</code> branch at user level. Every repo pins its CI callers to a release commit.</p>
   <div class="meta">
     <span><b>Owner</b> The maintainer</span>
     <span><b>Date</b> 2026-10-26</span>
@@ -139,7 +139,7 @@ td code { white-space: nowrap; }
     <tr><td>Plugins</td><td><code>flow</code> for all repos. <code>brain</code> for your user settings only, in v1.1. Stack items stay in their projects.</td></tr>
     <tr><td>Shared CI</td><td>Five reusable workflows. Stack CI stays in each project. The secret scanner is trufflehog.</td></tr>
     <tr><td>CI work during the build</td><td>A short freeze in Registry and MyGunLog, from the base SHAs to <code>v0.1.0</code>. See <a href="#rollout">section 10</a>.</td></tr>
-    <tr><td>Updates</td><td>Plugins follow <code>stable</code> at user level (#207). Private repos call CI at <code>main</code>. Registry pins a tag in its CI callers.</td></tr>
+    <tr><td>Updates</td><td>Plugins follow <code>stable</code> at user level (#207). Every repo pins its CI callers to a release commit SHA.</td></tr>
     <tr><td>Project facts</td><td>A small reference file, <code>.claude/project.md</code>. Commands read it when they run. CLAUDE.md does not load it.</td></tr>
     <tr><td>Drifted commands</td><td>Registry version wins. Generic extras from other projects are merged in, with a review of each merge.</td></tr>
     <tr><td>Extras in <code>flow</code></td><td>Global agents, milestone limit rule. <code>asd-ste100</code> is a separate upstream plugin in the <code>devkit</code> marketplace.</td></tr>
@@ -257,11 +257,11 @@ flowchart LR
   end
   subgraph PRIV["Private repos"]
     S1["user settings.json<br/>ref: stable"]
-    C1["callers<br/>uses: ...@main"]
+    C1["callers<br/>uses: ...@SHA # vX.Y.Z"]
   end
   subgraph REG["Registry (public, contributors)"]
     S2["user settings.json<br/>ref: stable"]
-    C2["callers<br/>uses: ...@vX.Y.Z"]
+    C2["callers<br/>uses: ...@SHA # vX.Y.Z"]
   end
   V[("Baalda vault UniBrain<br/>personal, MCP only")]
   P --> S1
@@ -480,7 +480,7 @@ jobs:
       pull-requests: write
       issues: read
       id-token: write
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@main
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
@@ -498,18 +498,18 @@ jobs:
 <h2 id="updates">Versions and updates</h2>
 <div class="tbl">
 <table>
-  <tr><th></th><th>Private repos</th><th>Registry</th></tr>
+  <tr><th></th><th colspan="2">Every repo</th></tr>
   <tr><td>Plugin</td><td colspan="2">User-level entry, <code>"ref": "stable"</code>, auto-update on. No project entry (#207).</td></tr>
-  <tr><td>CI</td><td><code>uses: …@main</code></td><td><code>uses: …@vX.Y.Z</code></td></tr>
-  <tr><td>How a change arrives</td><td>Plugins: when <code>stable</code> moves at a release. CI: next CI run. No PRs.</td><td>One manual PR to <code>main</code> changes both pins, at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
-  <tr><td>If a change is bad</td><td>Fix devkit one time. All repos get the fix.</td><td>Not affected until you bump the pin</td></tr>
+  <tr><td>CI</td><td colspan="2"><code>uses: …@&lt;full SHA&gt; # vX.Y.Z</code> in every repo</td></tr>
+  <tr><td>How a change arrives</td><td colspan="2">Plugins: when <code>stable</code> moves at a release. CI: Dependabot opens one PR in each repo at the next weekly run after a devkit release. A person merges it at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
+  <tr><td>If a change is bad</td><td colspan="2">Fix devkit one time. A repo is not affected until its pin PR merges. A fix reaches a repo the same way.</td></tr>
 </table>
 </div>
 
 <h3>Keep devkit main safe</h3>
 <ul>
   <li>Changes go to devkit through a PR. <code>self-test.yml</code> must pass before the merge. It lints the workflows and checks that the plugin loads.</li>
-  <li>Test a risky change in one private repo first. Point that repo at the PR branch, then set it back to <code>main</code>.</li>
+  <li>Test a risky change in one private repo first. Point that repo at the PR branch, then set it back to the SHA pin.</li>
   <li>Each devkit release bumps <code>version</code> in <code>plugin.json</code>. If the version stays the same, Claude Code keeps the old cached copy. Or leave out <code>version</code>, and each new commit counts as a new version. This is simpler for <code>main</code>.</li>
 </ul>
 
@@ -532,8 +532,7 @@ jobs:
 <div class="tbl">
 <table>
   <tr><th>Repo state</th><th>Today</th><th>With devkit</th></tr>
-  <tr><td>Private repo, caller on <code>@main</code></td><td>Each review change edits the repo's workflow file. The review skips the PR that makes the change. The same change is then made again in the next repo.</td><td>The caller file does not change. The new logic comes from devkit <code>main</code>. The PR head and <code>main</code> stay identical, so the review always runs.</td></tr>
-  <tr><td>Registry, caller on a tag</td><td>Same as above, and the change must also go to the open milestone branch.</td><td>The caller changes only when the tag changes. That PR skips the review one time.</td></tr>
+  <tr><td>Private repo, caller on a SHA pin</td><td>Each review change edits the repo's workflow file. The review skips the PR that makes the change. The same change is then made again in the next repo.</td><td>The caller file changes only when the pin changes. The PR head and <code>main</code> stay identical, so the review runs. The pin bump PR skips the review one time.</td></tr>
   <tr><td>Any repo with milestone branches, caller edit (migration, new input)</td><td>Each open milestone and issue branch has the old file. The review skips all of their PRs until each branch gets the new file.</td><td>Same limit. Devkit makes caller edits rare, but it does not remove the limit. Make caller edits only between milestones.</td></tr>
 </table>
 </div>
@@ -542,7 +541,7 @@ jobs:
 <ul>
   <li><strong>Edit a caller file only at a milestone boundary, in every repo.</strong> That is after <code>/release-milestone</code> and before <code>/start-milestone</code>, when no milestone or issue branch is open. This covers the migration PR, a new input, and Registry's pin bump. If you edit a caller in the middle of a milestone, each open branch has the old file, and the review skips its PRs.</li>
   <li><strong>In a repo with no milestone branches,</strong> edit a caller when no other PR is open, or update the open branches from <code>main</code> after the merge.</li>
-  <li><strong>Dependabot ignores <code>unibrain1/devkit</code> in Registry.</strong> Its bump PR targets <code>main</code> at a random time, which breaks the rule above.</li>
+  <li><strong>Dependabot bumps the devkit pin, and a person merges the PR at a milestone boundary.</strong> The <code>unibrain1/*</code> cooldown exclude lets the PR open at the next weekly run after a devkit release. Merge it only at a boundary, or the rule above breaks. Dependabot PRs get no Claude review, because Dependabot runs have no <code>CLAUDE_CODE_OAUTH_TOKEN</code>. Auto-merge must exclude <code>unibrain1/devkit</code>.</li>
   <li><strong>Hotfix PRs are safe.</strong> A hotfix branch starts from <code>main</code>, so its pins match <code>main</code>.</li>
   <li><strong>Keep the caller interface stable.</strong> Give each new input a default value, so callers do not need an edit. A caller edit costs one skipped review in each repo.</li>
   <li><strong>Keep job names stable.</strong> A reusable job shows as <code>&lt;caller job&gt; / &lt;reusable job&gt;</code>. Branch protection and Registry commands use these names, for example <code>pr-to-milestone-review</code>. A rename in devkit breaks required checks in all repos at once.</li>

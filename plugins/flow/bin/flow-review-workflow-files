@@ -10,7 +10,7 @@
 #
 # WHY THIS SCRIPT EXISTS: the action compares the caller workflow, and also
 # each reusable workflow that the caller calls from its own repo
-# (uses: ./...). Most repos call the reusable review @main, so only the
+# (uses: ./...). Most repos call the reusable review from devkit, so only the
 # caller counts. devkit's caller calls ./.github/workflows/claude-review.yml,
 # so that file counts too. The rule comes from the caller
 # file, so no project needs a .claude/project.md key for it.
