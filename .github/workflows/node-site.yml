@@ -122,6 +122,9 @@ jobs:
       # folder it runs in, so each site compiles in its own folder. The names
       # reach the shell only through env, and the error does not print them.
       # wrangler reads /dev/null so that it cannot take the rest of the list.
+      # The exact Wrangler version stops an unchecked release from running
+      # here. Dependabot does not update a version in run: text, so update
+      # it by hand.
       - name: Compile Pages Functions
         env:
           FUNCTIONS_DIRECTORIES: ${{ inputs.functions_directories }}
@@ -134,7 +137,7 @@ jobs:
               exit 1
             fi
             count=$((count + 1))
-            (cd "$dir" && npx --yes wrangler@4 pages functions build --outdir "$RUNNER_TEMP/functions/$count" < /dev/null)
+            (cd "$dir" && npx --yes wrangler@4.173.1 pages functions build --outdir "$RUNNER_TEMP/functions/$count" < /dev/null)
           done <<< "$FUNCTIONS_DIRECTORIES"
           if [ "$count" -eq 0 ]; then
             echo "::error::functions_directories names no folder."
