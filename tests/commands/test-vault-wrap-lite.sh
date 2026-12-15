@@ -17,6 +17,8 @@
 #   - wrap skips Dependabot and metadata-only sessions, with an override
 #     (AC 6).
 #   - lock.md, pickup.md, tidy.md, SKILL.md and CLAUDE.md match (AC 7).
+#   - wrap appends its line when another wrap made the daily note first
+#     (issue #232).
 #
 # ROOT points the test at a copy of the repo.
 #
@@ -182,5 +184,23 @@ has "header.md: an append keeps generated" 'keeps the existing `generated`' "$RE
 has "SKILL.md names ids.md" '`references/ids.md`' "$BRAIN/skills/baalda-vault/SKILL.md"
 hasnt "CLAUDE.md does not call brain 'not a plugin'" 'not a plugin' "$ROOT/CLAUDE.md"
 hasnt "CLAUDE.md does not say the wrappers fetch" 'wrappers fetch' "$ROOT/CLAUDE.md"
+
+# Issue #232: two wraps can create the daily note at once. The second create
+# can return `adopted: true` with no error, and its line is then lost.
+step54=$(awk '/^5\. \*\*Daily line/ {s = 1} /^6\. / {s = 0}
+    s && /^   [0-9]+\. / {on = /^   4\. /} s && on' "$WRAP" 2>/dev/null | tr -s ' \n' ' ')
+for text in '`adopted: true`' 'Do not treat the line as written.' \
+    'Append the line to that note with `append_note` and the key of step 5.2.'; do
+    if [[ "$step54" == *"$text"* ]]; then
+        pass "step 5.4 has: $text"
+    else
+        fail "step 5.4 has: $text" "step 5.4 is: ${step54:-(not found)}"
+    fi
+done
+has "rule 9 names the adopted exception" \
+    'a `create_note` result with `adopted: true` is not done.' "$WRAP"
+has "the append after an adopted create is outside the budget" \
+    'the append after an adopted create (step 5.4)' "$WRAP"
+has "a normal wrap still makes 8 calls or fewer" 'makes 8 vault calls or fewer' "$WRAP"
 
 harness_report
