@@ -6,9 +6,16 @@
 # reads. It changes nothing on GitHub.
 #
 # Usage: flow-deps-triage [--since DAYS] [owner ...]
-#   owner         A GitHub user or org. With no owner, the owner of the
-#                 current repo (from flow-repo). Archived repos are left out.
+#   owner         A GitHub user or org. Archived repos are left out. With no
+#                 owner, the owners in FLOW_DEPS_OWNERS. With no variable,
+#                 the owner of the current repo (from flow-repo).
 #   --since DAYS  The window for merged Dependabot PRs. Default 7.
+#
+# Environment:
+#   FLOW_DEPS_OWNERS  The default owners, with a space between them. An
+#                     owner argument replaces the list. Set it once, in the
+#                     "env" key of ~/.claude/settings.json:
+#                     "FLOW_DEPS_OWNERS": "my-user my-org"
 #
 # Output: one JSON object on stdout.
 #   bumps   [{key, name, from, to, bucket, prs: ["repo#N"], alerts: [...]}]
@@ -68,6 +75,9 @@ case "$since" in
     '' | *[!0-9]*) usage ;;
 esac
 
+if [ "${#owners[@]}" -eq 0 ]; then
+    read -ra owners <<< "${FLOW_DEPS_OWNERS:-}"
+fi
 if [ "${#owners[@]}" -eq 0 ]; then
     if ! repo="$("$(dirname "${BASH_SOURCE[0]}")/flow-repo")"; then
         exit 1
