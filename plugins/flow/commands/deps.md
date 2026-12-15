@@ -98,10 +98,11 @@ question covers PRs only. Alert rows and blocked rows are report only.
 
 - Collect every PR with bucket `needs decision` before you ask.
 - The actions are `merge`, `close`, and `wait`.
-- Recommend `merge` only when each bump of the PR has a finding with no
-  breaking change, and `pending` is `false`. Otherwise recommend `wait`. A
-  PR with `pending` `true` has a check that has not finished. Never recommend `close`,
-  because one click on `Accept all recommended` must not lose work.
+- Recommend `merge` only when each bump of the PR has bucket
+  `needs decision` and a finding with no breaking change, and `pending` is
+  `false`. Otherwise recommend `wait`. A PR with `pending` `true` has a
+  check that has not finished. Never recommend `close`, because one click
+  on `Accept all recommended` must not lose work.
 - Each line of the list gives the number, `repo#N`, its bumps, and the
   recommended action.
 - The options are `Accept all recommended (Recommended)` and

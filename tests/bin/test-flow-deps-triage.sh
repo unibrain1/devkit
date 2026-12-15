@@ -35,7 +35,8 @@ STUB_LOG="$TMPROOT/gh.log"
 STUB_EXTRA="$TMPROOT/extra.sh"
 export STUB_LOG STUB_EXTRA FIX
 
-# The hook. A fixture file name is the call with each "/" as "_".
+# The hook. A fixture file name is the call type and the owner, or the
+# call type and the repo with "/" as "_" (pr- and alerts- files).
 # Exit 3 hands a call that it does not know back to the shared stub.
 cat > "$STUB_EXTRA" <<'EXTRA'
 #!/bin/bash
@@ -88,6 +89,14 @@ if [ "${pos[0]:-}" = api ]; then
                 echo "gh: Bad credentials (HTTP 401)" >&2
                 exit 1
             fi
+            if [ "${STUB_ALERT_RATE_LIMIT:-0}" = 1 ]; then
+                echo "gh: API rate limit exceeded for user ID 1. (HTTP 403)" >&2
+                exit 1
+            fi
+            if [ "$r" = example-org/delta ]; then
+                echo "gh: Not Found (HTTP 404)" >&2
+                exit 1
+            fi
             if [ ! -f "$FIX/alerts-${r//\//_}.json" ]; then
                 echo "gh: Dependabot alerts are disabled for this repository. (HTTP 403)" >&2
                 exit 1
@@ -101,10 +110,10 @@ exit 3
 EXTRA
 chmod +x "$STUB_EXTRA"
 
-# Fixtures. Owner example-org has three repos. gamma has no alert fixture,
-# so its alert call fails with HTTP 403 (alerts off).
+# Fixtures. Owner example-org has four repos. gamma has no alert fixture,
+# so its alert call fails with HTTP 403 (alerts off). delta gives HTTP 404.
 cat > "$FIX/repos-example-org.json" <<'EOF'
-[{"nameWithOwner":"example-org/alpha"},{"nameWithOwner":"example-org/beta"},{"nameWithOwner":"example-org/gamma"}]
+[{"nameWithOwner":"example-org/alpha"},{"nameWithOwner":"example-org/beta"},{"nameWithOwner":"example-org/gamma"},{"nameWithOwner":"example-org/delta"}]
 EOF
 cat > "$FIX/open-example-org.json" <<'EOF'
 [
@@ -125,7 +134,8 @@ jq -n '{body: "Bumps the actions group with 2 updates.\r\n\r\nUpdates `actions/s
     > "$FIX/pr-example-org_alpha-1.json"
 # beta#2: the same setup-node bump in a single-PR body, with a conflict.
 jq -n '{body: "Bumps [actions/setup-node](https://example.test/setup-node) from 7.1.0 to 7.2.0.\n<details>",
-  headRefOid: "sha2", mergeable: "CONFLICTING", statusCheckRollup: []}' \
+  headRefOid: "sha2", mergeable: "CONFLICTING",
+  statusCheckRollup: [{__typename: "CheckRun", name: "build", status: "IN_PROGRESS", conclusion: null}]}' \
     > "$FIX/pr-example-org_beta-2.json"
 # beta#3: a failed check run. An alert in beta is on lodash.
 jq -n '{body: "Bumps [lodash](https://example.test/lodash) from 4.17.20 to 4.17.21 in /web.\n",
@@ -138,7 +148,8 @@ jq -n '{body: "Dependabot changed this PR.", headRefOid: "sha4", mergeable: "UNK
     > "$FIX/pr-example-org_alpha-4.json"
 # alpha#5: a failed status context, no check run.
 jq -n '{body: "Bumps [left-pad](https://example.test/lp) from 1.0.0 to 1.0.1.", headRefOid: "sha5", mergeable: "MERGEABLE",
-  statusCheckRollup: [{__typename: "StatusContext", context: "ci/legacy", state: "ERROR"}]}' \
+  statusCheckRollup: [{__typename: "StatusContext", context: "ci/legacy", state: "ERROR"},
+    {__typename: "StatusContext", context: "ci/deploy", state: "EXPECTED"}]}' \
     > "$FIX/pr-example-org_alpha-5.json"
 cat > "$FIX/alerts-example-org_alpha.json" <<'EOF'
 [{"dependency":{"package":{"name":"minimist"}},"security_advisory":{"severity":"high"},"security_vulnerability":{"first_patched_version":null},"html_url":"https://example.test/alpha/alert/1"},
@@ -205,6 +216,8 @@ check "8c: a bump takes the worst bucket of its PRs" \
      and (.bumps[] | select(.key == "anthropics/claude-code-action 1.0.290→1.0.296") | .bucket == "needs decision")'
 check "8e: a pending check sets pending, a finished one does not" \
     '(.prs[] | select(.number == 4) | .pending == true) and (.prs[] | select(.number == 1) | .pending == false)'
+check "8f: an in-progress check run and an EXPECTED status set pending" \
+    '(.prs[] | select(.number == 2) | .pending == true) and (.prs[] | select(.number == 5) | .pending == true)'
 check "8d: each PR keeps its head SHA and URL" \
     '.prs[] | select(.number == 2) | .head_sha == "sha2" and .url == "https://example.test/beta/2"'
 check "9: a merged PR is in merged" \
@@ -219,14 +232,19 @@ check "10c: an alert on a bumped package attaches to that bump, not to alerts" \
 check "10d: an alert does not attach to a bump of the same package in another repo" \
     '([.bumps[] | select(.name == "anthropics/claude-code-action") | .alerts[]] | length == 0)
      and ([.alerts[] | select(.package == "anthropics/claude-code-action" and .repo == "example-org/beta")] | length == 1)'
-check "11: an alert call with HTTP 403 puts the repo in alerts_unavailable" \
-    '.alerts_unavailable == ["example-org/gamma"]'
+check "11: an alert call with HTTP 403 or 404 puts the repo in alerts_unavailable" \
+    '.alerts_unavailable == ["example-org/gamma", "example-org/delta"]'
 
 if grep -q '^search prs --author app/dependabot --state open --owner example-org' "$STUB_LOG" \
     && grep -qE '^search prs --author app/dependabot --merged --merged-at >=[0-9]{4}-[0-9]{2}-[0-9]{2} --owner example-org' "$STUB_LOG"; then
     pass "the open and merged searches use the owner and a date"
 else
     fail "the open and merged searches use the owner and a date" "log: $(cat "$STUB_LOG")"
+fi
+if [ "$(grep -c -- '--archived=false' "$STUB_LOG")" -eq 2 ] && grep -q '^repo list example-org --no-archived' "$STUB_LOG"; then
+    pass "archived repos are left out of both searches and the repo list"
+else
+    fail "archived repos are left out of both searches and the repo list" "log: $(cat "$STUB_LOG")"
 fi
 if [ "$(grep -c '^pr view' "$STUB_LOG")" -eq 5 ]; then
     pass "one pr view call for each open PR"
@@ -267,6 +285,15 @@ if [ "$status" -eq 1 ] && [[ "$err" == *"Bad credentials (HTTP 401)"* ]] && [[ "
     pass "11b: an alert failure that is not 403 or 404 exits 1 with the gh error"
 else
     fail "11b: an alert failure that is not 403 or 404 exits 1 with the gh error" "exit: $status" "stderr: $err"
+fi
+
+# 11c: a rate limit is also HTTP 403, but it stops the run.
+err="$(STUB_ALERT_RATE_LIMIT=1 run example-org 2>&1 >/dev/null)"
+status=$?
+if [ "$status" -eq 1 ] && [[ "$err" == *"API rate limit exceeded"* ]]; then
+    pass "11c: a rate-limit HTTP 403 exits 1, not alerts_unavailable"
+else
+    fail "11c: a rate-limit HTTP 403 exits 1, not alerts_unavailable" "exit: $status" "stderr: $err"
 fi
 
 # 12c: a jq failure exits 1, the documented code, with a message.

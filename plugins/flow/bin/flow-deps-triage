@@ -7,7 +7,7 @@
 #
 # Usage: flow-deps-triage [--since DAYS] [owner ...]
 #   owner         A GitHub user or org. With no owner, the owner of the
-#                 current repo (from flow-repo).
+#                 current repo (from flow-repo). Archived repos are left out.
 #   --since DAYS  The window for merged Dependabot PRs. Default 7.
 #
 # Output: one JSON object on stdout.
@@ -20,9 +20,9 @@
 #           Only the open alerts that no open PR bumps.
 #   merged  [{repo, number, url, title}]  The auto-merged bucket.
 #   alerts_unavailable  [repo]  Repos where the alert call gave HTTP 403 or
-#           404 (alerts off, or no access).
-#   Each entry of prs also has "pending": true when a check has not
-#   finished. /flow:deps does not recommend a merge for it.
+#           404 (alerts off, or no access), but not a rate limit.
+#   Each entry of prs has "pending", true or false. It is true when a
+#   check has not finished. /flow:deps does not recommend a merge then.
 #
 # Buckets: "blocked" is an open PR with a merge conflict or a failed check,
 # or an alert with no patched version. "needs decision" is each other open
@@ -31,7 +31,7 @@
 # Exit codes:
 #   0  Output printed.
 #   1  A gh or jq call failed. stderr names it. An alert call that fails
-#      with HTTP 403 or 404 is not a failure.
+#      with HTTP 403 or 404 is not a failure, except a rate limit.
 #   2  Usage error.
 
 set -euo pipefail
@@ -88,11 +88,11 @@ merged_from="$(jq -rn --argjson d "$since" '(now - $d * 86400) | strftime("%Y-%m
 
 for owner in "${owners[@]}"; do
     if ! gh search prs --author app/dependabot --state open --owner "$owner" \
-        --json repository,number,title,url -L 1000 >> "$tmp/open.json"; then
+        --json repository,number,title,url -L 1000 --archived=false >> "$tmp/open.json"; then
         die "gh search prs (open) failed for owner $owner."
     fi
     if ! gh search prs --author app/dependabot --merged --merged-at ">=$merged_from" \
-        --owner "$owner" --json repository,number,title,url -L 1000 >> "$tmp/merged.json"; then
+        --owner "$owner" --json repository,number,title,url -L 1000 --archived=false >> "$tmp/merged.json"; then
         die "gh search prs (merged) failed for owner $owner."
     fi
     if ! repos="$(gh repo list "$owner" --no-archived --json nameWithOwner -L 1000 --jq '.[].nameWithOwner')"; then
@@ -102,8 +102,9 @@ for owner in "${owners[@]}"; do
         [ -n "$r" ] || continue
         # A repo with alerts off (403) or with no access (404) is not an
         # error. It is reported in alerts_unavailable, so the gap is
-        # visible. Any other failure (token, rate limit, network) stops the
-        # run, so an empty result never hides it.
+        # visible. GitHub also sends a rate limit as a 403, so that case
+        # and any other failure (token, network) stop the run. An empty
+        # result then never hides a failure.
         if gh api --paginate "repos/$r/dependabot/alerts?state=open&per_page=100" \
             > "$tmp/alert-page.json" 2> "$tmp/alert.err"; then
             jq -c --arg repo "$r" '.[] | {repo: $repo,
@@ -111,7 +112,8 @@ for owner in "${owners[@]}"; do
                 severity: .security_advisory.severity,
                 patched: .security_vulnerability.first_patched_version.identifier,
                 url: .html_url}' "$tmp/alert-page.json" >> "$tmp/alerts.json"
-        elif grep -qE '\(HTTP 40[34]\)' "$tmp/alert.err"; then
+        elif grep -qE '\(HTTP 40[34]\)' "$tmp/alert.err" \
+            && ! grep -qi 'rate limit' "$tmp/alert.err"; then
             printf '%s\n' "$r" >> "$tmp/unavailable.txt"
         else
             cat "$tmp/alert.err" >&2
@@ -126,7 +128,7 @@ while IFS=$'\t' read -r r n title url; do
     [ -n "$r" ] || continue
     if ! gh pr view "$n" -R "$r" --json body,headRefOid,mergeable,statusCheckRollup \
         > "$tmp/pr.json" 2> "$tmp/pr.err"; then
-        # gh prints a hint on stderr for each good call too, so the
+        # gh can print a hint on stderr for a good call too, so the
         # stderr shows only on a failure.
         cat "$tmp/pr.err" >&2
         die "gh pr view failed for $r#$n."
