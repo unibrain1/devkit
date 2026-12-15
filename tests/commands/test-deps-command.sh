@@ -4,6 +4,7 @@
 # conventions (docs/command-conventions.md) and issue #206:
 #   - the frontmatter declares `model: sonnet`.
 #   - Step 0 runs flow-project-check before any other step.
+#   - Arguments says how to set FLOW_DEPS_OWNERS (issue #233).
 #   - Step 1 runs flow-deps-triage.
 #   - the table names the three buckets: auto-merged, needs decision,
 #     blocked.
@@ -48,11 +49,13 @@ section() {
 # bad_deps <file>
 # Prints one line for each fact that the file breaks. No output: it passes.
 bad_deps() {
-    local f="$1" first step1 step2 step3 step5 report
+    local f="$1" first args step1 step2 step3 step5 report
     awk 'NR == 1 && /^---$/ { on = 1; next } on && /^---$/ { exit } on' "$f" | grep -qx 'model: sonnet' || echo "no model: sonnet"
     first="$(grep -m1 '^## Step' "$f")"
     [ "$first" = '## Step 0: Project facts' ] || echo "the first step is not Step 0: Project facts"
     section "$f" '## Step 0: Project facts' | grep -qF 'Run `flow-project-check`' || echo "Step 0 does not run flow-project-check"
+    args="$(section "$f" '## Arguments')"
+    [[ "$args" == *'`FLOW_DEPS_OWNERS`'*'`env` key of `~/.claude/settings.json`'* ]] || echo "Arguments does not say how to set FLOW_DEPS_OWNERS"
     step1="$(section "$f" '## Step 1: Collect the facts')"
     [[ "$step1" == *'flow-deps-triage $ARGUMENTS'* ]] || echo "Step 1 does not run flow-deps-triage"
     step2="$(section "$f" '## Step 2: Analyze each unique bump once')"
@@ -98,6 +101,7 @@ expect_broken() {
 expect_broken "model opus" "no model: sonnet" "$(broken model.md 's/^model: sonnet$/model: opus/')"
 expect_broken "no Step 0" "the first step is not Step 0" "$(broken step0.md 's/^## Step 0: Project facts$/## Step 0: Facts/')"
 expect_broken "no flow-project-check" "Step 0 does not run flow-project-check" "$(broken check.md 's/Run `flow-project-check`/Run a check/')"
+expect_broken "no FLOW_DEPS_OWNERS" "Arguments does not say how to set FLOW_DEPS_OWNERS" "$(broken owners.md 's/FLOW_DEPS_OWNERS/OTHER/')"
 expect_broken "no flow-deps-triage" "Step 1 does not run flow-deps-triage" "$(broken triage.md 's/^flow-deps-triage \$ARGUMENTS$/gh search prs/')"
 expect_broken "analysis for each PR" "Step 2 does not analyze each bump once" "$(broken once.md 's/Analyze each bump once, not once for each PR\./Analyze each PR./')"
 expect_broken "read the body again" "Step 2 reads a bump body again" "$(broken again.md 's/^3\. Do not read the body again.*$/3. Read each PR./')"
