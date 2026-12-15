@@ -72,10 +72,7 @@ TMPROOT="$(mktemp -d)" || exit 1
 # match is case-sensitive.
 DENY_LIST="MyGunLog ElanRegistry Registry TeamCroc BurgessMachineWorks BurgessGunWorks devkit-sandbox"
 
-# A fake 40-hex commit SHA for the devkit pin rewrite.
-FAKE_SHA="0123456789abcdef0123456789abcdef01234567"
-
-CALLER_USES="unibrain1/devkit/.github/workflows/container-image.yml@main"
+CALLER_USES_RE='^image=unibrain1/devkit/\.github/workflows/container-image\.yml@[0-9a-f]{40}$'
 
 # --- Ruby helper -------------------------------------------------------
 # y2j.rb <out-dir> <file>...: one Ruby start parses every file. For each file
@@ -306,10 +303,10 @@ EOF
 
     # 6. the container-image.yml caller
     got="$(printf '%s' "$capj" | jq -r '[.jobs // {} | to_entries[] | select(.value.uses != null) | .key + "=" + .value.uses] | join(" ")')"
-    if [ "$got" = "image=$CALLER_USES" ]; then
-        pass "container-ghcr: the caller job image uses container-image.yml@main"
+    if [[ "$got" =~ $CALLER_USES_RE ]]; then
+        pass "container-ghcr: the caller job image uses container-image.yml@<sha>"
     else
-        fail "container-ghcr: the caller job image uses container-image.yml@main" "got: ${got:-none}"
+        fail "container-ghcr: the caller job image uses container-image.yml@<sha>" "got: ${got:-none}"
     fi
     got="$(printf '%s' "$capj" | jq -c '.jobs.image.permissions')"
     if [ "$got" = '{"contents":"read","packages":"write"}' ]; then
@@ -449,22 +446,17 @@ EOF
     # 10. devkit pin rule
     got="$(grep -rhE '^[[:space:]-]*uses:[[:space:]]*unibrain1/devkit/' "$BASELINE_DIR" "$CONTAINER" 2>/dev/null)"
     rel="$(printf '%s' "$got" | grep -c .)"
-    f="$(printf '%s\n' "$got" | grep . | grep -vE '@main$')"
+    f="$(printf '%s\n' "$got" | grep . | grep -vE '@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$')"
     if [ "$rel" -gt 0 ] && [ -z "$f" ]; then
-        pass "pin rule: each devkit uses line in baseline and container-ghcr ends in @main"
+        pass "pin rule: each devkit uses line in baseline and container-ghcr ends in @<sha> # vX.Y.Z"
     else
-        fail "pin rule: each devkit uses line in baseline and container-ghcr ends in @main" \
-            "devkit uses lines: $rel" "not @main: $(printf '%s' "$f" | tr '\n' '|')"
+        fail "pin rule: each devkit uses line in baseline and container-ghcr ends in @<sha> # vX.Y.Z" \
+            "devkit uses lines: $rel" "not the pin form: $(printf '%s' "$f" | tr '\n' '|')"
     fi
     repo="$TMPROOT/pin"
     rm -rf "$repo"; mkdir -p "$repo"
     cp -R "$BASELINE_DIR" "$repo/baseline"; cp -R "$CONTAINER" "$repo/container-ghcr"
     got=""
-    find "$repo" -type f \( -name '*.yml' -o -name '*.yaml' \) > "$TMPROOT/pin-files"
-    while IFS= read -r f; do
-        sed -E "s|^([[:space:]-]*uses:[[:space:]]*unibrain1/devkit/[^@[:space:]]+)@main\$|\\1@$FAKE_SHA # v9.9.9|" \
-            "$f" > "$f.new" && mv "$f.new" "$f"
-    done < "$TMPROOT/pin-files"
     for rel in baseline container-ghcr; do
         [ -d "$repo/$rel/.github/workflows" ] || continue
         f="$(bash "$PIN_CHECK" "$repo/$rel/.github/workflows" 2>&1)" || got="$got [$rel: $f]"
@@ -472,9 +464,9 @@ EOF
     f="$(grep -rhE '^[[:space:]-]*uses:[[:space:]]*unibrain1/devkit/.*@main' "$repo" 2>/dev/null)"
     [ -z "$f" ] || got="$got [@main left: $f]"
     if [ -z "$got" ]; then
-        pass "pin rule: the Devkit pin rewrite passes check-action-pins.sh and leaves no @main"
+        pass "pin rule: the pinned template lines pass check-action-pins.sh and leave no @main"
     else
-        fail "pin rule: the Devkit pin rewrite passes check-action-pins.sh and leaves no @main" "$got"
+        fail "pin rule: the pinned template lines pass check-action-pins.sh and leave no @main" "$got"
     fi
 
     # 11. project.md
@@ -761,9 +753,9 @@ if [ "${FAMILY_B_NO_CONTROLS:-}" != "1" ]; then
     control yaml-placeholder-comment "container-ghcr: each YAML placeholder is a full quoted value" \
         'printf "# The {{lint}} step runs the linter.\n" >> "$CG/.github/workflows/container-image.yml"'
     # 6. caller
-    control caller-ref "container-ghcr: the caller job image uses container-image.yml@main" \
-        'sub "$CG/.github/workflows/container-image.yml" "s/container-image\.yml@main/container-image.yml@v1.4.0/"'
-    control caller-job-id "container-ghcr: the caller job image uses container-image.yml@main" \
+    control caller-ref "container-ghcr: the caller job image uses container-image.yml@<sha>" \
+        'sub "$CG/.github/workflows/container-image.yml" "s/container-image\.yml@[0-9a-f]*/container-image.yml@main/"'
+    control caller-job-id "container-ghcr: the caller job image uses container-image.yml@<sha>" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^  image:$/  build:/"'
     control caller-no-packages "container-ghcr: the image job permissions are contents: read and packages: write" \
         'sub "$CG/.github/workflows/container-image.yml" "/^      packages: write$/d"'
@@ -841,9 +833,9 @@ if [ "${FAMILY_B_NO_CONTROLS:-}" != "1" ]; then
     control local-commented-out "container-ghcr: pre-commit local hooks are hadolint and test-quick" \
         'sub "$CG/.pre-commit-config.yaml" "/^  - repo: local$/,\$ s/^/# /"'
     # 10. devkit pin rule
-    control pin-not-main "pin rule: each devkit uses line in baseline and container-ghcr ends in @main" \
-        'sub "$CG/.github/workflows/container-image.yml" "s#container-image\.yml@main#container-image.yml@v1.4.0#"'
-    control pin-rewrite-other-action "pin rule: the Devkit pin rewrite passes check-action-pins.sh and leaves no @main" \
+    control pin-not-pinned "pin rule: each devkit uses line in baseline and container-ghcr ends in @<sha> # vX.Y.Z" \
+        'sub "$CG/.github/workflows/container-image.yml" "s#container-image\.yml@[0-9a-f]*.*#container-image.yml@main#"'
+    control pin-other-action-unpinned "pin rule: the pinned template lines pass check-action-pins.sh and leave no @main" \
         'printf "  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n" >> "$CG/.github/workflows/container-image.yml"'
     # 11. project.md
     control project-md-unknown-key "container-ghcr: flow-project-check passes on project.md" \

@@ -705,6 +705,46 @@ if [ "$RC" -eq 0 ] && [ "$(tree_hash)" = "$before" ]; then
 else
     fail "--pin second run: no change" "exit: $RC" "stdout: [$OUT]"
 fi
+new_repo pinmove
+mkdir -p .github/workflows
+OLD_SHA="fedcba9876543210fedcba9876543210fedcba98"
+cat > .github/workflows/moved.yml <<EOF
+jobs:
+  a:
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@$OLD_SHA # v1.0.0
+  b:
+    uses: unibrain1/devkit/.github/workflows/x.yml@$OLD_SHA
+  c:
+    uses: other/devkit/.github/workflows/x.yml@$OLD_SHA # v1.0.0
+  d:
+    steps:
+      - uses: actions/checkout@$OLD_SHA # v4.1.0
+EOF
+cp .github/workflows/moved.yml "$TMPROOT/moved.before"
+NEW_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+run --pin "$NEW_SHA" v1.2.3
+want_moved="$(sed -e "s|devkit/.github/workflows/node-site.yml@$OLD_SHA # v1.0.0\$|devkit/.github/workflows/node-site.yml@$NEW_SHA # v1.2.3|" \
+    -e "s|unibrain1/devkit/.github/workflows/x.yml@$OLD_SHA\$|unibrain1/devkit/.github/workflows/x.yml@$NEW_SHA # v1.2.3|" "$TMPROOT/moved.before")"
+if [ "$RC" -eq 0 ] && [ "$(cat .github/workflows/moved.yml)" = "$want_moved" ] \
+    && grep -qF "other/devkit/.github/workflows/x.yml@$OLD_SHA # v1.0.0" .github/workflows/moved.yml \
+    && grep -qF "actions/checkout@$OLD_SHA # v4.1.0" .github/workflows/moved.yml; then
+    pass "--pin moves a devkit SHA pin to the new SHA and tag, and leaves other SHA lines"
+else
+    fail "--pin moves a devkit SHA pin" "exit: $RC" "stderr: [$ERR]" "$(diff "$TMPROOT/moved.before" .github/workflows/moved.yml)"
+fi
+
+new_repo pinnone
+mkdir -p .github/workflows
+printf 'jobs:\n  a:\n    uses: other/devkit/x.yml@%s # v1.0.0\n' "$OLD_SHA" > .github/workflows/third.yml
+cp .github/workflows/third.yml "$TMPROOT/third.before"
+run --pin "$NEW_SHA" v1.2.3
+if [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -qF "Changed no file." \
+    && cmp -s "$TMPROOT/third.before" .github/workflows/third.yml; then
+    pass "--pin with no unibrain1/devkit caller: exit 0 with the message, no change"
+else
+    fail "--pin with no unibrain1/devkit caller" "exit: $RC" "stdout: [$OUT]"
+fi
+
 new_repo pinlink
 mkdir -p .github/workflows
 printf 'jobs:\n  a:\n    uses: unibrain1/devkit/x.yml@main\n' > "$OUTSIDE/linked.yml"

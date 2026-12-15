@@ -127,7 +127,7 @@ bad_questions() {
     local step2 topic kind
     step2=$(section "$1" '## Step 2: Ask the setup questions')
     for topic in 'Kind:' 'Container image:' 'Deploy target:' 'Visibility:' \
-        'Outside contributors:' 'Database:' 'Secrets'; do
+        'Database:' 'Secrets'; do
         printf '%s\n' "$step2" | grep -qE "^[0-9]+\. ${topic}" || echo "Step 2 does not ask $topic"
     done
     for kind in '`Static site`' '`Web app`' '`Container app`' '`iOS app`' '"other"' '`Private`' '`Public`'; do
@@ -156,7 +156,7 @@ item_with() {
 bad_step9() {
     local h='## Step 9: Apply the setup answers'
     item_with "$1" "$h" 'Private repo:' '`required_checks`'
-    item_with "$1" "$h" 'Outside contributors:' '`flow-template --pin <sha> <tag>`'
+    item_with "$1" "$h" 'Devkit pin, for every repo:' '`flow-template --pin <sha> <tag>`'
     item_with "$1" "$h" 'Secrets or a database' '`flow-template --env-hook`'
 }
 
@@ -528,7 +528,7 @@ expect_fail "new-project.md that does not accept .DS_Store fails" "$(bad_start "
 f=$(broken no-push.md "$NEW" 's/committed, not pushed/done/g')
 expect_fail "new-project.md with no failed push report fails" "$(bad_start "$f")"
 
-f=$(broken no-db.md "$NEW" '/^## Step 2/,/^## Step 3/{/^6\. Database:/d;}')
+f=$(broken no-db.md "$NEW" '/^## Step 2/,/^## Step 3/{/^5\. Database:/d;}')
 expect_fail "new-project.md with no database question fails" "$(bad_questions "$f")"
 
 f=$(broken no-ios.md "$NEW" '/^## Step 2/,/^## Step 3/{s/`iOS app`/`Mobile app`/;}')
@@ -537,8 +537,8 @@ expect_fail "new-project.md with no iOS kind fails" "$(bad_questions "$f")"
 f=$(broken step9-swap.md "$NEW" '/^## Step 9/,/^## Step 10/{s/^1\. Private repo:/1. Secrets or a database:/;s/^3\. Secrets or a database/3. Private repo:/;}')
 expect_fail "new-project.md with Step 9 actions in the wrong items fails" "$(bad_step9 "$f")"
 
-f=$(broken pin-moved.md "$NEW" '/^## Step 9/,/^## Step 10/{s/^2\. Outside contributors:/2. Contributors:/;}')
-expect_fail "new-project.md with no outside contributors item fails" "$(bad_step9 "$f")"
+f=$(broken pin-moved.md "$NEW" '/^## Step 9/,/^## Step 10/{s/^2\. Devkit pin, for every repo:/2. Devkit pin:/;}')
+expect_fail "new-project.md with no devkit pin item for every repo fails" "$(bad_step9 "$f")"
 
 f=$(broken after-push.md "$NEW" 's/After you push `main`, run `\/flow:setup`\./Push `main`./')
 expect_fail "new-project.md with no /flow:setup after the push fails" "$(bad_report "$f")"

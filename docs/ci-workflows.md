@@ -18,21 +18,46 @@ Every repo gets the `claude-review.yml`, `claude.yml`, and
 
 ## Devkit pin rule
 
-A caller of a devkit reusable workflow picks its ref from this rule:
+Every repo pins each devkit caller to the full commit SHA of a release
+tag, with the tag in a comment:
 
-| Repo | Ref | Example |
-| --- | --- | --- |
-| No outside contributors | `@main` | `uses: unibrain1/devkit/.github/workflows/claude.yml@main` |
-| Has outside contributors | A release tag `@vX.Y.Z`, or the commit SHA of that tag with the tag in a comment | `uses: unibrain1/devkit/.github/workflows/claude.yml@v1.4.0` |
+```yaml
+uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+```
 
-With `@main`, a devkit change runs in the repo at the next CI run, with no
-PR in that repo. That is safe when only the maintainer opens PRs. In a repo with
-outside contributors, an outside contributor's PR must not run a devkit
-change before a person reviews the change for that repo. So the repo pins
-a release, and one manual PR changes the pin at a milestone boundary. See
+No repo uses `@main`. A push to devkit `main` must not change CI code that
+runs with the secrets of each repo. Each change arrives as a PR in that repo.
+
+Dependabot opens the bump PR at the next weekly run after a devkit release.
+The `github-actions` cooldown in the template `dependabot.yml` has
+`exclude: ["unibrain1/*"]`, so the 7-day wait does not apply to devkit. The
+devkit `dependabot.yml` also reads the template workflow folders, so each
+devkit tag opens one PR that moves the template pin.
+The `github-actions` entry has a `devkit` group (`unibrain1/devkit*`) before
+the `actions` group. The devkit pin PR is then not in the PR of the other
+action updates, which a person can merge at any time.
+
+A person merges a PR that moves the devkit pin only at a milestone boundary.
+That is after `/flow:release-milestone` and before `/flow:start-milestone`.
+A caller edit on `main` in the middle of a milestone makes the review gate
+fail on each open milestone and issue PR (main-match rule). In a repo with no
+milestone branches, merge it when no other PR is open. Or update the open
+branches from `main` after the merge. See
 [design section 7](design.html#updates).
 
-`.github/scripts/check-action-pins.sh` accepts these devkit refs:
+Dependabot PRs get no Claude review, because Dependabot runs have no
+`CLAUDE_CODE_OAUTH_TOKEN`. A PR that changes `claude-code-review.yml` also
+gets no Claude review (main-match rule). Auto-merge must exclude
+`unibrain1/devkit`.
+
+`/flow:new-project` pins the latest release with `flow-template --pin`.
+`flow-baseline --status` shows a repo with another pin as `different`. That
+line is advice only. `/flow:setup` never overwrites the file.
+
+`.github/scripts/check-action-pins.sh` accepts these devkit refs. The rule
+for repos is the SHA pin. The script also accepts `@main` and a tag,
+because `devkit-sandbox` points its caller at a devkit branch to test a
+change:
 
 - `unibrain1/devkit/.github/workflows/<file>.yml@main`
 - `unibrain1/devkit/.github/workflows/<file>.yml@vX.Y.Z`, with all three
@@ -94,7 +119,7 @@ jobs:
       pull-requests: write
       issues: read
       id-token: write
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@main
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
@@ -491,8 +516,7 @@ Claude step was skipped or cancelled, and `Post review` posts no note.
 
 After a caller change merges into the default branch, merge the default
 branch into each open milestone branch. Until then, a PR into that
-milestone branch has an old copy. With an `@main` pin, its `Gate` step
-fails as stale. With a tag pin, the PR still runs the old workflow.
+milestone branch has an old copy. Its `Gate` step fails as stale.
 
 Edit a caller only at a milestone boundary (design section 8).
 
@@ -500,7 +524,7 @@ Edit a caller only at a milestone boundary (design section 8).
 
 devkit has its own `.github/workflows/claude-code-review.yml`. It calls
 `./.github/workflows/claude-review.yml`, the copy in the same commit, not
-`@main`. Each devkit PR gets the review. Two kinds of PR skip it:
+a pinned SHA. Each devkit PR gets the review. Two kinds of PR skip it:
 
 - A PR that changes the caller file, as in every repo.
 - A PR that changes `claude-review.yml`. `claude-code-action` requires a
@@ -572,7 +596,7 @@ jobs:
       issues: write
       id-token: write
       actions: read
-    uses: unibrain1/devkit/.github/workflows/claude.yml@main
+    uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
@@ -666,7 +690,7 @@ on:
     branches: [main]
 jobs:
   secrets-scan:
-    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@main
+    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
 ## `node-site.yml`
@@ -704,7 +728,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@main
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pages_functions: true
 ```
@@ -734,7 +758,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@main
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       lint_script: lint
 ```
@@ -817,7 +841,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: unibrain1/devkit/.github/workflows/container-image.yml@main
+    uses: unibrain1/devkit/.github/workflows/container-image.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
 Each tag filter must match the full tag name. `v[0-9]+.[0-9]+.[0-9]+`

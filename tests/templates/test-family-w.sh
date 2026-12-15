@@ -74,9 +74,6 @@ TMPROOT="$(mktemp -d)" || exit 1
 # match is case-sensitive.
 DENY_LIST="MyGunLog ElanRegistry Registry TeamCroc BurgessMachineWorks BurgessGunWorks devkit-sandbox"
 
-# A fake 40-hex commit SHA for the devkit pin rewrite.
-FAKE_SHA="0123456789abcdef0123456789abcdef01234567"
-
 # --- Ruby helper -------------------------------------------------------
 # y2j.rb <out-dir> <file>...: one Ruby start parses every file. For each file
 # that parses, it writes the JSON to <out-dir>/<path with / as _>. A file that
@@ -453,22 +450,17 @@ EOF
     # 6. devkit pin rule
     got="$(grep -rhE '^[[:space:]-]*uses:[[:space:]]*unibrain1/devkit/' "$BASELINE_DIR" "$WEB_APP" 2>/dev/null)"
     rel="$(printf '%s' "$got" | grep -c .)"
-    f="$(printf '%s\n' "$got" | grep . | grep -vE '@main$')"
+    f="$(printf '%s\n' "$got" | grep . | grep -vE '@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$')"
     if [ "$rel" -gt 0 ] && [ -z "$f" ]; then
-        pass "pin rule: each devkit uses line in baseline and web-app ends in @main"
+        pass "pin rule: each devkit uses line in baseline and web-app ends in @<sha> # vX.Y.Z"
     else
-        fail "pin rule: each devkit uses line in baseline and web-app ends in @main" \
-            "devkit uses lines: $rel" "not @main: $(printf '%s' "$f" | tr '\n' '|')"
+        fail "pin rule: each devkit uses line in baseline and web-app ends in @<sha> # vX.Y.Z" \
+            "devkit uses lines: $rel" "not the pin form: $(printf '%s' "$f" | tr '\n' '|')"
     fi
     repo="$TMPROOT/pin"
     rm -rf "$repo"; mkdir -p "$repo"
     cp -R "$BASELINE_DIR" "$repo/baseline"; cp -R "$WEB_APP" "$repo/web-app"
     got=""
-    find "$repo" -type f \( -name '*.yml' -o -name '*.yaml' \) > "$TMPROOT/pin-files"
-    while IFS= read -r f; do
-        sed -E "s|^([[:space:]-]*uses:[[:space:]]*unibrain1/devkit/[^@[:space:]]+)@main\$|\\1@$FAKE_SHA # v9.9.9|" \
-            "$f" > "$f.new" && mv "$f.new" "$f"
-    done < "$TMPROOT/pin-files"
     for rel in baseline web-app; do
         [ -d "$repo/$rel/.github/workflows" ] || continue
         f="$(bash "$PIN_CHECK" "$repo/$rel/.github/workflows" 2>&1)" || got="$got [$rel: $f]"
@@ -476,9 +468,9 @@ EOF
     f="$(grep -rhE '^[[:space:]-]*uses:[[:space:]]*unibrain1/devkit/.*@main' "$repo" 2>/dev/null)"
     [ -z "$f" ] || got="$got [@main left: $f]"
     if [ -z "$got" ]; then
-        pass "pin rule: the Devkit pin rewrite passes check-action-pins.sh and leaves no @main"
+        pass "pin rule: the pinned template lines pass check-action-pins.sh and leave no @main"
     else
-        fail "pin rule: the Devkit pin rewrite passes check-action-pins.sh and leaves no @main" "$got"
+        fail "pin rule: the pinned template lines pass check-action-pins.sh and leave no @main" "$got"
     fi
 
     # 7. project.md
@@ -815,11 +807,11 @@ if [ "${FAMILY_W_NO_CONTROLS:-}" != "1" ]; then
     control ci-unpinned-action "web-app: check-action-pins.sh passes on the workflows" \
         'sub "$WA/.github/workflows/ci.yml" "s#actions/checkout@[0-9a-f]+#actions/checkout@v7#"'
     # 6. devkit pin rule
-    control pin-not-main "pin rule: each devkit uses line in baseline and web-app ends in @main" \
-        'sub "$T/baseline/.github/workflows/claude.yml" "s#claude\.yml@main#claude.yml@v1.4.0#"'
-    control pin-none "pin rule: each devkit uses line in baseline and web-app ends in @main" \
+    control pin-not-pinned "pin rule: each devkit uses line in baseline and web-app ends in @<sha> # vX.Y.Z" \
+        'sub "$T/baseline/.github/workflows/claude.yml" "s#claude\.yml@[0-9a-f]*.*#claude.yml@main#"'
+    control pin-none "pin rule: each devkit uses line in baseline and web-app ends in @<sha> # vX.Y.Z" \
         'rm -r "$T/baseline/.github/workflows"'
-    control pin-rewrite-other-action "pin rule: the Devkit pin rewrite passes check-action-pins.sh and leaves no @main" \
+    control pin-other-action-unpinned "pin rule: the pinned template lines pass check-action-pins.sh and leave no @main" \
         'printf "  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n" >> "$T/baseline/.github/workflows/secrets-scan.yml"'
     # 7. project.md
     control project-md-unknown-key "web-app: flow-project-check passes on project.md" \
