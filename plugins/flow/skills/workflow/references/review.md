@@ -62,6 +62,7 @@ These steps ask all the items of a list in one batched question:
 - `/flow:address-pr-comments` Step 5 (Blocking false positives), Step 5.5 (local review items) and Step 7 (Advisory items).
 - `/flow:execute-plan` Step 3 (contradicted items), Step 6.6 (new cleanup-ledger items) and Step 8 (unchecked items).
 - `/flow:groom-backlog` Step 4: the sections of the table.
+- `/flow:deps` Step 4: the needs-decision PRs.
 - `/flow:start-issue` Step 5.5: the classifications of the finds.
 - `/flow:finish-milestone` Step 2 (open issues) and Step 3.6 (leftover plan files).
 - `milestone-branches.md`, "release-milestone Step 2: Scope check exit 1": the release-note mismatches.

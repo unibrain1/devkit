@@ -983,6 +983,14 @@ The workflow file does not exist in the v1.6.0 commit. The baseline caller
 works only after the Dependabot PR that moves the pin to v1.7.0 merges at the
 release boundary. A repo gets the caller from `/flow:setup` after that.
 
+### Triage across repos
+
+A PR that stays manual waits for a person. `/flow:deps` lists the open
+Dependabot PRs and alerts of all repos of an owner in one table:
+auto-merged, needs decision, and blocked. It analyzes each unique bump once
+and merges or closes the PRs that the user accepts in one question.
+`flow-deps-triage` collects the facts and changes nothing.
+
 ## Required check names
 
 Before the merge, `flow-release-milestone` waits until each required
