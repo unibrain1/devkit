@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Tests for plugins/flow/bin/flow-deps-triage: it lists the open Dependabot
 # PRs and alerts of all repos of an owner, groups the PRs by unique bump,

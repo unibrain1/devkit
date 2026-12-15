@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Tests the text of plugins/flow/commands/deps.md against the command
 # conventions (docs/command-conventions.md) and issue #206:
