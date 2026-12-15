@@ -7,7 +7,11 @@
 #     --plugin-dir line, /flow:setup, /reload-plugins, and claude
 #     setup-token. It names the rollout order. It has a numbered list, and
 #     the headings that setup.md links.
-#   - install.md and setup.md hold no `--scope project`.
+#   - The move section of install.md has the text of each repo step: the
+#     worktree, /flow:setup, the caller pin, the exclude check, the
+#     uninstall, and the baseline difference that can stay.
+#   - install.md installs no plugin with `--scope project`. It can uninstall
+#     one. setup.md holds no `--scope project`.
 #   - README.md, settings-template.md, baseline.md, families.md,
 #     design.html, setup.md, and new-project.md link to install.md.
 #   - No copy: README.md and settings-template.md hold no
@@ -68,6 +72,23 @@ EOF2
 
 names_text() {
     [[ "$(tr -s ' \n' '  ' < "$1")" == *"$NAME"* ]]
+}
+
+# Prints the "Move to the user-level model" section.
+move_section() {
+    awk '/^## Move to the user-level model$/{ on = 1; next } /^## /{ on = 0 } on' "$1"
+}
+
+# The same check as names_text, in that section only.
+move_names_text() {
+    local text
+    text=$(move_section "$1" | tr -s ' \n' '  ')
+    [[ "$text" == *"$NAME"* ]]
+}
+
+# "uninstall" does not match: the pattern needs "plugin install".
+no_project_install() {
+    ! grep -qE 'claude plugin install .*--scope project' "$1"
 }
 
 has_numbered_list() {
@@ -166,12 +187,27 @@ expect_removed "install.md has a numbered list" has_numbered_list "$INSTALL" \
 # The rollout order: the four names appear in this order after the heading.
 rollout_in_order() {
     local text
-    text=$(awk '/^## Move to the user-level model$/{ on = 1; next } /^## /{ on = 0 } on' "$1" |
+    text=$(move_section "$1" |
         grep -E '^[0-9]+\. ' | head -4 | tr -d '`' | tr '\n' '|')
     [[ "$text" == '1. devkit-sandbox|2. devkit|3. One low-risk repo|4. The rest|' ]]
 }
 expect_removed "install.md names the rollout order" rollout_in_order "$INSTALL" \
     's/^2\. `devkit`$/2. `devkit-x`/'
+
+# The steps for each repo.
+for name in 'separate worktree' 'Do not switch the checkout' \
+    'Run `/flow:setup`.' 'never changes a baseline file that exists' \
+    '`claude-code-review.yml`, `claude.yml`, and `secrets-scan.yml`' \
+    'gh api repos/unibrain1/devkit/commits/<tag> --jq .sha' \
+    'Do not copy the pin from the installed plugin' '`flow-template --pin <sha> <tag>`' \
+    '`dependabot-automerge.yml`' 'Remove the step' '`exclude:`' \
+    'claude plugin uninstall flow@devkit --scope project' \
+    'claude plugin uninstall asd-ste100@devkit --scope project' \
+    'for a good reason can stay'; do
+    NAME="$name"
+    expect_removed "install.md move steps name $name" move_names_text "$INSTALL" \
+        "s/$(esc "$name")/removed/g"
+done
 
 # setup.md Step 8 links these three anchors.
 for name in '## Trust the project' '## Reload the plugins' '## GitHub Apps'; do
@@ -191,7 +227,7 @@ done
 # --- No project scope ---
 
 NAME='--scope project'
-expect_added "install.md holds no --scope project" no_text "$INSTALL" \
+expect_added "install.md installs no plugin with --scope project" no_project_install "$INSTALL" \
     'claude plugin install flow@devkit --scope project'
 expect_added "setup.md holds no --scope project" no_text "$COMMANDS/setup.md" \
     'claude plugin install flow@devkit --scope project'

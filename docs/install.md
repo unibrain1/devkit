@@ -260,13 +260,57 @@ this order:
 
 For each repo:
 
-1. Remove the project-level keys. Use the `fix:` command that
+1. Make a branch in a separate worktree. Do not switch the checkout,
+   because another session can run there. Start Claude Code in the
+   worktree. Do steps 2 to 7 there.
+2. Remove the project-level keys. Use the `fix:` command that
    `flow-plugins --status` or `/flow:setup --check` prints, or edit
    `.claude/settings.json` by hand. A repo that pins a tag (Registry, in
    December 2026) removes its entry in the same step.
-2. Commit the change on a branch.
-3. Run `/flow:setup --check`. No `conflict` or `flow:` line must stay.
-4. Open a new session. Check that no `flow:` line prints.
+3. Run `/flow:setup`. It updates the flow block in `CLAUDE.md` and adds
+   the missing baseline files.
+   It never changes a baseline file that exists.
+4. Pin each devkit caller that uses `@main` to the commit SHA of the
+   latest devkit release, with the tag in a comment. This is the pin of
+   the template callers on devkit `main`. `/flow:setup` does not do this.
+   Check these baseline callers:
+   `claude-code-review.yml`, `claude.yml`, and `secrets-scan.yml`.
+   Then check the other workflow files, for example `ci.yml`. Get the tag
+   and its SHA:
+
+   ```sh
+   gh release view -R unibrain1/devkit --json tagName --jq .tagName
+   gh api repos/unibrain1/devkit/commits/<tag> --jq .sha
+   ```
+
+   `flow-template --pin <sha> <tag>` sets the pin in all the files.
+   Do not copy the pin from the installed plugin. Its templates can pin the
+   release before the latest one.
+   `devkit-sandbox` is the exception: it keeps `@main` to test changes.
+   See the [devkit pin rule](ci-workflows.md#devkit-pin-rule).
+5. Read each release job. Find each action that the default `exclude`
+   list of `dependabot-automerge.yml` does not name. Such an action can
+   get a secret, for example a registry token. Remove the step, or set
+   the `exclude:` input in the caller. The input replaces the default
+   list, so keep the default names in it.
+6. Commit the change on the branch.
+7. Run `/flow:setup --check`. No `conflict` or `flow:` line must stay.
+   A baseline file that is `different` for a good reason can stay, for
+   example a caller with an `exclude:` input.
+8. Merge the PR at a milestone boundary of the repo. Then update the
+   checkout from `main`.
+9. Remove the project-scope plugin records. Run these commands in the
+   checkout, not in the worktree. The record holds the path of the
+   checkout, so the command fails in a worktree:
+
+   ```sh
+   claude plugin uninstall flow@devkit --scope project
+   claude plugin uninstall asd-ste100@devkit --scope project
+   ```
+
+   If a command says that the plugin is not installed in project scope,
+   there is no record to remove.
+10. Open a new session in the checkout. Check that no `flow:` line prints.
 
 The first step, in `devkit-sandbox`, also checks two facts:
 
