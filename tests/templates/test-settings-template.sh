@@ -82,6 +82,12 @@ for bad in "Bash(flow-baseline --apply:*)" "Bash(flow-baseline:*)" "Bash(flow-ba
     fi
 done
 
+if jq -e '.permissions.allow | index("Bash(flow-run-key:*)")' "$TEMPLATE" >/dev/null; then
+    pass "allow has Bash(flow-run-key:*)"
+else
+    fail "allow has Bash(flow-run-key:*)"
+fi
+
 for rule in "${READ_MODE_RULES[@]}"; do
     if jq -e --arg r "$rule" '.permissions.allow | index($r)' "$TEMPLATE" >/dev/null; then
         pass "allow has $rule"
@@ -109,13 +115,6 @@ for rule in "Skill(commit-commands:commit-push-pr)" "Skill(commit-commands:commi
         fail "deny has $rule"
     fi
 done
-
-if [ "$(jq -r '.enabledPlugins["flow@devkit"]' "$TEMPLATE")" = "true" ] \
-    && [ "$(jq -r '.extraKnownMarketplaces.devkit.source.repo' "$TEMPLATE")" = "unibrain1/devkit" ]; then
-    pass "marketplace and flow plugin are on"
-else
-    fail "marketplace and flow plugin are on"
-fi
 
 # The family "other" has no stack rules, so /flow:new-project gives it the
 # starter settings. The two files must stay the same.
@@ -161,6 +160,40 @@ for f in "${SETTINGS_FILES[@]}"; do
         fail "$rel allows flow-plugins --status only" "$(jq -c '[.permissions.allow[] | select(startswith("Bash(flow-plugins"))]' "$f")"
     fi
 done
+for f in "${SETTINGS_FILES[@]}"; do
+    rel="${f#"$REAL_REPO"/}"
+    if jq -e '.permissions.allow | index("Bash(flow-run-key:*)")' "$f" >/dev/null; then
+        pass "$rel allows flow-run-key"
+    else
+        fail "$rel allows flow-run-key"
+    fi
+done
+# The plugins install at user level (design section 5), so no settings file
+# has a marketplace entry or enabledPlugins.
+# has_no_plugin_keys <file>: true when neither key is in the file.
+has_no_plugin_keys() {
+    jq -e 'has("extraKnownMarketplaces") or has("enabledPlugins") | not' "$1" >/dev/null
+}
+for f in "${SETTINGS_FILES[@]}"; do
+    rel="${f#"$REAL_REPO"/}"
+    if has_no_plugin_keys "$f"; then
+        pass "$rel has no extraKnownMarketplaces and no enabledPlugins"
+    else
+        fail "$rel has no extraKnownMarketplaces and no enabledPlugins" \
+            "$(jq -c '{extraKnownMarketplaces, enabledPlugins}' "$f")"
+    fi
+done
+CONTROL="$(mktemp)"
+for edit in '.extraKnownMarketplaces = {devkit: {}}' '.enabledPlugins = {"flow@devkit": true}'; do
+    jq "$edit" "$TEMPLATE" > "$CONTROL"
+    if has_no_plugin_keys "$CONTROL"; then
+        fail "control: $edit fails the check"
+    else
+        pass "control: $edit fails the check"
+    fi
+done
+rm -f "$CONTROL"
+
 # Control: a bare rule and a missing status rule must each fail the check.
 CONTROL="$(mktemp)"
 for edit in '.permissions.allow += ["Bash(flow-plugins:*)"]' \

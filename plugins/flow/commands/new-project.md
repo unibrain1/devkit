@@ -12,8 +12,9 @@ that has files, use `/flow:setup`.
 
 ## Before you start
 
-The empty folder has no `.claude/settings.json`. Start the session with the
-marketplace copy of flow:
+The plugins install at user level, so the empty folder needs no
+`.claude/settings.json`. If flow is not installed on this machine, start
+the session with the marketplace copy of flow:
 
 ```sh
 claude --plugin-dir ~/.claude/plugins/marketplaces/devkit/plugins/flow
@@ -71,12 +72,11 @@ answer.
    `A2 Hosting with a deploy remote`, `A container host that pulls from
    GHCR`.
 4. Visibility: `Private`, `Public`.
-5. Outside contributors: `No`, `Yes`.
-6. Database: `No`, `Yes`.
-7. Secrets (API keys or passwords in `.env` files): `No`, `Yes`.
-8. Name: the GitHub repo name. Offer the folder name and the name in
+5. Database: `No`, `Yes`.
+6. Secrets (API keys or passwords in `.env` files): `No`, `Yes`.
+7. Name: the GitHub repo name. Offer the folder name and the name in
    `$ARGUMENTS`.
-9. Description: one sentence. Draft 2 candidates from the conversation.
+8. Description: one sentence. Draft 2 candidates from the conversation.
 
 Base each recommendation on the conversation. With no reason, recommend
 `Private` and `No`.
@@ -226,8 +226,9 @@ For `ios-app`, read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/new-projec
      remove them. Stop.
    - Any other exit code is an error. Show the output. Stop.
 7. For `other`, write `.claude/project.md` with the approved content.
-   Then run `flow-project-check`. If it fails, show the error and fix the
-   file with the user.
+   Then run `flow-project-check --no-plugin-gate`. If it fails, show the
+   error and fix the file with the user. This command passes
+   `--no-plugin-gate`, because Step 13 checks the plugins itself.
 
 When this command stops after Step 6, tell the user that the GitHub repo
 exists and has no commit.
@@ -286,10 +287,11 @@ If the user approves, make the change. If not, add it to the skipped list.
    - required_checks: `secrets-scan / trufflehog, semgrep-cloud-platform/scan, GitGuardian Security Checks`
    ```
 
-   Then run `flow-project-check`. If it fails, show the error and fix the
+   Then run `flow-project-check --no-plugin-gate`. If it fails, show the error and fix the
    line with the user.
-2. Outside contributors: pin the devkit callers to the latest devkit
-   release. Get the tag and its full commit SHA:
+2. Devkit pin, for every repo: move the devkit callers to the latest
+   devkit release. The template callers already have a pin (`@<sha> # <tag>`).
+   `--pin` changes it to the latest release. Get the tag and its full commit SHA:
 
    ```sh
    gh release view -R unibrain1/devkit --json tagName --jq .tagName
@@ -306,8 +308,8 @@ If the user approves, make the change. If not, add it to the skipped list.
    before Step 15.
 
    If it exits 0 and prints `Changed no file.`, show the output. Record
-   the pin as failed. A new repo always has devkit callers, so a run that
-   pins no file is an error.
+   the pin as failed. A new repo always has a devkit caller line with a
+   pin, so a run that pins no file is an error.
 3. Secrets or a database, and the family is not `web-app`: show the
    command `flow-template --env-hook`. It adds the `.env` block hook.
    After approval, run it. If it exits with a code that is not 0, show the
@@ -345,21 +347,21 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/new-project-branches.md`,
 5. If `flow-labels --create` fails, show the output. Add the labels to the
    skipped list.
 
-## Step 13: Install the enabled plugins
+## Step 13: Check the plugins
 
-1. Run `flow-plugins --status`. Keep the `missing`, `stale`, and `unknown`
-   lines. This step runs `flow-plugins --status` with no `--running`, so
-   no `stale-running` line shows here.
-   - Exit 0: no enabled plugin is missing or stale. Go to Step 14.
-   - Exit 1: one or more `missing` or `stale` lines.
+1. Run `flow-plugins --status`. Keep the `missing`, `stale`, `conflict`,
+   and `unknown` lines. This step runs `flow-plugins --status` with no
+   `--running`, so no `stale-running` line shows here.
+   - Exit 0: no plugin is missing, stale, or in conflict. Go to Step 14.
+   - Exit 1: one or more `missing`, `stale`, or `conflict` lines.
    - Exit 2, or any other exit code: show its stderr. Record the plugins
      as failed. Go to Step 14.
 2. Read `${CLAUDE_PLUGIN_ROOT}/commands/setup.md`, "Step 7: Install or
-   update the enabled plugins". Do its items 1 to 6. That step asks for
-   approval before it runs a command.
-3. Do not do items 7 and 8 of that step. Item 7 compares
-   `.claude/settings.json` with the file in `HEAD`, but the repo has no
-   commit yet. The report gives `/reload-plugins` (item 8).
+   update the plugins, and report conflicts". Do its items 1 to 5. That
+   step asks for approval before it runs a command. The new repo has the
+   template settings, which have no marketplace entry, so a `conflict`
+   line is not expected.
+3. Do not do item 6 of that step. The report gives `/reload-plugins`.
 
 ## Step 14: Install the pre-commit hooks
 

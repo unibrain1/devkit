@@ -1,7 +1,7 @@
 # Tidy: weekly clean-up of UniBrain
 
 Use these steps when the user says "tidy" or "clean up the vault", or types
-`/tidy` in Claude Code. Do a tidy once a week. Wrap adds to the vault, and
+`/brain:tidy` in Claude Code. Do a tidy once a week. Wrap adds to the vault, and
 tidy keeps the notes small enough to read.
 
 ## Rules
@@ -70,9 +70,12 @@ tidy keeps the notes small enough to read.
       user. Do not move other text.
    7. Read the hub again. Check that it is smaller than 20 KB.
 6. **Daily index.** In `Daily/AGENTS.md`:
-   1. Shorten each summary of more than 200 characters. Keep the hub links
+   1. Add a row for each daily note that has no row. Wrap does not write
+      this index. Make the summary from the daily lines of the note: the
+      hubs as links, then the main outcome, in 200 characters or fewer.
+   2. Shorten each summary of more than 200 characters. Keep the hub links
       and the main outcome from the daily note.
-   2. If the table has more than 60 rows, move the rows of earlier months
+   3. If the table has more than 60 rows, move the rows of earlier months
       to `Archive/Daily index <YYYY-MM>.md`.
 7. **Indexes.** For each folder `AGENTS.md`, compare the table with the
    notes in the folder (`list_notes` with the folder path). Add a row for

@@ -518,11 +518,11 @@ fi
 new_repo realtpl
 real_count="$(cd "$REAL_BASELINE" 2>/dev/null && find . -type f ! -name .DS_Store | wc -l | tr -d ' ')"
 run "$REAL_SCRIPT" --status
-if [ "$RC" -eq 1 ] && [ "${real_count:-0}" -eq 5 ] \
-    && [ "$(printf '%s\n' "$OUT" | grep -c '^missing ')" -eq 5 ]; then
-    pass "real script finds the real baseline folder: five missing"
+if [ "$RC" -eq 1 ] && [ "${real_count:-0}" -eq 6 ] \
+    && [ "$(printf '%s\n' "$OUT" | grep -c '^missing ')" -eq 6 ]; then
+    pass "real script finds the real baseline folder: six missing"
 else
-    fail "real script finds the real baseline folder: five missing" "files: ${real_count:-none}" "exit: $RC" "stdout: [$OUT]" "stderr: [$ERR]"
+    fail "real script finds the real baseline folder: six missing" "files: ${real_count:-none}" "exit: $RC" "stdout: [$OUT]" "stderr: [$ERR]"
 fi
 
 harness_report

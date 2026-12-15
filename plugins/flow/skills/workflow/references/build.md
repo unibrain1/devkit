@@ -107,7 +107,10 @@ Each change type has a standing test obligation. Do not negotiate coverage per i
 - Any other test needs a named reason in the plan.
 - Never test a branch that a real user cannot reach.
 - Each test follows "Prove each test can fail" in the `senior-test-engineer` agent.
-- During an issue, run `test_quick` (or `test` if the key is missing). Run the full `test` command before the PR opens. Report the real output.
+- During an issue, run `flow-run-key test_quick` (if it exits 10, run
+  `flow-run-key test`). Run `flow-run-key test` before the PR opens. Open the
+  log only when the summary is not enough. Report the summary line. On a fail,
+  also report the failure lines.
 
 ## Definition of done
 

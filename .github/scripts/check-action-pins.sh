@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Fails when a workflow uses an action that is not pinned to a full commit
 # SHA. A tag can move, so a SHA is the only pin that cannot change under us
@@ -6,10 +6,11 @@
 #
 # A devkit reusable workflow, unibrain1/devkit/.github/workflows/<name>.yml
 # (or .yaml), can also use @main or a full @vX.Y.Z tag. The devkit pin rule
-# in docs/ci-workflows.md lets a repo with no outside contributors use
-# @main, and a repo with outside contributors a release tag. A SHA also
-# passes. Other devkit paths, look-alike owners or repos, other branches,
-# and short tags such as @v1 or @v1.4 still fail.
+# in docs/ci-workflows.md asks each repo for a full commit SHA. The script
+# accepts @main and a tag too, because devkit-sandbox points its caller at
+# a devkit branch. A SHA also passes. Other devkit paths, look-alike
+# owners or repos, other branches, and short tags such as @v1 or @v1.4
+# still fail.
 #
 # Known limit: the script reads only block style. It does not see a "uses:"
 # key in a flow mapping, for example "- {uses: actions/checkout@v4}".
@@ -59,10 +60,10 @@ while IFS= read -r line; do
     case "$ref" in
         ./*|docker://*) continue ;;
     esac
-    if printf '%s' "$ref" | grep -qE '@[0-9a-f]{40}$'; then
+    if grep -qE '@[0-9a-f]{40}$' <<< "$ref"; then
         continue
     fi
-    if printf '%s' "$ref" | grep -qE "$devkit_ref"; then
+    if grep -qE "$devkit_ref" <<< "$ref"; then
         continue
     fi
     echo "${file}:${lineno}: '${ref}' is not pinned to a full commit SHA." >&2

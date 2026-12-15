@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Prints the GitHub repo of the current checkout, so no flow script has to
 # name a repo. Asks gh, which resolves the origin remote.

@@ -49,27 +49,49 @@ Record each declined finding under `## Review decisions` in the plan. Use one of
 - `<file:line>` — <suggestion> — Deferred: ledger | issue #<n>
 ```
 
-- `/flow:review-pr` asks all Recommendation decisions in one round (see "Decision rounds"). It writes a line for each deferred or skipped item. It also writes a line for each Blocking item the user rules a false positive.
+- `/flow:review-pr` asks all Recommendation decisions in one batched question (see "Decision rounds"). It writes a line for each deferred or skipped item. It also writes a line for each Blocking item the user rules a false positive.
 - When a PR exists, `/flow:review-pr` also writes the line to the PR body.
 - `/flow:commit-push-pr` writes a count line and each `Deferred:` line into a new PR body. The plan file keeps the full section.
 - `/flow:address-pr-comments` writes the same lines to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips.
 
 ## Decision rounds
 
-These steps ask all the decisions of a list in one round:
+These steps ask all the items of a list in one batched question:
 
 - `/flow:review-pr` Step 6: the Blocking false positives and the Recommendation items.
-- `/flow:address-pr-comments` Steps 5 and 7: the Blocking false positives and the Advisory items.
+- `/flow:address-pr-comments` Step 5 (Blocking false positives), Step 5.5 (local review items) and Step 7 (Advisory items).
 - `/flow:execute-plan` Step 3 (contradicted items), Step 6.6 (new cleanup-ledger items) and Step 8 (unchecked items).
+- `/flow:groom-backlog` Step 4: the sections of the table.
+- `/flow:deps` Step 4: the needs-decision PRs.
+- `/flow:start-issue` Step 5.5: the classifications of the finds.
+- `/flow:finish-milestone` Step 2 (open issues) and Step 3.6 (leftover plan files).
+- `milestone-branches.md`, "release-milestone Step 2: Scope check exit 1": the release-note mismatches.
+
+These steps ask real choices, one decision in each question:
+
 - `/flow:finish-milestone` Step 6.5: the retrospective questions.
 - `/flow:new-project` Steps 2, 3, 4, and 5: the setup questions, the family, the family questions, and the commands.
 
-Each of these steps cites this section. A step that you change to this rule cites this section and goes in this list. A step with two lists asks the false-positive round first, because a `Fix it` answer adds a Blocking fix.
+Each of these steps cites this section. A step that you change to this rule cites this section and goes in one of the two lists.
 
-1. Collect every decision of the list before you ask.
+### The batched question
+
+1. Collect every item of the list before you ask.
+2. Give each item a recommended action. Recommend the cheapest fix that solves the problem. Do not overengineer a fix for a problem that is rare or has an easy workaround. When one action removes, deletes, or drops work, and another action keeps it, recommend the action that keeps it, unless the step states a safe condition for the dropping action (for example, a closed issue with a merged PR). One click on `Accept all recommended` must never lose work.
+3. Ask one batched question with AskUserQuestion for the list: "Accept all recommended, except …?"
+4. Write the question text as a numbered list. Put one item on each line, with a blank line between items. Each line gives the number, a short label for the item, and the recommended action. Do not write a wall of text. After the list, write one line that names the other actions of the step.
+5. The options are `Accept all recommended (Recommended)` and `Accept, except`. With `Accept, except`, the user types the exceptions in the note or in `Other`, for example "all except #1: Skip entirely". If the answer has no exception text, ask for the exceptions as plain text.
+6. A step with two lists asks one batched question for each list, in the same AskUserQuestion call. Ask at most 4 questions in one call (the tool limit).
+7. Act on the answers only after the call. Act in item order.
+
+### Real choices
+
+An item is a real choice when no option is better, or when the answer needs free text. An exception that the user types in `Accept, except` (for example the change text of `Adjust` in `/flow:groom-backlog`) is part of the batched question, not a real choice. A real choice gets its own question. If a list has a real choice, ask it in the same call as the batched question.
+
+1. Collect every decision before you ask.
 2. Ask with AskUserQuestion. Put one decision in each question, and at most 4 questions in one call (the tool limit).
-3. If the list has more than 4 decisions, send the next call directly after the answers come back. Do no other work between the calls.
-4. Put the recommended option first, with `(Recommended)` in its label. Its description gives the reason.
+3. If there are more than 4 decisions, send the next call directly after the answers come back. Do no other work between the calls.
+4. When one option is better, put it first, with `(Recommended)` in its label. Its description gives the reason. Recommend the cheapest fix first, as in the batched question.
 5. Act on the answers only after the last call. Act in item order.
 
 Do not ask a follow-up question for a decision. Give each question all the options it needs. Do not show an option that does not apply to the item. A note that the user adds to an answer is part of the answer.
@@ -78,7 +100,7 @@ Do not ask a follow-up question for a decision. Give each question all the optio
 
 A change that passes locally and fails in CI means the two gates differ. Treat that as a defect in the gates. Close the gap. Do not retry CI.
 
-- The `lint` and `test` commands run locally before a review.
+- `flow-run-key lint` and `flow-run-key test` run locally before a review.
 - Run the project's full `verify` command before a milestone review or release.
 
 ## CI review is a backstop

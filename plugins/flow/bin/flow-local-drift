@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+#
+# Finds local config drift that no PR check can see. The session start hook
+# (setup-check.sh) runs this script and shows a count. Run it by hand to list
+# each finding.
+#
+# The script only reads files. It reads this repo's .claude/settings.json,
+# .claude/settings.local.json and .mcp.json, the user settings.json in
+# ${CLAUDE_CONFIG_DIR:-$HOME/.claude}, and .claude.json. .claude.json is
+# $CLAUDE_CONFIG_DIR/.claude.json when CLAUDE_CONFIG_DIR is set, else
+# $HOME/.claude.json. It never prints an env value, a header, or an argument
+# other than the package name. The package is the first argument that is not
+# an option and not the value of an option. Text that is not an npm package
+# name, such as a URL, shows as <non-registry-spec>. A name is cut to 64
+# characters.
+#
+# Usage: flow-local-drift
+#   Print one line for each finding. A file in this repo shows as a path
+#   relative to the repo root. Any other file shows with its full path.
+#     allow <file> <count>
+#         A settings file with more than 100 permissions.allow rules.
+#     npx <file> <server> <package>
+#         An MCP server whose command is npx (or a path that ends in /npx)
+#         and whose package has no version. A tag such as @latest or @next is
+#         not a version. The package shows as <unknown-package> when the option
+#         list hides it. Files: .mcp.json,
+#         and in .claude.json the top-level mcpServers and the mcpServers of
+#         projects[<repo root>].
+#     gone-path <path>
+#         A projects key in .claude.json whose folder does not exist. A path
+#         under /Volumes/ is skipped, because an unmounted disk is not drift.
+#   A missing file adds nothing. A file that jq cannot parse gets one line on
+#   stderr and is skipped, so it does not hide a finding in another file.
+#
+# Exit codes:
+#   0  No finding.
+#   1  One or more findings.
+#   2  No jq, not in a git repo, or only unparseable files and no finding.
+
+# The jq filters use jq variables such as $top, so single quotes are on purpose.
+# shellcheck disable=SC2016
+set -uo pipefail
+
+prog="$(basename "$0")"
+
+if ! command -v jq >/dev/null 2>&1; then
+    echo "${prog}: jq is not installed." >&2
+    exit 2
+fi
+
+if ! top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+    echo "${prog}: not in a git repository." >&2
+    exit 2
+fi
+# Claude Code records project paths as physical paths. On macOS, /tmp is a
+# link to /private/tmp, so compare physical paths only.
+top="$(cd -P "$top" && pwd -P)"
+
+cfg="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
+claude_json="${CLAUDE_CONFIG_DIR:-${HOME:-}}/.claude.json"
+
+ALLOW_LIMIT=100
+found=0
+bad=0
+OUT=""
+
+# read_json <file> <label> <jq args...>: run one jq on a file and keep its
+# output in OUT. A missing file is no drift. A file that jq cannot parse, or
+# that is not a JSON object, is a note on stderr, and the other files still
+# get checked. Each filter must raise an error for a value that is not an
+# object, and must start with "input |": jq -n makes an empty file an
+# error, where plain jq prints nothing and exits 0.
+# One jq run for each file keeps the session start fast.
+read_json() {
+    local file="$1" label="$2"
+    shift 2
+    OUT=""
+    [ -f "$file" ] || return 1
+    if ! OUT="$(jq -n -r "$@" "$file" 2>/dev/null)"; then
+        echo "${prog}: cannot parse ${label}. It is skipped." >&2
+        bad=$((bad + 1))
+        OUT=""
+        return 1
+    fi
+}
+
+# emit <text>: print one finding line. An empty text is no finding.
+emit() {
+    [ -n "$1" ] || return 0
+    printf '%s\n' "$1"
+    found=1
+}
+
+# Control characters in a name could break the one-line output.
+JQ_DEFS='
+# Names come from files that a cloned repo controls. Keep a safe set of
+# characters and a short length, so a name cannot carry text for a reader.
+def clean: .[0:64] | gsub("[^A-Za-z0-9@/._:+-]"; "?");
+# Only an npm package name is printed. Any other text, such as a URL with a
+# token in its query, shows as a fixed word.
+def shown: if test("^(@[a-z0-9._-]+/)?[a-z0-9._-]+(@[A-Za-z0-9._+^~<>=*-]*)?$") then clean else "<non-registry-spec>" end;
+# Options of npx that take no value. Any other option with no "=" takes the
+# next item as its value, for example "--api-key <secret>". That value is not
+# the package, and it must never be printed.
+def flag: . as $a | ["--","-y","--yes","--no","--no-install","-q","--quiet","--prefer-online","--prefer-offline","--offline","--silent","--no-fund","--no-audit","--ignore-scripts","-f","--force","--verbose","--legacy-peer-deps","--no-progress","--ignore-existing","-d","-yq","-qy"] | index($a) != null;
+def package($args):
+    reduce $args[] as $a ({skip: false, pkg: null};
+        if .pkg != null then .
+        elif .skip then .skip = false
+        elif ($a | startswith("-")) then
+            (if ($a | contains("=")) or ($a | flag) then . else .skip = true end)
+        else .pkg = $a end) | .pkg;
+# A pin is a version or a range that starts with a digit ("pkg@1.2.3",
+# "pkg@^1.2") after an npm package name. A tag ("@latest", "@next"), "@*", and
+# a URL with user info are not.
+def unpinned: test("^(@[a-z0-9._-]+/)?[a-z0-9._-]+@[~^]?[0-9]") | not;
+def npx_findings($file):
+    (.mcpServers? // {})
+    | if type == "object" then to_entries[] else empty end
+    | select(.value | type == "object")
+    | select((.value.command? | type) == "string" and (.value.command | test("(^|/)npx$")))
+    | .key as $name
+    | ((.value.args? // []) | if type == "array" then map(select(type == "string" or type == "number") | tostring) else [] end) as $args
+    | package($args) as $pkg
+    # No package found while an argument exists: the option list is
+    # incomplete. Report it. A check that goes quiet here would hide drift.
+    | if $pkg == null then
+        (if ($args | map(select(startswith("-") | not)) | length) > 0
+         then "npx \($file) \($name | clean) <unknown-package>" else empty end)
+      elif ($pkg | unpinned) then "npx \($file) \($name | clean) \($pkg | shown)"
+      else empty end;
+def project_findings($file; $top):
+    (.projects? // {}) | if type == "object" then (.[$top] // {}) else {} end
+    | if type == "object" then npx_findings($file) else empty end;
+'
+
+# allow_check <file> <label>
+allow_check() {
+    local n
+    read_json "$1" "$2" 'input | if type != "object" then error("not an object") else
+        (.permissions? // {}) | if type == "object" then (.allow // []) else [] end
+        | if type == "array" then length else 0 end end' || return 0
+    n="$OUT"
+    if [ "$n" -gt "$ALLOW_LIMIT" ]; then
+        emit "allow ${2} ${n}"
+    fi
+}
+
+# npx_check <file> <label>
+npx_check() {
+    read_json "$1" "$2" --arg file "$2" "${JQ_DEFS}"'
+        input | if type != "object" then error("not an object") else npx_findings($file) end' || return 0
+    emit "$OUT"
+}
+
+# claude_json_check: .claude.json needs one jq run for three checks. The npx
+# check also reads .projects[<repo root>].mcpServers. A "path " line is a
+# project key, which the loop below tests as a folder.
+claude_json_check() {
+    local line p
+    read_json "$claude_json" "$claude_json" --arg file "$claude_json" --arg top "$top" "${JQ_DEFS}"'
+        input | if type != "object" then error("not an object") else
+            (npx_findings($file),
+             project_findings($file; $top),
+             ((.projects? // {}) | if type == "object" then keys[]
+                | select(test("[\u0000-\u001f\u007f]") | not) | "path " + . else empty end))
+        end' || return 0
+    while IFS= read -r line; do
+        case "$line" in
+            "path "*)
+                p="${line#path }"
+                case "$p" in
+                    "" | /Volumes/*) continue ;;
+                esac
+                [ -d "$p" ] || emit "gone-path ${p}"
+                ;;
+            *) emit "$line" ;;
+        esac
+    done <<<"$OUT"
+}
+
+allow_check "${top}/.claude/settings.json" ".claude/settings.json"
+allow_check "${top}/.claude/settings.local.json" ".claude/settings.local.json"
+allow_check "${cfg}/settings.json" "${cfg}/settings.json"
+
+npx_check "${top}/.mcp.json" ".mcp.json"
+claude_json_check
+
+if [ "$found" -eq 0 ] && [ "$bad" -gt 0 ]; then
+    exit 2
+fi
+exit "$found"

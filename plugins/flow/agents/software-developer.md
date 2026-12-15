@@ -106,8 +106,8 @@ meaningful error messages. Log errors with the project's log categories.
 - State briefly what you changed and why.
 - Flag concerns (security, performance, compatibility). Note issues outside
   your task. Do not fix them unless asked.
-- After you make changes, run only the lint or scan for your own files (the
-  `lint` key in `.claude/project.md`). Do not run the full test suite. The
+- After you make changes, run only the lint or scan for your own files
+  (`flow-run-key lint`). Do not run the full test suite. The
   calling command runs it once.
 
 ## When You're Uncertain

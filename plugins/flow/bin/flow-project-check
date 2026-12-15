@@ -1,10 +1,10 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Checks .claude/project.md before a shared command uses it. An optional key
 # that is missing makes its step skip, so a typo in a key name ("release_check")
 # would silently turn off a check. This script makes that typo an error.
 #
-# Usage: flow-project-check
+# Usage: flow-project-check [--no-plugin-gate]
 #
 # Checks:
 #   - The file exists.
@@ -12,20 +12,40 @@
 #     names the nearest known key. An old flow install does not know a new
 #     key, so the message also gives the update command.
 #   - The necessary keys (test, lint) are present.
+#   - A key with a fixed set of values (deploy_on) has one of those values.
+#   - The plugin gate: the running flow and its user-level install are the
+#     version that `stable` gives. The gate runs when CLAUDE_PLUGIN_ROOT is
+#     set to an installed copy and the other checks pass. A --plugin-dir
+#     session is not checked.
+#     A conflict (a project-level marketplace entry, pin, or plugin) is a
+#     warning on stderr and does not stop the command. --no-plugin-gate skips
+#     the gate. /flow:setup and /flow:new-project use it, because they fix
+#     the plugins themselves.
 #
 # Exit codes:
 #   0  The file is valid.
 #   1  One or more problems. Each problem is printed on stderr.
 #   2  Usage error, not in a git repo, or the file is missing.
+#   3  The plugin gate failed: flow is old or missing, or the running copy is
+#      old. The one-line fix, or a request to restart, is on stderr.
 
 set -euo pipefail
 
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/lib/plugin-fix.sh"
+
 # Keep in step with docs/project-md.md.
-KNOWN_KEYS="test test_quick lint format verify deploy standards plans release_notes ledger private_paths milestone_setup issue_checks milestone_checks release_checks required_checks release vault"
+KNOWN_KEYS="test test_quick lint format verify deploy deploy_on standards plans release_notes ledger private_paths milestone_setup issue_checks milestone_checks release_checks required_checks release vault"
+# The values that deploy_on accepts. Keep in step with docs/board-contract.md
+# and the deploy_on row of docs/project-md.md. A test checks both.
+DEPLOY_ON_VALUES="merge image push"
 REQUIRED_KEYS="test lint"
 
-if [ "$#" -ne 0 ]; then
-    echo "Usage: $(basename "$0")" >&2
+gate=1
+if [ "$#" -eq 1 ] && [ "$1" = "--no-plugin-gate" ]; then
+    gate=0
+elif [ "$#" -ne 0 ]; then
+    echo "Usage: $(basename "$0") [--no-plugin-gate]" >&2
     exit 2
 fi
 
@@ -65,7 +85,7 @@ for key in $keys; do
     case " $KNOWN_KEYS " in
         *" $key "*) ;;
         *)
-            echo "$(basename "$0"): unknown key '${key}' in ${file}. Did you mean '$(nearest_key "$key")'? If '${key}' is a new key, flow may be old: run claude plugin update flow@devkit --scope project, then restart the session." >&2
+            echo "$(basename "$0"): unknown key '${key}' in ${file}. Did you mean '$(nearest_key "$key")'? If '${key}' is a new key, flow may be old: run $(plugin_update_line devkit "$(plugin_fix_cmd stale flow@devkit)"), then restart the session." >&2
             problems=$((problems + 1))
             ;;
     esac
@@ -81,6 +101,59 @@ for key in $REQUIRED_KEYS; do
     esac
 done
 
+# A wrong deploy_on value sends the repo down the wrong board path.
+# Count it as a problem.
+# Exit 1 of flow-project-fact means the optional key is absent. Any other
+# exit code is a real failure and must not pass as "absent".
+fact_rc=0
+deploy_on="$("$(dirname "${BASH_SOURCE[0]}")/flow-project-fact" deploy_on)" || fact_rc=$?
+case "$fact_rc" in
+    0)
+        deploy_on_ok=0
+        for allowed in $DEPLOY_ON_VALUES; do
+            [ "$allowed" = "$deploy_on" ] && deploy_on_ok=1
+        done
+        if [ "$deploy_on_ok" -ne 1 ]; then
+            echo "$(basename "$0"): deploy_on is '${deploy_on}' in ${file}. Allowed values: ${DEPLOY_ON_VALUES}." >&2
+            problems=$((problems + 1))
+        fi
+        ;;
+    1) ;;
+    *)
+        echo "$(basename "$0"): flow-project-fact failed with exit ${fact_rc} for deploy_on." >&2
+        problems=$((problems + 1))
+        ;;
+esac
+
 if [ "$problems" -gt 0 ]; then
     exit 1
 fi
+
+[ "$gate" -eq 1 ] && [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || exit 0
+
+# An installed plugin runs from .../cache/<mkt>/<plugin>/<sha12>. A
+# --plugin-dir session runs a local copy, so a stale install must not stop
+# it: devkit work starts that way.
+[[ "$(basename "$CLAUDE_PLUGIN_ROOT")" =~ ^[0-9a-f]{12}$ ]] || exit 0
+
+# Exit 2 of flow-plugins (no jq, bad JSON, not in git) adds nothing: the gate
+# stops a command only for a problem that it is sure of.
+plugin_rc=0
+plugin_out="$("$(dirname "${BASH_SOURCE[0]}")/flow-plugins" --status --running "$CLAUDE_PLUGIN_ROOT" 2>/dev/null)" || plugin_rc=$?
+[ "$plugin_rc" -eq 1 ] || exit 0
+
+plugin_collect "$plugin_out"
+if [ "${#PLUGIN_CONFLICTS[@]}" -gt 0 ]; then
+    for conflict in "${PLUGIN_CONFLICTS[@]}"; do
+        echo "$(basename "$0"): warning: ${conflict}" >&2
+    done
+fi
+if [ "${#PLUGIN_FIXES[@]}" -gt 0 ]; then
+    echo "$(basename "$0"): flow is old or missing. Run: $(plugin_update_line devkit "${PLUGIN_FIXES[@]}"). Then restart the session." >&2
+    exit 3
+fi
+if [ "$PLUGIN_RESTART" -eq 1 ]; then
+    echo "$(basename "$0"): the running flow is old and the install is current. Restart the session." >&2
+    exit 3
+fi
+exit 0

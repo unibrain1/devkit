@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Checks each skill in plugins/brain/skills/ against the claude.ai upload
 # rules, then zips it to dist/<skill>.skill. A .skill file is a zip file.
@@ -68,7 +68,7 @@ for dir in "$skills_dir"/*/; do
         echo "${skill}: frontmatter name '${name}' is not the folder name." >&2
         failed=1
     fi
-    if ! printf '%s' "$name" | grep -qE '^[a-z0-9-]{1,64}$'; then
+    if ! grep -qE '^[a-z0-9-]{1,64}$' <<< "$name"; then
         echo "${skill}: name must be 1 to 64 lowercase letters, digits, or hyphens." >&2
         failed=1
     fi

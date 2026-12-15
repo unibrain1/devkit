@@ -8,13 +8,15 @@ argument-hint: "[issue-number | plan-file]"
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact with `flow-project-fact <key>`. This command needs these keys:
    - `plans` — the plan folder. If the key is absent, tell the user to add
      `plans` to `.claude/project.md`. Stop.
    - `test`, `test_quick`, `lint` — the test and lint commands. During this
-     command, run `test_quick` if the key exists, else `test`.
+     command, run `flow-run-key test_quick`. If it exits 10, run
+     `flow-run-key test`. Open the log only when the summary is not enough.
    - `issue_checks`, `release_notes`, `ledger` — optional. If a key is
      absent, add "`<name>`: no `<key>` key in .claude/project.md" to the
      skipped list. The name is "issue checks", "release notes" or
@@ -131,23 +133,18 @@ previous edit was reverted or lost: flag them), and items not started.
 
 **If any item is marked `[x]` but the repo contradicts it**, ask the user
 with AskUserQuestion before you continue. Do not redo the item and do not
-trust the checkbox with no question. Ask about all such items in one round,
-as the `flow:workflow` skill, `references/review.md`, "Decision rounds",
-says:
+trust the checkbox with no question. Ask about all such items in one
+batched question, as the `flow:workflow` skill, `references/review.md`,
+"Decision rounds", says:
 
 - Collect every contradicted item before you ask.
-- Put one item in each question, and at most 4 questions in one
-  AskUserQuestion call. For more than 4 items, send the next call directly
-  after you get the answers.
-  Do no other work between the calls.
-- Question: "Plan says '`<item>`' is done, but I don't see it in `<file>`.
-  How should I proceed?"
-- Options: `Treat as not done, redo it`, `It's actually done — update the
-  checkbox, don't redo`, `Let me look myself first`. Put
-  `Treat as not done, redo it` first, with `(Recommended)` in its label.
-  Its description gives the reason.
+- Each line of the list: "`<item>` — marked done, not in `<file>`".
+- The recommended action is `Redo it`. The other actions are
+  `It is done — update the checkbox` and `Let me look myself first`.
+- The options are `Accept all recommended (Recommended)` and
+  `Accept, except`.
 
-Act on the answers only after the last call. If an answer is
+Act on the answers only after the call. If an answer is
 `Let me look myself first`, act on the other answers. Then stop and report
 that item to the user. Do not continue to Step 4.
 
@@ -173,8 +170,8 @@ Launch `flow:software-developer` agents per Step 4's grouping. Give each agent:
 - The plan's Architecture & Design section for context
 - Any Database & Security Considerations relevant to its files
 - This instruction: "Do not run the `test` or `test_quick` command. You may
-  run `lint`, or a scan of your own files. Step 6 runs the test command
-  once."
+  run `lint` with `flow-run-key lint`, or a scan of your own files. Step 6
+  runs the test command once."
 - This instruction: "If the item needs a change the plan does not list (a
   file outside the plan, a different approach, a dropped requirement), do
   not make it. Stop and report it." Then apply the deviation rule below.
@@ -220,9 +217,9 @@ Test Plan and Documentation Plan):
 - **`flow:technical-documentation-writer`**: update docs per the plan's
   Documentation Plan.
 
-Run quality checks: the `test_quick` command (or `test`, if the key is
-absent) and the `lint` command (run each with the Bash tool
-`timeout: 600000`).
+Run quality checks: `flow-run-key test_quick` (if it exits 10, run
+`flow-run-key test`) and `flow-run-key lint`. Run each with the Bash tool
+`timeout: 600000`. Open the log only when the summary is not enough.
 
 **Execute, do not only read, for two risk classes.** A code-review pass
 misses them, because nothing ran the risky path. For the details,
@@ -325,23 +322,19 @@ Items that Step 5 fixed are already gone from the `ledger` file.
   Step 5 ("Ledger items"), or mark it N/A in Step 8. Proceed to Step 6.7.
 - **Exit 0, a line not in the plan** — offer it. Do not fix it with no
   question, and do not skip it with no record. Ask about all new items in
-  one round, as the `flow:workflow` skill, `references/review.md`,
-  "Decision rounds", says:
+  one batched question with AskUserQuestion, as the `flow:workflow` skill,
+  `references/review.md`, "Decision rounds", says:
   - Collect every new item before you ask.
-  - Put one item in each question, and at most 4 questions in one
-    AskUserQuestion call. For more than 4 items, send the next call
-    directly after you get the answers.
-    Do no other work between the calls.
-  - Each question states the file and the item text: "`<file>` has an open
-    cleanup-ledger item not in this plan: `<item text>`. Fix it in this
-    PR?"
-  - The options are `Fix now`, `Add to plan and fix now` and
-    `Leave for its own PR`. Put the recommended option first, with
-    `(Recommended)` in its label. Its description gives the reason.
-    Recommend `Fix now` only when the fix is small and stays in the plan's
-    files. Recommend `Add to plan and fix now` when the fix is larger.
+  - Each line of the list gives the file, the item text, and the
+    recommended action.
+  - The actions are `Fix now`, `Add to plan and fix now` and
+    `Leave for its own PR`. Recommend `Fix now` only when the fix is small
+    and stays in the plan's files. Recommend `Add to plan and fix now` when
+    the fix is larger.
+  - The options are `Accept all recommended (Recommended)` and
+    `Accept, except`.
 
-  Act on the answers only after the last call, in item order:
+  Act on the answers only after the call, in item order:
   - `Fix now` — fix it. Delete its line from the ledger file as in Step 5.
     Add the item to the plan's `## Ledger items` section as
     ``- [x] <item text> — `<path>` ``, word for word.
@@ -380,8 +373,8 @@ code for reuse, simplification, and efficiency. Run it before Step 7, so the
 reviewers see the simplified code and the Step 7 fingerprint matches at
 hand-off.
 
-After the skill returns, run the `test_quick` command (or `test`, if the key
-is absent) again, with the Bash tool `timeout: 600000`. If a test fails, fix
+After the skill returns, run `flow-run-key test_quick` again (if it exits 10,
+run `flow-run-key test`), with the Bash tool `timeout: 600000`. If a test fails, fix
 the simplification or revert it. If the skill edited a file that the plan
 does not list, revert that edit (Step 5, "Deviation rule").
 
@@ -506,23 +499,20 @@ branch still has the same fingerprint.
 Scan the plan file. Each checklist item must be `[x]` or carry the N/A marker
 below. If any other item is `[ ]`, ask the user with AskUserQuestion. Do not
 decide yourself, even when the item looks unnecessary. Ask about all such
-items in one round, as the `flow:workflow` skill, `references/review.md`,
-"Decision rounds", says:
+items in one batched question, as the `flow:workflow` skill,
+`references/review.md`, "Decision rounds", says:
 
 - Collect every unchecked item before you ask.
-- Put one item in each question, and at most 4 questions in one
-  AskUserQuestion call. For more than 4 items, send the next call directly
-  after you get the answers.
-  Do no other work between the calls.
-- Question: "'`<item>`' is still unchecked. How should I handle it?"
-- Options: `Mark N/A with a reason` (only offer this when you can state why
-  it turned out unnecessary), `Do the work now`, `Let me look myself first`.
-  Put the recommended option first, with `(Recommended)` in its label. Its
-  description gives the reason. Recommend `Mark N/A with a reason` when you
-  can state why the item is unnecessary. Otherwise recommend
-  `Do the work now`.
+- Each line of the list gives the item and the recommended action.
+- The actions are `Mark N/A with a reason`, `Do the work now` and
+  `Let me look myself first`. Recommend `Do the work now`. Never recommend
+  `Mark N/A with a reason`: one click on `Accept all recommended` must not
+  drop planned work. Offer `Mark N/A with a reason` only when you can state
+  why the item is unnecessary.
+- The options are `Accept all recommended (Recommended)` and
+  `Accept, except`.
 
-Act on the answers only after the last call. If an answer is
+Act on the answers only after the call. If an answer is
 `Let me look myself first`, act on the other answers. Then stop and report
 that item to the user. Do not set the status line.
 
@@ -561,12 +551,13 @@ commit/PR`. This is the last edit before hand-off (Step 2 resumes from it).
 complete and that the plan file at `<plans>/issues/issue-<NUMBER>-<slug>.md`
 shows every item verified complete.
 
-Then tell the user, as plain text: "The plan file holds the state, so you
-may run `/clear` now. Then type `/commit`, then `/flow:review-pr`." Do not
-offer a menu. Do not start `/commit` through the Skill tool: `/commit` is the
-plugin skill `commit-commands:commit`, which declares no `model:` (the
-`flow:workflow` skill, `SKILL.md`, "Hand-offs between commands"). The plugin
-`/commit` names no next step, so this text must name `/flow:review-pr`.
+Then tell the user, as plain text: "Type `/commit`, then
+`/flow:review-pr`." Do not recommend `/clear`, because the next commands
+work on the same issue. Do not offer a menu. Do not start `/commit` through
+the Skill tool: `/commit` is the plugin skill `commit-commands:commit`,
+which declares no `model:` (the `flow:workflow` skill, `SKILL.md`,
+"Hand-offs between commands"). The plugin `/commit` names no next step,
+so this text must name `/flow:review-pr`.
 
 `/flow:review-pr` must run after `/commit`. It reviews only committed
 history, so it stops when the working tree has uncommitted changes. It skips
@@ -599,8 +590,8 @@ this command.
 - **Check the checklist before you trust it.** Step 3 runs every time.
 - **Update the plan file as each agent completes**, not in one batch.
 - **Never assume. Verify via code or ask.** Check objective facts directly.
-  Judgment calls go to AskUserQuestion, all in one round. The hand-off
-  (Step 9) is plain text, never a menu.
+  Judgment calls go to AskUserQuestion, in one batched question per list.
+  The hand-off (Step 9) is plain text, never a menu.
 - **Follow project conventions** from CLAUDE.md, the `standards` files, and
   the project's `.claude/rules/`.
 - **Never absorb a deviation** (Step 5, "Deviation rule").

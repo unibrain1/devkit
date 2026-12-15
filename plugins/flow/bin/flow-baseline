@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Compares the repo with the every-repo baseline in
 # flow/templates/baseline/, and copies missing baseline files into the repo.

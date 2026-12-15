@@ -12,27 +12,53 @@ so their callers need no block. See [design section 6](design.html#ci) for
 the shared-CI design and [section 8](design.html#main-match) for the
 main-match rule that every caller must follow.
 
-Every repo gets the `claude-review.yml`, `claude.yml`, and
-`secrets-scan.yml` callers from the baseline. See
+Every repo gets the `claude-review.yml`, `claude.yml`,
+`secrets-scan.yml`, and `dependabot-automerge.yml` callers from the baseline. See
 [baseline.md](baseline.md).
 
 ## Devkit pin rule
 
-A caller of a devkit reusable workflow picks its ref from this rule:
+Every repo pins each devkit caller to the full commit SHA of a release
+tag, with the tag in a comment:
 
-| Repo | Ref | Example |
-| --- | --- | --- |
-| No outside contributors | `@main` | `uses: unibrain1/devkit/.github/workflows/claude.yml@main` |
-| Has outside contributors | A release tag `@vX.Y.Z`, or the commit SHA of that tag with the tag in a comment | `uses: unibrain1/devkit/.github/workflows/claude.yml@v1.4.0` |
+```yaml
+uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+```
 
-With `@main`, a devkit change runs in the repo at the next CI run, with no
-PR in that repo. That is safe when only the maintainer opens PRs. In a repo with
-outside contributors, an outside contributor's PR must not run a devkit
-change before a person reviews the change for that repo. So the repo pins
-a release, and one manual PR changes the pin at a milestone boundary. See
+No repo uses `@main`. A push to devkit `main` must not change CI code that
+runs with the secrets of each repo. Each change arrives as a PR in that repo.
+
+Dependabot opens the bump PR at the next weekly run after a devkit release.
+The `github-actions` cooldown in the template `dependabot.yml` has
+`exclude: ["unibrain1/*"]`, so the 7-day wait does not apply to devkit. The
+devkit `dependabot.yml` also reads the template workflow folders, so each
+devkit tag opens one PR that moves the template pin.
+The `github-actions` entry has a `devkit` group (`unibrain1/devkit*`) before
+the `actions` group. The devkit pin PR is then not in the PR of the other
+action updates, which a person can merge at any time.
+
+A person merges a PR that moves the devkit pin only at a milestone boundary.
+That is after `/flow:release-milestone` and before `/flow:start-milestone`.
+A caller edit on `main` in the middle of a milestone makes the review gate
+fail on each open milestone and issue PR (main-match rule). In a repo with no
+milestone branches, merge it when no other PR is open. Or update the open
+branches from `main` after the merge. See
 [design section 7](design.html#updates).
 
-`.github/scripts/check-action-pins.sh` accepts these devkit refs:
+Dependabot PRs get no Claude review, because Dependabot runs have no
+`CLAUDE_CODE_OAUTH_TOKEN`. A PR that changes `claude-code-review.yml` also
+gets no Claude review (main-match rule). Auto-merge never merges an update
+of `unibrain1/devkit`: the `exclude` input of `dependabot-automerge.yml`
+holds it.
+
+`/flow:new-project` pins the latest release with `flow-template --pin`.
+`flow-baseline --status` shows a repo with another pin as `different`. That
+line is advice only. `/flow:setup` never overwrites the file.
+
+`.github/scripts/check-action-pins.sh` accepts these devkit refs. The rule
+for repos is the SHA pin. The script also accepts `@main` and a tag,
+because `devkit-sandbox` points its caller at a devkit branch to test a
+change:
 
 - `unibrain1/devkit/.github/workflows/<file>.yml@main`
 - `unibrain1/devkit/.github/workflows/<file>.yml@vX.Y.Z`, with all three
@@ -94,7 +120,7 @@ jobs:
       pull-requests: write
       issues: read
       id-token: write
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@main
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
@@ -491,8 +517,7 @@ Claude step was skipped or cancelled, and `Post review` posts no note.
 
 After a caller change merges into the default branch, merge the default
 branch into each open milestone branch. Until then, a PR into that
-milestone branch has an old copy. With an `@main` pin, its `Gate` step
-fails as stale. With a tag pin, the PR still runs the old workflow.
+milestone branch has an old copy. Its `Gate` step fails as stale.
 
 Edit a caller only at a milestone boundary (design section 8).
 
@@ -500,7 +525,7 @@ Edit a caller only at a milestone boundary (design section 8).
 
 devkit has its own `.github/workflows/claude-code-review.yml`. It calls
 `./.github/workflows/claude-review.yml`, the copy in the same commit, not
-`@main`. Each devkit PR gets the review. Two kinds of PR skip it:
+a pinned SHA. Each devkit PR gets the review. Two kinds of PR skip it:
 
 - A PR that changes the caller file, as in every repo.
 - A PR that changes `claude-review.yml`. `claude-code-action` requires a
@@ -572,7 +597,7 @@ jobs:
       issues: write
       id-token: write
       actions: read
-    uses: unibrain1/devkit/.github/workflows/claude.yml@main
+    uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
@@ -666,7 +691,7 @@ on:
     branches: [main]
 jobs:
   secrets-scan:
-    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@main
+    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
 ## `node-site.yml`
@@ -679,7 +704,7 @@ integration. Another host deploys through a GitHub webhook.
 | --- | --- |
 | `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. |
 | `lint` | markdownlint on `markdown_globs`. |
-| `functions` | `npm ci` at the repo root, then compiles the Pages Functions in each folder of `functions_directories`. Runs only when `pages_functions` is true. |
+| `functions` | `npm ci` at the repo root, then compiles the Pages Functions in each folder of `functions_directories`. Runs only when `pages_functions` is true. The step pins Wrangler to an exact version. Dependabot does not update it, so a person updates it by hand. |
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
@@ -704,7 +729,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@main
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pages_functions: true
 ```
@@ -734,7 +759,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@main
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       lint_script: lint
 ```
@@ -817,7 +842,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: unibrain1/devkit/.github/workflows/container-image.yml@main
+    uses: unibrain1/devkit/.github/workflows/container-image.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
 Each tag filter must match the full tag name. `v[0-9]+.[0-9]+.[0-9]+`
@@ -858,6 +883,113 @@ patch tag (`vX.Y.(Z+1)`), so `latest` moves to the hotfix image.
 The workflow runs on the tag push, not on the GitHub release. With
 `release: draft` in `.claude/project.md`, the tag push alone moves
 `latest`. A draft release does not hold back the image.
+
+## `dependabot-automerge.yml`
+
+Merges a Dependabot PR after each required check passes. Issue #205. Every
+repo with Dependabot gets the caller from the [baseline](baseline.md).
+
+The job runs only when `github.actor` and the PR author are
+`dependabot[bot]`. A PR from `upstream-sync` has another author, so the job
+skips and the PR stays manual. A person who pushes to a Dependabot branch
+also stops the job.
+
+| Input | Type | Default | Use |
+| --- | --- | --- | --- |
+| `exclude` | string | `unibrain1/devkit* anthropics/claude-code-action trufflesecurity/trufflehog dependabot/fetch-metadata docker/*` | Dependency-name glob patterns, with a space or a comma between each two. A PR that updates a match stays manual. The match ignores case. |
+| `timeout_minutes` | number | `30` | How long the job waits for the required checks, in minutes. Use at most 55: the job limit is 60. |
+
+Job: `automerge`. No secret. The caller grants `contents: write`,
+`pull-requests: write`, `checks: read`, `statuses: read`, and
+`actions: read`. `gh pr checks` reads the workflow run of each check, and it
+fails with "Resource not accessible by integration" without `actions: read`.
+
+The `dependabot/fetch-metadata` step gives the ecosystem, the update type,
+and the dependency names. A grouped PR reports the highest update type of
+the group. The job then decides:
+
+| Case | Result |
+| --- | --- |
+| A dependency matches `exclude` | Manual. |
+| Ecosystem `github_actions`, any update type | Merge after the checks. |
+| Other ecosystem, patch or minor | Merge after the checks. |
+| Other ecosystem, major, or an empty update type | Manual. |
+
+In another ecosystem, an empty update type is a tag that has no version
+number, for example `latest` or `version-v26.12`. It stays manual. A
+`github-actions` update merges with any update type, also an empty one.
+
+The workflow token cannot read Dependabot alerts, so the job cannot find a
+security-fix PR. Put each dependency that needs a person in `exclude`. The
+default list has the devkit pin and these actions: `claude-code-action` and
+`trufflehog` hold the review and scan secrets, `docker/*` handles the
+registry login and the image push, and `fetch-metadata` runs in the job that
+has the write token. A caller that sets its own `exclude` replaces the
+default, so it must list these patterns too. The list stops a merge. It
+does not stop the job from running the code of the action.
+
+The job takes the required check names from the `required_checks` key of
+`.claude/project.md` on the base branch. A PR cannot change its own gate.
+With no key, the names come from the branch protection (`gh pr checks
+--required`). With no name from either source, nothing merges. The job
+polls `gh pr checks` every 30 seconds:
+
+- All names pass: `gh pr merge --squash --match-head-commit <head SHA>`. A
+  push after the wait stops the merge.
+- A name has `fail`, `cancel`, or `skipping`: no merge, and the job ends
+  green. The red check shows the cause. A run that was cancelled and
+  started again does not restart the job. A person merges that PR.
+- A name is missing or pending at the time limit: the job fails.
+
+A Dependabot rebase starts a new run and cancels the old one. A private repo
+on GitHub Free has no branch protection, so the job does the wait itself
+and does not use GitHub native auto-merge.
+
+A merge with `GITHUB_TOKEN` starts no other workflow. The `push` workflows
+on `main` (the secrets scan and the container image build) run at the next
+push by a person. The PR checks ran on the same tree before the merge. A
+repo that must build the image at once builds it by hand after the merge.
+
+The job never merges an update of `unibrain1/devkit` while the caller keeps
+the default `exclude`. A person merges that PR at a milestone boundary (see
+the [devkit pin rule](#devkit-pin-rule)).
+
+devkit has its own caller, `.github/workflows/dependabot-merge.yml`. It calls
+`./.github/workflows/dependabot-automerge.yml` and keeps the default
+`exclude`. The job runs the file of the PR merge commit. On a PR that bumps
+`fetch-metadata`, the new action code therefore runs with the write token
+before a person reads the PR. The exclude list stops only the merge. The
+risk is small: one bump PR in devkit, the 7-day cooldown, and a person
+reviews that PR. Other repos pin a release commit, so they are not
+affected. A test checks the default list.
+
+```yaml
+# .github/workflows/dependabot-automerge.yml
+name: Dependabot auto-merge
+on:
+  pull_request:
+jobs:
+  dependabot-automerge:
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+      actions: read
+    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+```
+
+The workflow file does not exist in the v1.6.0 commit. The baseline caller
+works only after the Dependabot PR that moves the pin to v1.7.0 merges at the
+release boundary. A repo gets the caller from `/flow:setup` after that.
+
+### Triage across repos
+
+A PR that stays manual waits for a person. `/flow:deps` lists the open
+Dependabot PRs and alerts of all repos of an owner in one table:
+auto-merged, needs decision, and blocked. It analyzes each unique bump once
+and merges or closes the PRs that the user accepts in one question.
+`flow-deps-triage` collects the facts and changes nothing.
 
 ## Required check names
 

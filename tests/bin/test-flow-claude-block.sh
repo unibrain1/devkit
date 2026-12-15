@@ -119,4 +119,21 @@ else
     fail "no temp file left in the repo"
 fi
 
+# The commit message rule is part of rev 2 of the block. A rule that changes
+# with no rev bump never reaches an installed repo, because the hook compares
+# only the rev.
+if [ "$REV" -ge 2 ] && grep -qE '^Commit messages: ' "$TEMPLATE" && grep -qF 'Never write' "$TEMPLATE"; then
+    pass "the template has the commit message rule, at rev 2 or later"
+else
+    fail "the template has the commit message rule, at rev 2 or later" "rev: [$REV]"
+fi
+
+# devkit follows its own rule: its CLAUDE.md block must match the template.
+ROOT_STATUS="$(cd "$REAL_REPO" && "$SCRIPT" --status 2>/dev/null)"
+if [ "$ROOT_STATUS" = "current" ]; then
+    pass "the devkit CLAUDE.md block is current"
+else
+    fail "the devkit CLAUDE.md block is current" "status: [$ROOT_STATUS]"
+fi
+
 harness_report

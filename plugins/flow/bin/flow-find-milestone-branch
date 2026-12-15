@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Finds the milestone branch for a version, whether it exists only locally,
 # only on origin, or both. start-issue.md and start-milestone.md call this

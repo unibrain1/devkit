@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: unibrain1/devkit/.github/workflows/container-image.yml@main
+    uses: unibrain1/devkit/.github/workflows/container-image.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     # Each input has a default. Set one only when the repo needs it:
     # with:
     #   image: ghcr.io/<owner>/<name>

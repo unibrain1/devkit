@@ -8,8 +8,9 @@ argument-hint: "[issue-number]"
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact that this command needs with `flow-project-fact <key>`.
    Each key is optional here. If a key is absent, add its line to the
    skipped list:
@@ -268,6 +269,7 @@ For the changed files, check these docs:
 | A permission guard or admin area | Docs for access control |
 | Anything user-visible | User guides and reference docs |
 | A capability added, removed, or newly gated | Docs that list what the system does and does not do |
+| A decision that a doc records (for example, an ADR) | Does the change contradict or replace the decision? If yes, add a new ADR or supersede the old one in this PR |
 
 Find the docs with grep. Search for the changed file paths, class names, and
 the names of changed commands, endpoints, and settings. The diff is the

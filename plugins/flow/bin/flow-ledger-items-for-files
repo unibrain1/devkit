@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Lists the open cleanup-ledger items for a set of files. The ledger is the
 # file that the `ledger` key of .claude/project.md names, in the repository
@@ -79,7 +79,6 @@ fi
 
 # Paths go to awk through ENVIRON, because `awk -v` expands backslash
 # escapes. LC_ALL=C makes substr() and length() count bytes.
-# shellcheck disable=SC2016
 if ! LEDGER_PATHS="${tmp_dir}/paths" LC_ALL=C awk '
 function token_matches(tok, path,    n) {
     n = length(tok)

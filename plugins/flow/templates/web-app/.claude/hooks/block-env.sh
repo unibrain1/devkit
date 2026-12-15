@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # PreToolUse hook (Read, Edit, MultiEdit, Write, NotebookEdit, Grep) from
 # the devkit web-app template (docs/families.md, Family W). It stops Claude

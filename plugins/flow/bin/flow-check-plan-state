@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Reports the state of an issue's plan file: its path, whether it is
 # approved, and its checklist progress. execute-plan.md Step 1 and

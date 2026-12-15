@@ -230,10 +230,10 @@ for F in $families; do
             fail "$F: no project.md (the command writes it)"
         fi
         if cmp -s "$REAL_REPO/templates/settings.json" .claude/settings.json \
-            && [ "$(jq -r '.enabledPlugins["flow@devkit"]' .claude/settings.json)" = "true" ]; then
-            pass "$F: .claude/settings.json is the starter settings, with flow on"
+            && jq -e 'has("enabledPlugins") or has("extraKnownMarketplaces") | not' .claude/settings.json >/dev/null; then
+            pass "$F: .claude/settings.json is the starter settings, with no plugin keys"
         else
-            fail "$F: .claude/settings.json is the starter settings, with flow on"
+            fail "$F: .claude/settings.json is the starter settings, with no plugin keys"
         fi
         # The command can add the .env block hook to an "other" repo, and
         # the hook stops only Claude, not git add.

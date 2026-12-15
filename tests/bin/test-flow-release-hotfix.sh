@@ -4,7 +4,7 @@
 # merge commit, the GitHub release with --latest or --draft, the stops, the
 # resume path, and --dry-run.
 #
-# HERMETIC: each case builds a bare "origin" repo and a working clone under
+# HERMETIC: each case gets a bare "origin" repo and a working clone under
 # a temp dir. Real git runs against them, so every push goes to the temp
 # bare repo. The shared stub `gh` (tests/lib/gh-stub.sh) goes first on PATH.
 # It answers `repo view` and `pr view` from a fixture. Its STUB_EXTRA
@@ -25,7 +25,8 @@ set -u
 . "$(dirname "$0")/../lib/gh-stub.sh"
 
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-SCRIPT="$REAL_REPO/plugins/flow/bin/flow-release-hotfix"
+FLOW_BIN="$REAL_REPO/plugins/flow/bin"
+SCRIPT="$FLOW_BIN/flow-release-hotfix"
 if [ ! -x "$SCRIPT" ]; then
     echo "FAIL: $SCRIPT not found or not executable" >&2
     exit 1
@@ -94,29 +95,49 @@ esac
 STUB
 chmod +x "$STUB_EXTRA"
 
-# setup_case <name> [project.md line ...]
-# Builds a fresh origin and working clone with one commit on main, and sets
-# ORIGIN, WORK and STATE. Each extra line goes into project.md.
-setup_case() {
-    local dir="$TMPROOT/$1"
+# build_fixture <dir> [project.md line ...]
+# Builds a bare origin and a working clone under <dir>, with one commit on
+# main. Each extra line goes into project.md.
+build_fixture() {
+    local dir="$1" origin work
     shift
+    origin="$dir/origin.git"
+    work="$dir/work"
+    mkdir -p "$dir"
+    git init -q --bare "$origin"
+    git -C "$origin" symbolic-ref HEAD refs/heads/main
+    git clone -q "$origin" "$work" 2>/dev/null
+    (
+        cd "$work" || exit 1
+        git checkout -q -b main
+        echo base > README.md
+        project_md_write "$work" 'plans: `docs/plans`' "$@"
+        git add README.md .claude/project.md
+        git commit -q -m base
+        git push -q origin main
+    ) || return 1
+    rm -f "$origin"/hooks/*.sample "$work"/.git/hooks/*.sample
+}
+
+# setup_case <name> [project.md line ...]
+# Sets ORIGIN, WORK and STATE for one case. It copies a fixture instead of
+# running git init, clone and push again, because the git calls dominate the
+# run time. The fixture drops the sample hooks, which are many files to copy.
+# The file builds one fixture for each distinct list of project.md
+# lines. The copy gets its own origin URL, so no case writes to the fixture.
+setup_case() {
+    local dir="$TMPROOT/$1" fixture
+    shift
+    fixture="$TMPROOT/fixture-$(printf '%s' "$*" | cksum | cut -d' ' -f1)"
+    [ -d "$fixture" ] || build_fixture "$fixture" "$@" || exit 1
     ORIGIN="$dir/origin.git"
     WORK="$dir/work"
     STATE="$dir/state"
     MERGE_SHA=""
     mkdir -p "$STATE"
-    git init -q --bare "$ORIGIN"
-    git -C "$ORIGIN" symbolic-ref HEAD refs/heads/main
-    git clone -q "$ORIGIN" "$WORK" 2>/dev/null
-    (
-        cd "$WORK" || exit 1
-        git checkout -q -b main
-        echo base > README.md
-        project_md_write "$WORK" 'plans: `docs/plans`' "$@"
-        git add README.md .claude/project.md
-        git commit -q -m base
-        git push -q origin main
-    ) || exit 1
+    cp -R "$fixture/origin.git" "$ORIGIN" || exit 1
+    cp -R "$fixture/work" "$WORK" || exit 1
+    git -C "$WORK" remote set-url origin "$ORIGIN" || exit 1
     : > "$STATE/calls"
 }
 
@@ -381,11 +402,15 @@ WHY=""
 [ "$(creates)" -eq 0 ] || WHY="$WHY; release create ran"
 for line in "[dry-run] git tag -a v1.4.1 $MERGE_SHA -m Hotfix v1.4.1" \
     "[dry-run] git push origin refs/tags/v1.4.1" \
+    "[dry-run] $FLOW_BIN/flow-move-stable $MERGE_SHA" \
     "[dry-run] gh release create v1.4.1 --repo $REPO_NAME --verify-tag --generate-notes --title v1.4.1 --latest"; do
     printf '%s\n' "$OUT" | grep -qxF -- "$line" || WHY="$WHY; no line [$line]"
 done
+tagline="$(printf '%s\n' "$OUT" | grep -nxF '[dry-run] git push origin refs/tags/v1.4.1' | cut -d: -f1)"
+moveline="$(printf '%s\n' "$OUT" | grep -nF 'flow-move-stable' | head -1 | cut -d: -f1)"
+{ [ -n "$tagline" ] && [ -n "$moveline" ] && [ "$tagline" -lt "$moveline" ]; } || WHY="$WHY; stable move not after the tag push"
 if [ -z "$WHY" ]; then
-    pass "--dry-run -> exit 0, prints tag, push and release create, changes nothing"
+    pass "--dry-run -> exit 0, prints tag, push, stable move and release create, changes nothing"
 else
     fail "--dry-run -> changes nothing" "$WHY" "output: [$OUT]"
 fi
@@ -669,6 +694,40 @@ if [ -z "$(git -C "$ORIGIN" tag --list v1.4.1)" ]; then
     pass "bad arguments -> no tag"
 else
     fail "bad arguments -> no tag"
+fi
+
+
+# --- marketplace repo -> stable is created at the merge commit, after the tag
+setup_case stable
+add_release v1.4.0
+(
+    cd "$WORK" || exit 1
+    mkdir -p .claude-plugin
+    echo '{"name": "devkit"}' > .claude-plugin/marketplace.json
+    git add .claude-plugin/marketplace.json
+    git commit -q -m marketplace
+    git push -q origin main
+) || exit 1
+merge_hotfix
+OUT="$(run_hotfix "$PR" 2>&1)"
+STATUS=$?
+STABLE="$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)"
+if [ "$STATUS" -eq 0 ] && [ "$STABLE" = "$MERGE_SHA" ] && [ -z "$(check_released v1.4.1 --latest)" ]; then
+    pass "marketplace repo -> exit 0, tag and stable at the merge commit"
+else
+    fail "marketplace repo -> stable moves" "exit $STATUS (want 0)" "stable: [$STABLE] want [$MERGE_SHA]" "output: [$OUT]"
+fi
+
+# --- no marketplace.json -> no stable branch ------------------------------
+setup_case nostable
+add_release v1.4.0
+merge_hotfix
+OUT="$(run_hotfix "$PR" 2>&1)"
+STATUS=$?
+if [ "$STATUS" -eq 0 ] && [ -z "$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)" ]; then
+    pass "no marketplace.json -> exit 0, no stable branch"
+else
+    fail "no marketplace.json -> no stable" "exit $STATUS (want 0)" "output: [$OUT]"
 fi
 
 harness_report
