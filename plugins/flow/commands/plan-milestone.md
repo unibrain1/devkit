@@ -38,8 +38,9 @@ issue query in this command uses `--paginate` (`gh api`) or `--limit 500`
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact that this command needs with `flow-project-fact <key>`:
    `plans`.
 3. Run `flow-repo`. Keep the result as `REPO`. Use `$REPO` in each command

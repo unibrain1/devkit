@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Prints one project fact from .claude/project.md, the per-repo file that
 # tells the shared flow commands how this project tests, lints, and where it

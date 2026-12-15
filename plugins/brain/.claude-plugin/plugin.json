@@ -1,0 +1,10 @@
+{
+  "name": "brain",
+  "description": "Second brain: the wrap, pick up, and tidy commands and the baalda-vault skill for the Baalda vault UniBrain. Install at user scope only.",
+  "author": {
+    "name": "unibrain1",
+    "url": "https://github.com/unibrain1"
+  },
+  "homepage": "https://github.com/unibrain1/devkit",
+  "repository": "https://github.com/unibrain1/devkit"
+}

@@ -19,13 +19,16 @@ Each command starts with this step, before any other step:
 ```markdown
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact that this command needs with `flow-project-fact <key>`.
 ```
 
-`/flow:setup` and `/flow:new-project` are the exceptions, because each
-creates the file.
+`flow-project-check` also holds the one plugin version gate (exit 3).
+`/flow:setup` and `/flow:new-project` are the exceptions: each creates the
+file and fixes the plugins itself, so each runs
+`flow-project-check --no-plugin-gate`.
 
 ## Version check: Step 0b
 
@@ -45,8 +48,11 @@ Step 0b comes before each write command.
   `CLEANUP_LEDGER.md`, `elan-registry/registry`, `usersc/`, `UserSpice`.
 - Get the repo with `flow-repo` and the visibility with
   `flow-repo --visibility`.
-- During an issue, run `test_quick` if the key exists, else `test`. Before
-  a PR opens, run `test`.
+- During an issue, run `flow-run-key test_quick`. If it exits 10, run
+  `flow-run-key test`. Before a PR opens, run `flow-run-key test`. Open the
+  log only when the summary is not enough.
+- `flow-run-key <key>` runs the `test`, `test_quick`, or `lint` command and
+  prints a short summary. See [project-md.md](project-md.md).
 
 ## Scripts
 
@@ -89,12 +95,13 @@ Step 0b comes before each write command.
 - The hotfix procedure is the `flow:hotfix` skill.
 - Other commands: write `/flow:<name>`. `/commit` stays `/commit`.
 - A list of decisions for the user: the `flow:workflow` skill,
-  `references/review.md`, "Decision rounds", lists the steps that ask all
-  decisions in one round. Each of these steps cites that section. Some
-  older steps still ask about each item by itself. A new step with a list
-  of decisions uses the round rule. A step that you add or change to the
-  round rule cites the section, goes in its list, and gets a `bad_step`
-  line in `tests/commands/test-decision-rounds.sh`.
+  `references/review.md`, "Decision rounds", has two lists. A list of
+  items with a recommended action asks one batched question: "Accept all
+  recommended, except …?". A real choice (no option is better, or the
+  answer needs free text) gets its own question. A new step with a list of
+  decisions uses one of the two rules. It cites the section, goes in its
+  list, and gets a `bad_batched` or `bad_step` line in
+  `tests/commands/test-decision-rounds.sh`.
 
 ## Last step: report
 
@@ -146,3 +153,21 @@ The commands are instructions for an agent. Use ASD-STE100 Strict: active
 voice, one instruction for each sentence, short sentences, no semicolons,
 and one word for one thing. Keep code identifiers, commands, and key names
 as they are.
+
+## Text lint
+
+`.github/scripts/lint-flow-text.sh` checks each `.md` file under
+`plugins/flow/commands`, `plugins/flow/agents` and `plugins/flow/skills`.
+The `lint` job of `self-test.yml` and the `lint` key run it. It finds
+drift before a session reads the text:
+
+| Rule | Finds |
+| --- | --- |
+| `retired-command` | `/flow:<name>` with no `commands/<name>.md`. A bare `/<name>` for a flow command, for example `/review-milestone`. The one exception is the status text `ready for /execute-plan`, which `flow-check-plan-state` matches. |
+| `old-path` | `Documents/Developer`. The folder moved to `~/Developer`. |
+| `emphasis-density` | More than 5 of `MUST`, `NEVER`, `ALWAYS`, `IMPORTANT` and `CRITICAL` for each 1000 words (`wc -w`), and more than 2 in the file. Current models over-apply text in capital letters. Write a plain instruction. |
+| `missing-script` | A `flow-<name>` script with no file in `plugins/flow/bin`. |
+| `missing-path` | A `${CLAUDE_PLUGIN_ROOT}/<path>` with no file under `plugins/flow`. A `references/<name>.md` with no file in `plugins/flow/skills/workflow/references`. |
+
+Each finding is one stderr line, `file:line: rule: text`. A new rule
+needs a case in `tests/scripts/test-lint-flow-text.sh`.

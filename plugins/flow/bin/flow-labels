@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Compares the labels that the flow method uses (templates/labels.tsv) with
 # the labels in this repo, and creates the missing ones. Commands such as

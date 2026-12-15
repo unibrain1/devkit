@@ -12,9 +12,8 @@ Otherwise, follow the `flow:workflow` skill, `references/build.md`,
 "Deviation", items 1 to 3: add a `## Deviation` section to the plan, ask
 for re-approval on the issue, and set the plan status to
 `Draft — pending approval`. Then stop, and tell the user as plain text: "The
-plan needs re-approval. The plan file holds the state, so you may run
-`/clear` first. Type `/flow:start-issue CURRENT_ISSUE`. It continues at its
-approval step. Then type `/flow:execute-plan CURRENT_ISSUE`."
+plan needs re-approval. Type `/flow:start-issue CURRENT_ISSUE`. It continues
+at its approval step. Then type `/flow:execute-plan CURRENT_ISSUE`."
 
 ## found Step 4: Hotfix track
 

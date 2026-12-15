@@ -40,8 +40,9 @@ before this command.
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. This command needs no key from `.claude/project.md`.
 3. Run `flow-repo`. Keep the result as `REPO`. Use `$REPO` in each command
    below.
@@ -206,12 +207,17 @@ Produce one table before taking any action:
 An age-out issue must not also be in the closures or milestone removals
 tables.
 
-Ask the user to approve, adjust, or reject each section, in one round.
-Ask with AskUserQuestion. Put one section in each question, and at most 4
-questions in one call. Send the next call after you get the answers. The options are `Approve`, `Adjust`, and `Reject`. For `Adjust`,
-the user types the change in the note of the option or in `Other`. If an
-`Adjust` answer has no change text, ask for the change as plain text.
-Wait for the answers before Step 5.
+Ask the user about all sections in one batched question with
+AskUserQuestion, as the `flow:workflow` skill, `references/review.md`,
+"Decision rounds", says. The question is "Approve all sections, except …?".
+Its text is a numbered list, one section on each line, with a blank line
+between sections. Each line gives the section name and its row count. The
+other actions are `Adjust` and `Reject`. The options are
+`Approve all (Recommended)` and `Approve, except`. With `Approve, except`,
+the user types each exception in the note or in `Other`, for example
+"all except #2: Reject" or "#1: Adjust, keep #123 open". If the answer has
+no exception text, ask for it as plain text. Leave out an empty section.
+Act on the answers only after the call. Wait for the answers before Step 5.
 
 ## Step 5: Execute
 

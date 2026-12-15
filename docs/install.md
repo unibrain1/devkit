@@ -4,8 +4,8 @@ This guide takes you from a new machine to a working `/flow:` command. It
 is the one place for the install steps. The other docs link here.
 
 Do not run `/plugin marketplace add unibrain1/devkit`. It writes a
-`devkit` entry with no `ref` in `~/.claude/settings.json`, and then
-`/plugin` fails in each project that sets a `ref`.
+`devkit` entry with no `ref` in `~/.claude/settings.json`. That entry
+follows `main`, not `stable`.
 
 ## The procedure
 
@@ -45,18 +45,41 @@ gh auth login
 
 ## Choose the plugins
 
-A flow repo needs two plugins, both at project scope:
+Do this step one time for each machine. A flow repo needs two plugins,
+both at user scope:
 
 - `flow@devkit`, the shared workflow.
 - `asd-ste100@devkit`, the writing skill.
 
+The machine has one `devkit` marketplace entry. It follows `stable`, a
+branch that moves forward only when a release ships. A repo has no
+marketplace entry, no `ref`, and no `enabledPlugins` for these plugins.
+
+1. Add the entry to `~/.claude/settings.json`. Merge it with the keys
+   that the file has:
+
+   ```json
+   {
+     "extraKnownMarketplaces": {
+       "devkit": {
+         "source": { "source": "github", "repo": "unibrain1/devkit", "ref": "stable" },
+         "autoUpdate": true
+       }
+     }
+   }
+   ```
+
+2. Install both plugins:
+
+   ```sh
+   claude plugin install flow@devkit --scope user
+   claude plugin install asd-ste100@devkit --scope user
+   ```
+
 `flow` needs no MCP server. Install other plugins and MCP servers at
 project scope or local scope, and only in the repos that use them. A
 user-scope install loads a plugin in every repo (see
-[design section 5](design.html#project)). If `/plugin` shows `flow` at
-user scope, uninstall it there.
-
-The `/flow:setup` command installs both plugins after your approval.
+[design section 5](design.html#project)).
 
 ## Start a new repo
 
@@ -100,7 +123,9 @@ claude --plugin-dir /tmp/devkit/plugins/flow
      pre-commit hook when the repo has `.pre-commit-config.yaml`;
    - copies `.claude/settings.json` from the template when the repo has
      none (see [settings-template.md](settings-template.md));
-   - installs or updates the enabled plugins at project scope;
+   - checks the user-level plugins, shows the update line when a plugin
+     is missing or stale, and reports a project-level conflict (see
+     [Install by hand](#install-by-hand));
    - sets the repo secret and the repo settings. See
      [GitHub Apps](#github-apps) and
      [Set the repo secret](#set-the-repo-secret).
@@ -154,6 +179,27 @@ See [ci-workflows.md](ci-workflows.md) for what the secret does.
 2. Run one `/flow:` command, for example `/flow:new-issue`. If the
    command runs, the install works.
 
+### Local config drift
+
+In a repo with `.claude/project.md`, the SessionStart hook also runs
+`flow-local-drift`. The script only reads files. It finds:
+
+- A settings file with more than 100 `permissions.allow` rules. It reads
+  `.claude/settings.json`, `.claude/settings.local.json`, and the user
+  `settings.json`.
+- An MCP server that runs `npx` with a package that has no version. A
+  tag such as `@latest` or `@next` is not a version. It reads `.mcp.json`
+  and `.claude.json`.
+- A `projects` entry in `.claude.json` for a folder that does not exist.
+  It skips paths under `/Volumes/`, because an unmounted disk is not
+  drift.
+
+`.claude.json` is in `$CLAUDE_CONFIG_DIR` when that variable is set, else
+in your home folder. The hook adds one part with the counts to its one
+`flow:` line. Run `flow-local-drift` to see each finding. The output never
+holds an `env` value or a header. Remove the old rules, pin the package
+version, or remove the old entry, then start a new session.
+
 ## Install by hand
 
 Use these steps only when you cannot run `/flow:setup`.
@@ -166,64 +212,73 @@ until you do. In the repo root, which must have a
 pre-commit install
 ```
 
-Install both plugins in `enabledPlugins` at project scope. An enabled
-plugin that is not installed does not load, and a stale plugin loads an
-old version. `/flow:setup` checks this. It runs `flow-plugins --status`,
-shows the fix command for each missing or stale plugin, and runs it
-after your approval. The SessionStart hook also reports a missing or
-stale plugin. Install the plugins with these commands:
+Install both plugins at user scope. See
+[Choose the plugins](#choose-the-plugins). A missing or stale plugin
+loads an old version or no version. `/flow:setup` checks this. It runs
+`flow-plugins --status`, shows the update line, and runs it after your
+approval. The SessionStart hook and the version gate of each command
+also report a missing or stale plugin.
+
+The update line is one command chain:
 
 ```sh
-claude plugin install flow@devkit --scope project
-claude plugin install asd-ste100@devkit --scope project
+claude plugin marketplace update devkit && claude plugin uninstall flow@devkit --scope user && claude plugin install flow@devkit --scope user
 ```
 
-The update command keeps the scope of the install that
-`flow-plugins` finds: `--scope project`, `--scope local`, or
-`--scope user`. If only the running copy is old and the install is
-current, the fix is `restart the session`.
+When `asd-ste100@devkit` is also stale, the chain adds its uninstall and
+install in the same way. The line reinstalls a stale plugin, because
+`claude plugin update` misses a new SHA when the version label stays the
+same. If only the running copy is old and the
+install is current, the fix is `restart the session`.
 
-Claude Code keeps one checkout for each marketplace. The last project
-that opens sets its `ref`. If this repo's `ref` is not the `ref` of that
-checkout (for example, Registry pins a tag and another repo uses
-`main`), `flow-plugins` prints `unknown` for the plugin and the reason
-on stderr. It cannot know the expected version then.
+A repo must not set the marketplace entry, a `ref`, or these plugins. If
+it does, `flow-plugins` prints a `conflict` line with the exact fix.
+`/flow:setup` reports the conflict and does not edit the file. Remove
+these keys from the repo's `.claude/settings.json`, or run the `fix:`
+command that the line prints:
 
-A `ref` change in another project can leave a user-scope `flow` with no
-cache (design section 5). For a stale `flow` at user scope,
-`/flow:setup` does not show the update command. It shows
-`claude plugin uninstall flow@devkit --scope user` and
-`claude plugin install flow@devkit --scope project` in its place.
+- `extraKnownMarketplaces.devkit`
+- `enabledPlugins` keys `flow@devkit` and `asd-ste100@devkit`
 
-Check `.claude/settings.json` after the installs. `/flow:setup` runs
-this compare after its installs. The install writes the file again in
-its own key order, also when `enabledPlugins` already has the plugin.
-If only the key order changed, discard the change. First run
-`git cat-file -e HEAD:.claude/settings.json`. If it does not exit 0,
-`HEAD` has no copy of the file, and there is nothing to compare.
-Then run this compare:
+A project-level or local-level install of these plugins is also a
+conflict. Uninstall it with the scope that the line names.
 
-```sh
-if tmp="$(mktemp -d)" &&
-  git show HEAD:.claude/settings.json > "$tmp/head.raw" &&
-  jq -S . "$tmp/head.raw" > "$tmp/head.json" &&
-  jq -S . .claude/settings.json > "$tmp/work.json"; then
-  if cmp -s "$tmp/head.json" "$tmp/work.json"; then
-    git checkout -- .claude/settings.json
-  else
-    diff "$tmp/head.json" "$tmp/work.json"
-  fi
-else
-  echo "compare failed: .claude/settings.json not changed" >&2
-fi
-rm -rf "$tmp"
-```
+## Move to the user-level model
 
-Each `jq -S` writes the content with sorted keys to a temp file. The
-`git checkout` runs only when both `jq` commands exit 0 and the two
-files are equal. Do not use `diff <(...)` for this compare. A process
-substitution hides a failed `jq`. Then both sides are empty, `diff`
-exits 0, and `git checkout` discards a real change.
+This is a one-time move for the repos that used flow before v1.7.0
+(December 2026). Delete this section when each repo has moved. A repo
+that has the old project-level keys moves after
+`/flow:release-milestone v1.7.0` moves `stable` to v1.7.0. Do the
+one-time machine step in
+[Choose the plugins](#choose-the-plugins) first. Then move the repos in
+this order:
+
+1. `devkit-sandbox`
+2. `devkit`
+3. One low-risk repo
+4. The rest
+
+For each repo:
+
+1. Remove the project-level keys. Use the `fix:` command that
+   `flow-plugins --status` or `/flow:setup --check` prints, or edit
+   `.claude/settings.json` by hand. A repo that pins a tag (Registry, in
+   December 2026) removes its entry in the same step.
+2. Commit the change on a branch.
+3. Run `/flow:setup --check`. No `conflict` or `flow:` line must stay.
+4. Open a new session. Check that no `flow:` line prints.
+
+The first step, in `devkit-sandbox`, also checks two facts:
+
+- A user-level `extraKnownMarketplaces` entry with `ref: stable` works
+  from `~/.claude/settings.json`.
+- The update line picks up the new SHA.
+
+If one check fails, stop the rollout and open an issue.
+
+devkit keeps no marketplace entry in its own `.claude/settings.json`. A
+session in devkit still starts with `claude --plugin-dir plugins/flow`.
+The local copy wins over the installed one.
 
 ## Work on devkit
 

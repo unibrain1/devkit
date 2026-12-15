@@ -24,7 +24,7 @@ how the input reaches the sink before you report it.
 
 ### 1. SQL Injection Prevention
 
-- All database queries MUST use prepared statements with bound parameters
+- Check that each database query uses prepared statements with bound parameters
 - No string concatenation or interpolation in SQL queries
 - No raw request values (query string, form body, headers) in queries
 
@@ -38,7 +38,7 @@ query("SELECT * FROM items WHERE id = " + request.params.id)
 
 ### 2. Cross-Site Scripting (XSS) Prevention
 
-- All user-supplied data MUST be escaped before output in HTML
+- Check that all user-supplied data is escaped before output in HTML
 - Use the escaping function of the language or template engine, with quote
   escaping on, and the correct encoding for JavaScript, URL, and CSS
   contexts
@@ -46,19 +46,19 @@ query("SELECT * FROM items WHERE id = " + request.params.id)
 
 ### 3. CSRF Protection
 
-- All forms MUST include CSRF tokens
-- All state-changing endpoints MUST validate CSRF tokens, with the project's
-  own CSRF mechanism
+- Check that each form includes a CSRF token
+- Check that each state-changing endpoint validates the CSRF token, with the
+  project's own CSRF mechanism
 
 ### 4. Input Validation & Sanitization
 
-- All user inputs MUST be validated (type, length, format, range)
+- Check that all user inputs are validated (type, length, format, range)
 - Validate file uploads (type, size, extension)
 - Check for path traversal in file operations
 
 ### 5. Authentication & Authorization
 
-- Protected pages and endpoints MUST have an access check
+- Check that each protected page and endpoint has an access check
 - Permission checks fit the action
 - Session handling follows the framework and project patterns
 - No authentication bypass is possible

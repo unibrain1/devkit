@@ -34,7 +34,9 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
 ## Step 2: Read the current state
 
 1. Run `flow-project-fact --file`. Then check if that file exists.
-2. If it exists, run `flow-project-check`. Keep its output for the report.
+2. If it exists, run `flow-project-check --no-plugin-gate`. Keep its output for the report.
+   This command passes `--no-plugin-gate` at each call, because Step 7
+   fixes the plugins.
 3. Run `flow-claude-block --status`. Keep the output.
 4. Run `flow-labels --missing`. Keep the list of missing labels.
 5. Run `flow-baseline --status`. Keep the `missing` and `different` lines.
@@ -44,17 +46,29 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
    - Exit 2, or any other exit code: an error. Show its stderr. Record the
      baseline as failed. Skip Step 6.
 6. Run `flow-plugins --status --running "${CLAUDE_PLUGIN_ROOT}"`. Keep the
-   `missing`, `stale`, `stale-running`, and `unknown` lines.
-   - Exit 0: no enabled plugin is missing or stale.
-   - Exit 1: one or more `missing`, `stale`, or `stale-running` lines.
-     This is a normal result.
+   `missing`, `stale`, `stale-running`, `conflict`, and `unknown` lines.
+   The plugins install once, at user level, from the `devkit` marketplace
+   on the `stable` ref. The list is fixed: `flow@devkit` and
+   `asd-ste100@devkit`.
+   - Exit 0: no plugin is missing, stale, or in conflict.
+   - Exit 1: one or more `missing`, `stale`, `stale-running`, or `conflict`
+     lines. This is a normal result.
    - Exit 2, or any other exit code: an error. Show its stderr. Record the
      plugins as failed. Skip Step 7.
    - An `unknown` line is not a failure. Report it. If stderr has a line
-     for it, show that line.
+     for it, show that line. If stderr says that no install fix is given,
+     the machine's `devkit` marketplace is not `unibrain1/devkit` on
+     `stable`, or this repo sets its own entry. Tell the user to fix that
+     first, as `docs/install.md` says. Step 7 runs no install for it.
    - A `stale-running` line means that this session runs an old copy of
      the plugin. Report it with the fix in the line. If the fix is
      `restart the session`, Step 7 runs no command for it.
+   - A `conflict` line means that this repo sets the plugin install, a
+     marketplace entry, or a `ref` pin in `.claude/settings.json` or
+     `.claude/settings.local.json`, or has a project-level install. A
+     `conflict source` line means that the machine's `devkit` entry is
+     missing or is not `unibrain1/devkit` on `stable`. Report it as a
+     conflict. Step 7 shows the fix.
 7. Run `flow-machine-check`. Keep its lines. Do not stop for a line. A
    step that needs the missing tool is skipped, with the reason.
    - Exit 0: no needed tool is missing. An `optional` line is not a
@@ -105,7 +119,7 @@ Do this step only if the file does not exist.
    `Skip`. For `Add keys`, ask for the key values as plain text. Add only
    keys that the user gives.
 5. Show the full file content. Write it only after the user approves.
-6. Run `flow-project-check`. If it fails, show the error and fix the file
+6. Run `flow-project-check --no-plugin-gate`. If it fails, show the error and fix the file
    with the user.
 
 ## Step 4: Add or update the CLAUDE.md block
@@ -172,87 +186,48 @@ Do this step only if Step 2 found that the hook is not installed.
 ## Step 6c: Add `.claude/settings.json`
 
 Do this step only if Step 2 found no `.claude/settings.json`. The file
-holds `enabledPlugins`, which Step 7 installs.
+holds the commands that flow runs with no prompt. It has no marketplace
+entry and no `enabledPlugins`: the plugins install at user level (Step 7).
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/templates/other/.claude/settings.json`.
    Show its full content.
-2. Tell the user that the file lists the plugins of this repo and the
-   commands that flow runs with no prompt. The user can change it after
-   the copy.
+2. Tell the user that the file lists the commands that flow runs with no
+   prompt. The user can change it after the copy.
 3. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the
    user approves, copy the file to `.claude/settings.json`. Make the
    `.claude` folder first if it does not exist. If not, skip this step.
-4. Run `flow-plugins --status` again. Keep its result for Step 7.
 
-## Step 7: Install or update the enabled plugins
+## Step 7: Install or update the plugins, and report conflicts
 
-Do this step only if Step 2 or Step 6c found a `missing` line, a `stale`
-line, or a `stale-running` line with a `claude plugin` fix.
+Do this step only if Step 2 found a `missing` line, a `stale` line, a
+`stale-running` line with a `claude plugin` fix, or a `conflict` line.
 
-1. Show the `fix:` command of each `missing` and `stale` line, and of each
-   `stale-running` line with a `claude plugin` fix:
-   - `missing`: `claude plugin install <plugin> --scope project`
-   - `stale`: `claude plugin update <plugin> --scope <scope>`. The
-     `<scope>` is the scope of the install: `project`, `local`, or `user`.
-   - `stale-running`: the fix is one of these forms:
-     `claude plugin update <plugin> --scope <scope>` with the scope of the
-     install, `restart the session`, or
-     `claude plugin install <plugin> --scope project` when no install
-     exists. Show only a `claude plugin` fix as a command. For
-     `restart the session`, tell the user to restart the session.
-   - A `stale` or `stale-running` line for `flow@<mkt>` with the scope
-     `user`: do not show the update command. Show these two commands in
-     its place, in this order:
-     `claude plugin uninstall flow@<mkt> --scope user` and
-     `claude plugin install flow@<mkt> --scope project`. A user-scope
-     install loads `flow` in each repo. A `ref` change in another project
-     can leave it with no cache (design section 5).
-2. Tell the user that the list comes from `enabledPlugins` in this repo's
-   `.claude/settings.json`. Name the marketplace of each plugin: the part
-   after `@`. If this repo's `.claude/settings.json` has
-   `extraKnownMarketplaces.<mkt>.source`, show its `repo` or `url` value.
-   Tell the user that this repo sets that marketplace source.
-3. Tell the user that the install writes `.claude/settings.json` again, in
-   its own key order.
-4. Ask for approval. Use AskUserQuestion with the options `Approve all`,
-   `Approve some`, and `Stop`. For `Approve some`, the user names the
-   commands in `Other`.
-5. Run each approved command. If a run is blocked, give the user the
-   command to run with the `!` prefix. If a command fails, show its
-   output. Record that plugin as failed. Go on to the next command. Do not
-   run the failed command again.
-6. Run `flow-plugins --status` again. Report the plugins from this result,
-   not from the exit codes of the commands. An install that failed shows
-   as `missing` or `stale` again. If this run exits 2, or with an exit
-   code that is not 0 or 1, show its stderr. Record the plugins as failed.
-7. Run `git ls-files --error-unmatch .claude/settings.json`. If it exits
-   0, the file is tracked. Then run
-   `git cat-file -e HEAD:.claude/settings.json`. If it does not exit 0,
-   `HEAD` has no copy of the file: do not compare, and go to item 8.
-   Then run this compare:
-
-   ```sh
-   if tmp="$(mktemp -d)" &&
-     git show HEAD:.claude/settings.json > "$tmp/head.raw" &&
-     jq -S . "$tmp/head.raw" > "$tmp/head.json" &&
-     jq -S . .claude/settings.json > "$tmp/work.json"; then
-     if cmp -s "$tmp/head.json" "$tmp/work.json"; then
-       git checkout -- .claude/settings.json
-     else
-       diff "$tmp/head.json" "$tmp/work.json"
-     fi
-   else
-     echo "compare failed: .claude/settings.json not changed" >&2
-   fi
-   rm -rf "$tmp"
-   ```
-
-   Each `jq -S` writes the content with sorted keys to a temp file. The
-   `git checkout` runs only when both `jq` commands exit 0 and the two
-   files are equal. Then only the key order changed. If the `diff` shows a
-   difference, show it to the user. If the compare fails, show its error.
-   In these two cases, do not change the file.
-8. Tell the user to run `/reload-plugins`. The plugins load after it.
+1. Show the one-line update. It refreshes the `devkit` marketplace
+   checkout, then runs the `fix:` command of each `missing` and `stale`
+   line, and of each `stale-running` line with a `claude plugin` fix, in the
+   order of the lines. A `stale` plugin is removed and installed again,
+   because `claude plugin update` misses a new SHA when the version label
+   stays the same. For a `stale-running` line with the fix
+   `restart the session`, tell the user to restart the session.
+2. Ask for approval for the one-line update. Use AskUserQuestion with the
+   options `Approve` and `Stop`. If a `conflict` line is the only line, skip
+   items 1 to 4 and go to item 5.
+3. Run the approved command. If a run is blocked, give the user the
+   command to run with the `!` prefix. If the command fails, show its
+   output. Record the plugins as failed. Do not run it again.
+4. Run `flow-plugins --status` again. Report the plugins from this result,
+   not from the exit code of the command. An install that failed shows as
+   `missing` or `stale` again. If this run exits 2, or with an exit code
+   that is not 0 or 1, show its stderr. Record the plugins as failed.
+5. For each `conflict` line other than `conflict source`, tell the user:
+   "This repo sets the plugin install in a repo settings file (or has a
+   project-level install). The plugins install at user level on `stable`, so
+   a project entry or pin makes the machine use the last ref that a project
+   set." For `conflict source`, tell the user that the machine's `devkit`
+   entry must be `unibrain1/devkit` on `stable`, as `docs/install.md` says.
+   Show the `fix:` text of the line. Do not run it. The user runs it, or
+   types `Other` to ask for help. Add each conflict to the report.
+6. Tell the user to run `/reload-plugins`. The plugins load after it.
 
 ## Step 7b: Set the repo secret and the repo settings
 
@@ -317,7 +292,7 @@ it if Step 2 recorded the repo settings as failed.
 
       Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the
       user approves, edit `.claude/project.md`. Keep each check that the
-      key already has. Then run `flow-project-check`. If it fails, show
+      key already has. Then run `flow-project-check --no-plugin-gate`. If it fails, show
       the error and fix the line with the user.
 7. Run `flow-repo-settings --status` again with the same three checks.
    Report the repo settings from this result.
@@ -327,7 +302,7 @@ it if Step 2 recorded the repo settings as failed.
 Print a short report:
 
 - `.claude/project.md`: created, already present, or skipped.
-- `flow-project-check`: passed, or the errors.
+- `flow-project-check --no-plugin-gate`: passed, or the errors.
 - CLAUDE.md block: added, updated from rev N, already current, or skipped.
 - Labels: created (with the count), none missing, or skipped.
 - Baseline files: added (with the paths), partial write (with the paths
@@ -335,7 +310,8 @@ Print a short report:
   `different` file.
 - Plugins: installed or updated (with the names), all current, failed
   (with the error or the names), or skipped. List each `unknown` plugin,
-  and each `stale-running` line with its fix.
+  each `stale-running` line with its fix, and each `conflict` line with
+  its fix.
 - Machine check: no problem, or each line with its fix.
 - `.claude/settings.json`: added, already present, or skipped.
 - Pre-commit hook: installed, already installed, or skipped (with the

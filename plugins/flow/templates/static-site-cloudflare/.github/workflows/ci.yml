@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@main
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@5bc035f8b62b1758304a01a3ed06a5311b96ffdb # v1.7.0
     # A site with Pages Functions in functions/ also compiles them:
     # with:
     #   pages_functions: true

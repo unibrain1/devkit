@@ -13,8 +13,9 @@ Before you design or write tests, read the project's CLAUDE.md, the files that
 `flow-project-fact standards` prints (if the `standards` key exists), and the
 files in `.claude/rules/` that apply to the files you work on, including its test rules. Project rules win over the
 general rules in this file. If a rule is not clear, ask. Find the test tools, test commands, test locations, and test
-documentation in these files. Run tests with the `test_quick` key (if it
-exists) or the `test` key in `.claude/project.md`.
+documentation in these files. Run tests with `flow-run-key test_quick`. If it
+exits 10, run `flow-run-key test`. Open the log only when the summary is not
+enough.
 
 ## Your Core Expertise
 

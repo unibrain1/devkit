@@ -8,8 +8,9 @@ argument-hint: "<issue-number> [--hotfix]"
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact with `flow-project-fact <key>`. This command needs these
    keys:
    - `plans` — the plan folder. This command writes the plan file there. If
@@ -400,14 +401,14 @@ Step 4) to each one now. Use its current matrix, not a copy:
 - Defer a defect as a new issue, however small it looks.
 - Send a genuine out-of-scope emergency to the hotfix track.
 
-Ask the user to confirm each classification with AskUserQuestion. Put one
-find in each question, and at most 4 questions in one call. Put your
-classification first, with `(Recommended)` in its label. Act only after
-the last call. Then create the issue, add the item to the `ledger` file
-(the format is in the `flow:workflow` skill,
-`references/plans-and-ledger.md`, "Cleanup ledger"),
-or note it in the plan under **Found in passing** (Step 9 template) —
-before continuing. If the `ledger` key is absent, tell the user that the find is not
+Ask the user to confirm all classifications in one batched question with
+AskUserQuestion, as the `flow:workflow` skill, `references/review.md`,
+"Decision rounds", says. Each line of the list gives the find and your
+classification. The options are `Accept all recommended (Recommended)` and
+`Accept, except`. Act only after the call. Then create the issue, add the
+item to the `ledger` file (the format is in the `flow:workflow` skill,
+`references/plans-and-ledger.md`, "Cleanup ledger"), or note it in the plan
+under **Found in passing** (Step 9 template) — before continuing. If the `ledger` key is absent, tell the user that the find is not
 recorded. A cleanup find that `/flow:found` drops also
 gets one line there: `Considered, dropped: <one-line reason>`.
 
@@ -447,6 +448,9 @@ uses it too.
 - **Recommend an answer for each question.** Put your recommended option
   first with "(Recommended)" in its label. Say in its description why, and
   name the best practice or industry standard where one exists.
+- **Recommend the cheapest fix first.** Do not overengineer a fix for a
+  problem that is rare or has an easy workaround. Offer the costly fix as
+  another option, with its cost.
 - **Recompute after each round.** Each answer settles decisions and opens
   new ones. If an Explore agent still runs, hold back only the questions
   that depend on its result.
@@ -703,10 +707,9 @@ write the body file under `<plans>/issues/`: Step 2.5 reads each
 ### Step 10: Hand Off to /flow:execute-plan
 
 The work is done once the plan file is approved (Step 9). Say that the plan
-is approved and saved at `<plans>/issues/issue-<NUMBER>-<slug>.md`. Say as
-plain text that the plan file holds the state, so the user may run `/clear`
-(or `/compact`) now and then type `/flow:execute-plan <NUMBER>`. No menu
-option can run `/clear` or `/compact`.
+is approved and saved at `<plans>/issues/issue-<NUMBER>-<slug>.md`. Do not
+recommend `/clear` or `/compact`: the next command works on the same issue
+(the `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands").
 
 Then ask via AskUserQuestion — "Plan approved. What next?" Options:
 `Run /flow:execute-plan now` (recommended), `Ask more questions / discuss the
@@ -736,8 +739,8 @@ The Hard Constraints apply to every step, not only Step 9.
   without doing one of the two.
 - **Use AskUserQuestion** for every clarifying question. A hand-off menu is
   allowed only when this command runs its "yes" option through the Skill
-  tool (Step 10). Advice to run `/clear` or `/compact` is plain text, never
-  a menu option.
+  tool (Step 10). Advice to run `/clear` is plain text, never a menu
+  option.
 - **A found issue never joins the current milestone.** It is sealed.
 
 ## Report

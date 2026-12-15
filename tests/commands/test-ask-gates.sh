@@ -50,6 +50,7 @@ found.md|### Step 3: Classify — Necessity (in scope) or Emergency (out of scop
 found.md|### Step 3b: Classify — Defect or cleanup (defer paths only)
 address-pr-comments.md|## Step 5.5: Local review on full branch diff (before committing) — gated
 groom-backlog.md|## Step 4: Present and confirm once
+deps.md|## Step 4: Decide the needs-decision PRs
 plan-milestone.md|## Step 1: Read the signals
 finish-milestone.md|### Step 1: Verify the milestone branch exists
 finish-milestone.md|### Step 3.6: Check for leftover plan files
@@ -71,7 +72,6 @@ OLD_PHRASES='ask again: "|If in doubt, ask: "|let me know if|Should I proceed wi
 # the start of a list item. A "> " quote prefix is removed first.
 ASK_WORDS='ask the user|ask if|ask whether|ask how|ask for approval|ask for confirmation|confirm with the user|stop and ask|reply yes|press enter|list the numbers'
 NOT_ASK_WORDS="do not ask|don't ask|never ask|without asking|not ask"
-# shellcheck disable=SC2016 # $0 and the other $ names are awk fields
 SCAN_AWK='
 function flush(   t) {
     if (para != "") {

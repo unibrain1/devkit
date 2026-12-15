@@ -24,7 +24,9 @@ exposure exists.
      branch name, and a hotfix branch has no version in its name.
 3. After `/flow:finish-issue` merges the PR, tag the patch release:
    `flow-release-hotfix <PR>`. It tags the merge commit with the next patch
-   version and creates the GitHub release. In a container repo, the tag
+   version and creates the GitHub release. In the devkit repo, it also
+   moves the `stable` branch to the merge commit, so the user-level install
+   gets the fix. In a container repo, the tag
    moves the image tag `latest`. Run it with `--dry-run` first to see the
    tag. If the project's deploy procedure makes its own hotfix tag, remove
    that tag step from the deploy procedure first. `flow-release-hotfix`

@@ -9,27 +9,29 @@ Design: [docs/design.html](docs/design.html).
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `devkit` marketplace: `flow`, and `asd-ste100` from upstream |
-| `plugins/flow/commands/` | The 16 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
+| `plugins/flow/commands/` | The 17 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
 | `plugins/flow/agents/`, `skills/` | 13 generic agents (stack rules stay in each project). Skills `workflow` and `hotfix` |
 | `plugins/flow/bin/`, `hooks/` | The `flow-*` scripts (on the command path in a session) and the hooks |
 | `plugins/flow/templates/` | `/flow:setup` files, `baseline/` ([docs/baseline.md](docs/baseline.md)), and the family templates ([docs/families.md](docs/families.md)) |
-| `plugins/brain/skills/` | Skills for the Claude apps, not a plugin. `baalda-vault/references/` is the one copy of the wrap, pick up, tidy, lock, and header rules. The `~/.claude/skills/` wrappers fetch them |
+| `plugins/brain/` | The `brain` plugin (user scope): `/brain:wrap`, `/brain:pickup`, `/brain:tidy` in `commands/`. `skills/` holds the skills for the Claude apps too. `baalda-vault/references/` is the one copy of the wrap, pick up, tidy, lock, header, and doc ID rules. The commands read them from the plugin folder |
 | `.github/workflows/` | Reusable CI and devkit's own CI: [docs/ci-workflows.md](docs/ci-workflows.md) |
 | `templates/` | `settings.json` for a project repo |
 | `tests/` | Hermetic bash tests. `commands/` tests command text, `workflows/` tests workflows |
 
 ## Session start
 
-Start with `claude --plugin-dir plugins/flow`. Do not add a
-`.claude/settings.json` with a marketplace `ref`: the machine has one `devkit`
-entry, and the last project that opens sets its ref for all projects.
+Start with `claude --plugin-dir plugins/flow`. The local copy wins over the
+installed one. The user-level `devkit` entry follows `stable`. A project has
+no marketplace entry, so devkit has none in `.claude/settings.json`.
 
 ## Tests and lint
 
 - Tests: `bash tests/run.sh`. Needs `jq` and Ruby with `yaml` and `json`.
-- Before a push, also run `PATH="/bin:$PATH" bash tests/run.sh` (bash 3.2).
-  CI has no macOS job.
-- Lint: the `lint` key in `.claude/project.md`. Use shellcheck 0.11.0, the
+  The runner runs test files in parallel. `TESTS_JOBS=N` sets the job count
+  (default: CPU count, at most 8). Use `TESTS_JOBS=1` to run the files one at
+  a time when you debug a failure.
+- The Mac needs bash 5 from Homebrew, first in `PATH`. CI has no macOS job.
+- Lint: the `lint` key in `.claude/project.md`. Use shellcheck 0.12.0, the
   version that `self-test.yml` pins.
 - `main` requires `lint`, `test (ubuntu-24.04)`,
   `semgrep-cloud-platform/scan`, and `GitGuardian Security Checks`.
@@ -37,12 +39,19 @@ entry, and the last project that opens sets its ref for all projects.
 ## Rules
 
 - **Merge:** each PR waits for the owner's approval in chat, also when all
-  checks pass.
+  checks pass. One exception: `dependabot-automerge.yml` merges a Dependabot
+  PR (patch, minor, or any `github-actions` update) after the required checks
+  pass. It never merges an update of `unibrain1/devkit`. A person merges that
+  PR at a milestone boundary.
 - **No project facts in flow.** A project command, path, or name comes from
   `.claude/project.md`. A new key needs [docs/project-md.md](docs/project-md.md)
   and `KNOWN_KEYS` in `flow-project-check` in the same PR.
-- **Scripts run on macOS bash 3.2 and Ubuntu bash 5.** No `mapfile`,
-  associative arrays, GNU-only flags (`stat -c`), or `sed -i` with no suffix.
+- **Scripts run on bash 5, on macOS and Ubuntu.** Each shipped script starts
+  with `#!/usr/bin/env bash`, because `/bin/bash` on macOS is bash 3.2.
+  `tests/scripts/test-shebangs.sh` checks this. Use no GNU-only flags
+  (`stat -c`) and no `sed -i` with no suffix: macOS has the BSD tools.
+  `test-flow-template.sh` and `test-flow-plugins.sh` still reject `mapfile`
+  and associative arrays.
 - **Exit codes:** 10 means only "step skipped, optional key absent". 2 means
   that a needed key is absent.
 - **Tests:** each new or changed script gets a test. Use
@@ -59,15 +68,15 @@ entry, and the last project that opens sets its ref for all projects.
   milestone, or merge them last. If the Gate fails as stale, merge `main` into
   the milestone branch, then update the PR branch.
 - **Versions:** `plugin.json` has no `version` field, so each commit is a new
-  version. Tags `v*` are protected. Registry pins a tag. Private repos use
-  `main`.
+  version. Tags `v*` are protected. Plugins follow the `stable` branch.
+  `/flow:release-milestone` moves it after the tag push.
 - **Upstream plugins:** do not copy one. Pin its SHA in `marketplace.json`
   (`upstream-sync.yml` opens the update PR) and record it in
   [docs/sources.md](docs/sources.md).
 - **Docs:** update docs in the same PR as the change. Write docs, comments,
   and command text in ASD-STE100 style.
 
-<!-- flow:begin rev 1 -->
+<!-- flow:begin rev 3 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each
@@ -83,7 +92,13 @@ issue, to the milestone branch. A hotfix branches from `main` (the
 
 Hand-offs: start the next command through the Skill tool only when both
 commands declare the same `model:`. Otherwise, tell the user to type it.
-At an issue or milestone boundary, recommend `/clear` first.
+At an issue or milestone boundary, recommend `/clear` first. Between
+commands of one issue, do not recommend `/clear`.
+
+Commit messages: the first line is a short summary, in the imperative, of
+exactly what changed. Then a blank line, then why it changed and the
+context. Add one line that names anything you could not verify. Never write
+"fix bug" or "update code".
 
 Project facts for these commands are in `.claude/project.md`. The full
 method is in the `flow:workflow` skill.

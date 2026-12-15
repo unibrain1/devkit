@@ -64,6 +64,7 @@ hotfix               see references/interrupts.md and the `hotfix` skill
 
 - `/commit` is the `commit-commands:commit` skill.
 - `/flow:groom-backlog` runs on demand during planning.
+- `/flow:deps` runs on demand. It triages the Dependabot PRs and alerts of all repos in one table.
 - `/flow:finish-milestone` reviews the milestone diff. Do not run `/flow:review-pr` at the milestone boundary.
 - `/flow:execute-plan` runs the `/simplify` pass itself.
 
@@ -74,6 +75,7 @@ A command's `model:` frontmatter applies only when the user types the command. A
 - Start the next command with the Skill tool only when both commands declare the same `model:`. Example: `/flow:start-issue` to `/flow:execute-plan`.
 - Otherwise, tell the user to type the next command.
 - At an issue or milestone boundary, recommend `/clear` first. Earlier work raises the cost of every turn.
+- Between commands of one issue, do not recommend `/clear`. Each `/clear` repeats Step 0, the project facts, and the skill loads.
 
 ## The plan gate
 

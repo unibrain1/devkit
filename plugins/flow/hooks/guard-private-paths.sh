@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # PreToolUse hook (Bash matcher): blocks a forced `git add` of a private path.
 # The paths come from the `private_paths` key of .claude/project.md. They are
@@ -48,9 +48,9 @@ done
 while IFS= read -r seg; do
   # The segment must BE a git add (optionally after VAR=value prefixes or
   # `git -C dir`), not merely mention one inside a quoted message.
-  echo "$seg" | grep -qE '^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+add\b' || continue
-  echo "$seg" | grep -qE '(^|[[:space:]])(-[a-zA-Z]*f[a-zA-Z]*|--force)([[:space:]]|$)' || continue
-  if echo "$seg" | grep -qE "(^|[[:space:]\"'/])(\./)?(${alternation})(/|[[:space:]\"']|\$)"; then
+  grep -qE '^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+add\b' <<< "$seg" || continue
+  grep -qE '(^|[[:space:]])(-[a-zA-Z]*f[a-zA-Z]*|--force)([[:space:]]|$)' <<< "$seg" || continue
+  if grep -qE "(^|[[:space:]\"'/])(\./)?(${alternation})(/|[[:space:]\"']|\$)" <<< "$seg"; then
     reason="Forced git add of a private path (${private_paths[*]}) is blocked. These paths hold private notes and are never committed."
     jq -nc --arg r "$reason" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
     exit 0

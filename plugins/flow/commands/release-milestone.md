@@ -40,8 +40,9 @@ the milestone".
 
 ## Step 0: Project facts
 
-1. Run `flow-project-check`. If it fails, show its output. Tell the user to
-   fix `.claude/project.md` or run `/flow:setup`. Stop.
+1. Run `flow-project-check`. If it fails, show its output and stop. The
+   output names the fix: a `.claude/project.md` key, or the one-line update
+   for an old flow plugin.
 2. Read each fact that this command needs with `flow-project-fact <key>`:
    `plans`, `release_notes`, `release_checks`, `required_checks`,
    `release`, `deploy`.
@@ -246,8 +247,10 @@ Display:
 - After `A person reviewed the PR — continue` in Step 2: "CI review: none
   (self-review limit). A person reviewed the PR."
 - Remind: "This will merge the PR, delete the `milestone/<version>` branch,
-  create a tag, push to origin, and create a GitHub release." Then add the
-  merge method and the release case:
+  create a tag, push to origin, and create a GitHub release." In the devkit
+  repo (its `marketplace.json` is named `devkit`), add: "It also moves the
+  `stable` branch to the release commit." Then add the merge method and the
+  release case:
   - Merge method: squash if `main` requires linear history. Else a merge
     commit. The script chooses the method in Step 6 and prints it.
   - Release, **publish** case: "The release is published and marked
@@ -288,6 +291,12 @@ command, start the session on the milestone branch.
 - **Exit 1** — a check stopped the run before it changed anything.
 - **Exit 2** — a step failed, or a key or value is not allowed.
 
+If the output stops at Step 12b (`flow-move-stable`), the tag is already on
+`origin` and the GitHub release does not exist. Exit 1 there means that
+`stable` is not an ancestor of the release commit. Check `origin/stable`
+and fix it by hand. Then run the script again: it skips the steps that
+are done.
+
 On a non-zero exit, report the exact output and stop. Do not do the
 remaining steps by hand. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "release-milestone Step 6: Script exits 1 or 2",
 and follow it.
@@ -311,6 +320,7 @@ Release <version> created
 - GitHub Release (<published, Latest | draft>): <URL>
 - Merge method: <squash | merge commit>
 - Tag: <version> → <merge-commit>
+- stable: <version> → <merge-commit> (devkit repo only; otherwise omit)
 - Milestone: closed
 - Branch: milestone/<version> deleted
 ```

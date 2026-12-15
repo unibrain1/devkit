@@ -116,7 +116,7 @@ td code { white-space: nowrap; }
 <header class="doc">
   <div class="eyebrow">Design doc · Draft 6 · Lean version</div>
   <h1>Devkit: one source for Claude workflows and CI</h1>
-  <p class="lede">One public repo holds one Claude plugin and five reusable CI workflows. Private repos use the latest version. Registry pins a tag because it has outside contributors.</p>
+  <p class="lede">One public repo holds one Claude plugin and six reusable CI workflows. Plugins follow the <code>stable</code> branch at user level. Every repo pins its CI callers to a release commit.</p>
   <div class="meta">
     <span><b>Owner</b> The maintainer</span>
     <span><b>Date</b> 2026-10-26</span>
@@ -137,9 +137,9 @@ td code { white-space: nowrap; }
     <tr><td>Distribution</td><td>Claude Code plugin marketplace, in a public repo</td></tr>
     <tr><td>Repo layout</td><td>One repo for the plugin and the reusable CI</td></tr>
     <tr><td>Plugins</td><td><code>flow</code> for all repos. <code>brain</code> for your user settings only, in v1.1. Stack items stay in their projects.</td></tr>
-    <tr><td>Shared CI</td><td>Five reusable workflows. Stack CI stays in each project. The secret scanner is trufflehog.</td></tr>
+    <tr><td>Shared CI</td><td>Six reusable workflows. Stack CI stays in each project. The secret scanner is trufflehog.</td></tr>
     <tr><td>CI work during the build</td><td>A short freeze in Registry and MyGunLog, from the base SHAs to <code>v0.1.0</code>. See <a href="#rollout">section 10</a>.</td></tr>
-    <tr><td>Updates</td><td>Private repos use <code>main</code>. Registry pins a tag.</td></tr>
+    <tr><td>Updates</td><td>Plugins follow <code>stable</code> at user level (#207). Every repo pins its CI callers to a release commit SHA.</td></tr>
     <tr><td>Project facts</td><td>A small reference file, <code>.claude/project.md</code>. Commands read it when they run. CLAUDE.md does not load it.</td></tr>
     <tr><td>Drifted commands</td><td>Registry version wins. Generic extras from other projects are merged in, with a review of each merge.</td></tr>
     <tr><td>Extras in <code>flow</code></td><td>Global agents, milestone limit rule. <code>asd-ste100</code> is a separate upstream plugin in the <code>devkit</code> marketplace.</td></tr>
@@ -153,8 +153,8 @@ td code { white-space: nowrap; }
   <span class="label">Changes from draft 6</span>
   <p>Draft 7 records the pilot with TeamCroc and Registry (rollout phase 2):</p>
   <ul>
-    <li>One <code>devkit</code> marketplace entry for each machine. Each launch loads the <code>ref</code> of the project that you open. No <code>devkit-stable</code>. See <a href="#updates">section 7</a>.</li>
-    <li>Install <code>flow</code> at project scope only. See <a href="#project">section 5</a>.</li>
+    <li>One <code>devkit</code> marketplace entry for each machine. In the pilot, each launch loaded the <code>ref</code> of the project that you open, and <code>devkit-stable</code> did not work. Since #207 the entry is at user level on <code>stable</code>, and no project sets a <code>ref</code>. See <a href="#updates">section 7</a>.</li>
+    <li>Install <code>flow</code> and <code>asd-ste100</code> at user scope (#207). A project installs neither. See <a href="#project">section 5</a>.</li>
     <li><code>asd-ste100</code> uses an HTTPS <code>url</code> source. See "Upstream plugins" in <a href="#plugin">section 4</a>.</li>
     <li>devkit reviews its own PRs, except a PR that changes <code>claude-review.yml</code>. See <a href="#verify">section 11</a>.</li>
     <li><a href="#verify">Section 11</a> records the pilot results.</li>
@@ -256,12 +256,12 @@ flowchart LR
     W[".github/workflows<br/>5 reusable workflows"]
   end
   subgraph PRIV["Private repos"]
-    S1["settings.json<br/>ref: main"]
-    C1["callers<br/>uses: ...@main"]
+    S1["user settings.json<br/>ref: stable"]
+    C1["callers<br/>uses: ...@SHA # vX.Y.Z"]
   end
   subgraph REG["Registry (public, contributors)"]
-    S2["settings.json<br/>ref: vX.Y.Z"]
-    C2["callers<br/>uses: ...@vX.Y.Z"]
+    S2["user settings.json<br/>ref: stable"]
+    C2["callers<br/>uses: ...@SHA # vX.Y.Z"]
   end
   V[("Baalda vault UniBrain<br/>personal, MCP only")]
   P --> S1
@@ -300,6 +300,7 @@ flowchart LR
 │   ├── claude.yml              # Reusable: @claude mentions
 │   ├── claude-review.yml       # Reusable: PR review, milestone-aware
 │   ├── secrets-scan.yml        # Reusable: every repo
+│   ├── dependabot-automerge.yml # Reusable: Dependabot PRs merge after the required checks
 │   ├── node-site.yml           # Reusable: Node static sites, Cloudflare or another host
 │   ├── container-image.yml     # Reusable: multi-arch image to GHCR, Family B
 │   ├── self-test.yml           # devkit's own CI
@@ -419,23 +420,22 @@ flowchart LR
   <tr><th>File</th><th>Purpose</th></tr>
   <tr><td><code>CLAUDE.md</code></td><td>Describes the code. A plugin cannot ship a CLAUDE.md. Devkit adds only one marked block, through <code>/flow:setup</code>.</td></tr>
   <tr><td><code>.claude/project.md</code></td><td>Project facts for the shared commands, and the optional <code>vault</code> key. Read on demand.</td></tr>
-  <tr><td><code>.claude/settings.json</code></td><td>Marketplace and plugin, permission allowlist, project hooks</td></tr>
+  <tr><td><code>.claude/settings.json</code></td><td>Permission allowlist and project hooks. No marketplace entry, no <code>ref</code>, and no <code>enabledPlugins</code> for <code>flow</code> (#207)</td></tr>
   <tr><td><code>.claude/skills/</code>, <code>rules/</code>, <code>hooks/</code></td><td>Stack and project items. Examples: Registry's <code>userspice-*</code>, <code>phpstan-on-edit.sh</code>, and <code>check-deploy-sheet-fresh.sh</code>. HomeLab's Ansible skills.</td></tr>
   <tr><td><code>.github/workflows/</code></td><td>Thin callers of the shared workflows, plus the project's own stack CI</td></tr>
 </table>
 </div>
 <p>The project's hub note does not stay in the repo. It is in the vault, at the path that the <code>vault</code> key gives. The repo stays the source for code facts.</p>
-<p>A private repo's <code>.claude/settings.json</code>:</p>
+<p>Since #207, one <code>devkit</code> entry for each machine sets the plugins. It is in <code>~/.claude/settings.json</code>:</p>
 <pre><code>{
   "extraKnownMarketplaces": {
     "devkit": {
-      "source": { "source": "github", "repo": "unibrain1/devkit", "ref": "main" },
+      "source": { "source": "github", "repo": "unibrain1/devkit", "ref": "stable" },
       "autoUpdate": true
     }
-  },
-  "enabledPlugins": { "flow@devkit": true, "asd-ste100@devkit": true }
+  }
 }</code></pre>
-<p>Install both plugins at project scope. The steps are in <a href="install.md">docs/install.md</a>. A plugin in <code>enabledPlugins</code> that is not installed does not load. <code>/flow:setup</code> runs <code>flow-plugins --status</code> and installs or updates each missing or stale enabled plugin after approval. The SessionStart hook reports a missing or stale plugin. A user-scope install loads <code>flow</code> in every repo, and a <code>ref</code> change in another project can leave it with no cache. If <code>/plugin</code> shows <code>flow</code> at user scope, uninstall it there.</p>
+<p>Install <code>flow@devkit</code> and <code>asd-ste100@devkit</code> at user scope. The steps are in <a href="install.md">docs/install.md</a>. <code>stable</code> is a branch that only moves forward. <code>/flow:release-milestone</code> and the hotfix script move it after the tag push. A repo's <code>.claude/settings.json</code> holds no entry for these plugins. <code>flow-plugins --status</code> reports a project-level entry, pin, or install as a <code>conflict</code> with the exact fix. The SessionStart hook and the version gate in <code>flow-project-check</code> print one update line when a plugin is missing or stale. <code>/flow:setup</code> runs the line after approval.</p>
 <p>A plugin cannot ship a permission allowlist. Each project copies <code>templates/settings.json</code> one time when it migrates, and then owns its copy.</p>
 
 <h2 id="ci">Shared CI</h2>
@@ -445,11 +445,12 @@ flowchart LR
   <tr><td><code>claude.yml</code> (@claude mentions)</td><td>Registry</td><td><span class="pill on">On</span></td><td><span class="pill on">On</span></td></tr>
   <tr><td><code>claude-review.yml</code></td><td>Registry, plus MyGunLog #625 and #631</td><td><span class="pill on">On</span></td><td><span class="pill on">On</span></td></tr>
   <tr><td><code>secrets-scan.yml</code></td><td>New, trufflehog</td><td><span class="pill on">On</span></td><td><span class="pill on">On</span></td></tr>
+  <tr><td><code>dependabot-automerge.yml</code></td><td>New, issue #205</td><td><span class="pill on">On</span></td><td><span class="pill on">On</span></td></tr>
   <tr><td><code>node-site.yml</code></td><td>TeamCroc, BurgessMachineWorks, CCS-Website</td><td>n/a</td><td>3 Cloudflare sites</td></tr>
   <tr><td><code>container-image.yml</code></td><td>New, Family B</td><td>n/a</td><td>Container apps on HomeLab</td></tr>
 </table>
 </div>
-<p>Every repo gets the <code>claude.yml</code>, <code>claude-review.yml</code>, and <code>secrets-scan.yml</code> callers from the every-repo baseline in <code>plugins/flow/templates/baseline/</code>. In a public repo, trufflehog and GitHub push protection both run. See <a href="baseline.md">baseline.md</a> for the files, the needed checks, and the merge gate rule.</p>
+<p>Every repo gets the <code>claude.yml</code>, <code>claude-review.yml</code>, <code>secrets-scan.yml</code>, and <code>dependabot-automerge.yml</code> callers from the every-repo baseline in <code>plugins/flow/templates/baseline/</code>. In a public repo, trufflehog and GitHub push protection both run. See <a href="baseline.md">baseline.md</a> for the files, the needed checks, and the merge gate rule.</p>
 <p><code>node-site.yml</code> builds and lints a static site on Cloudflare Pages or another host: <code>npm ci</code>, <code>npm run build</code>, and markdownlint. The optional <code>lint_script</code> input runs one more npm lint script, for example the CSS and PHP lint of a host site. An optional input builds Cloudflare Pages Functions. It does not deploy. Cloudflare Pages deploys <code>main</code> through its Git integration. Another host deploys <code>main</code> through a GitHub webhook.</p>
 <p><code>container-image.yml</code> lints the Dockerfile with hadolint, then builds a multi-arch image. A PR pushes nothing. A push to <code>main</code> pushes <code>edge</code> and <code>sha-&lt;sha&gt;</code> to GHCR. A <code>vX.Y.Z</code> tag pushes <code>X.Y.Z</code>, <code>X.Y</code>, and <code>latest</code>. A <code>vX.Y.Z-rc.N</code> tag pushes <code>X.Y.Z-rc.N</code> only. The host pulls <code>latest</code> or a version. See <a href="ci-workflows.md#container-imageyml">ci-workflows.md</a>.</p>
 
@@ -481,7 +482,7 @@ jobs:
       pull-requests: write
       issues: read
       id-token: write
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@main
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
@@ -499,26 +500,26 @@ jobs:
 <h2 id="updates">Versions and updates</h2>
 <div class="tbl">
 <table>
-  <tr><th></th><th>Private repos</th><th>Registry</th></tr>
-  <tr><td>Plugin</td><td><code>"ref": "main"</code>, auto-update on</td><td><code>"ref": "vX.Y.Z"</code></td></tr>
-  <tr><td>CI</td><td><code>uses: …@main</code></td><td><code>uses: …@vX.Y.Z</code></td></tr>
-  <tr><td>How a change arrives</td><td>Next session or next CI run. No PRs.</td><td>One manual PR to <code>main</code> changes both pins, at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
-  <tr><td>If a change is bad</td><td>Fix devkit one time. All repos get the fix.</td><td>Not affected until you bump the pin</td></tr>
+  <tr><th></th><th colspan="2">Every repo</th></tr>
+  <tr><td>Plugin</td><td colspan="2">User-level entry, <code>"ref": "stable"</code>, auto-update on. No project entry (#207).</td></tr>
+  <tr><td>CI</td><td colspan="2"><code>uses: …@&lt;full SHA&gt; # vX.Y.Z</code> in every repo</td></tr>
+  <tr><td>How a change arrives</td><td colspan="2">Plugins: when <code>stable</code> moves at a release. CI: Dependabot opens one PR in each repo at the next weekly run after a devkit release. A person merges it at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
+  <tr><td>If a change is bad</td><td colspan="2">Fix devkit one time. A repo is not affected until its pin PR merges. A fix reaches a repo the same way.</td></tr>
 </table>
 </div>
 
 <h3>Keep devkit main safe</h3>
 <ul>
   <li>Changes go to devkit through a PR. <code>self-test.yml</code> must pass before the merge. It lints the workflows and checks that the plugin loads.</li>
-  <li>Test a risky change in one private repo first. Point that repo at the PR branch, then set it back to <code>main</code>.</li>
+  <li>Test a risky change in one private repo first. Point that repo at the PR branch, then set it back to the SHA pin.</li>
   <li>Each devkit release bumps <code>version</code> in <code>plugin.json</code>. If the version stays the same, Claude Code keeps the old cached copy. Or leave out <code>version</code>, and each new commit counts as a new version. This is simpler for <code>main</code>.</li>
 </ul>
 
 <h3>When a new version reaches your machine</h3>
 <p>With <code>autoUpdate: true</code>, Claude Code checks for updates after the first message of a session, after a random delay of up to 10 minutes. The running session keeps the old version until <code>/reload-plugins</code> or the next launch. To get the new version at once, run <code>claude plugin marketplace update devkit</code>.</p>
 
-<h3>One machine, two refs</h3>
-<p>Claude Code keeps one <code>devkit</code> entry for each machine, under the name in <code>marketplace.json</code>. When a session starts, it points that entry at the project's <code>ref</code> and loads that version. A session open in another project then shows "plugins changed, run /reload-plugins". With two projects open, run <code>/reload-plugins</code> only in the project that you opened last. A second name such as <code>devkit-stable</code> does not work: Claude Code ignores a settings key that is not the same as the name in <code>marketplace.json</code>, and gives no error.</p>
+<h3>One machine, one ref</h3>
+<p>Since #207, the one <code>devkit</code> entry is at user level on <code>stable</code>, and a project sets no <code>ref</code>. The history below explains why. Claude Code keeps one <code>devkit</code> entry for each machine, under the name in <code>marketplace.json</code>. When a session starts, it points that entry at the project's <code>ref</code> and loads that version. A session open in another project then shows "plugins changed, run /reload-plugins". With two projects open, run <code>/reload-plugins</code> only in the project that you opened last. A second name such as <code>devkit-stable</code> does not work: Claude Code ignores a settings key that is not the same as the name in <code>marketplace.json</code>, and gives no error.</p>
 
 <h2 id="main-match">The main-match rule</h2>
 <p>In every repo, a Claude workflow on a branch must match the copy on <code>main</code>, or it does not run. This is not a Registry rule. It comes from GitHub and from <code>claude-code-action</code>:</p>
@@ -533,8 +534,7 @@ jobs:
 <div class="tbl">
 <table>
   <tr><th>Repo state</th><th>Today</th><th>With devkit</th></tr>
-  <tr><td>Private repo, caller on <code>@main</code></td><td>Each review change edits the repo's workflow file. The review skips the PR that makes the change. The same change is then made again in the next repo.</td><td>The caller file does not change. The new logic comes from devkit <code>main</code>. The PR head and <code>main</code> stay identical, so the review always runs.</td></tr>
-  <tr><td>Registry, caller on a tag</td><td>Same as above, and the change must also go to the open milestone branch.</td><td>The caller changes only when the tag changes. That PR skips the review one time.</td></tr>
+  <tr><td>Private repo, caller on a SHA pin</td><td>Each review change edits the repo's workflow file. The review skips the PR that makes the change. The same change is then made again in the next repo.</td><td>The caller file changes only when the pin changes. The PR head and <code>main</code> stay identical, so the review runs. The pin bump PR skips the review one time.</td></tr>
   <tr><td>Any repo with milestone branches, caller edit (migration, new input)</td><td>Each open milestone and issue branch has the old file. The review skips all of their PRs until each branch gets the new file.</td><td>Same limit. Devkit makes caller edits rare, but it does not remove the limit. Make caller edits only between milestones.</td></tr>
 </table>
 </div>
@@ -543,7 +543,7 @@ jobs:
 <ul>
   <li><strong>Edit a caller file only at a milestone boundary, in every repo.</strong> That is after <code>/release-milestone</code> and before <code>/start-milestone</code>, when no milestone or issue branch is open. This covers the migration PR, a new input, and Registry's pin bump. If you edit a caller in the middle of a milestone, each open branch has the old file, and the review skips its PRs.</li>
   <li><strong>In a repo with no milestone branches,</strong> edit a caller when no other PR is open, or update the open branches from <code>main</code> after the merge.</li>
-  <li><strong>Dependabot ignores <code>unibrain1/devkit</code> in Registry.</strong> Its bump PR targets <code>main</code> at a random time, which breaks the rule above.</li>
+  <li><strong>Dependabot bumps the devkit pin, and a person merges the PR at a milestone boundary.</strong> The <code>unibrain1/*</code> cooldown exclude lets the PR open at the next weekly run after a devkit release. Merge it only at a boundary, or the rule above breaks. Dependabot PRs get no Claude review, because Dependabot runs have no <code>CLAUDE_CODE_OAUTH_TOKEN</code>. Auto-merge must exclude <code>unibrain1/devkit</code>.</li>
   <li><strong>Hotfix PRs are safe.</strong> A hotfix branch starts from <code>main</code>, so its pins match <code>main</code>.</li>
   <li><strong>Keep the caller interface stable.</strong> Give each new input a default value, so callers do not need an edit. A caller edit costs one skipped review in each repo.</li>
   <li><strong>Keep job names stable.</strong> A reusable job shows as <code>&lt;caller job&gt; / &lt;reusable job&gt;</code>. Branch protection and Registry commands use these names, for example <code>pr-to-milestone-review</code>. A rename in devkit breaks required checks in all repos at once.</li>
@@ -582,8 +582,7 @@ jobs:
   <tr><td>1. Edit</td><td>Edit Registry's 1,052-line <code>claude-code-review.yml</code> on a branch.</td><td>Edit <code>claude-review.yml</code> on a devkit branch.</td></tr>
   <tr><td>2. Test</td><td>The PR that edits the file skips the review. You cannot see the change work before the merge.</td><td>Point the <code>devkit-sandbox</code> caller on <code>main</code> at your devkit branch. Open a test PR in the sandbox. The caller matches <code>main</code>, so the review runs your new logic.</td></tr>
   <tr><td>3. Merge</td><td>Merge to the milestone branch. Copy it to <code>main</code> for the parity rule.</td><td>Merge the devkit PR. Set the sandbox caller back to <code>@main</code>.</td></tr>
-  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>All private repos run the new logic on their next PR event. No repo PRs, and no skipped reviews.</td></tr>
-  <tr><td>5. Registry</td><td>Done in step 3</td><td>At the next milestone boundary, tag devkit. Open one PR to Registry <code>main</code> that changes the <code>ref</code> in <code>.claude/settings.json</code> and the <code>@vX.Y.Z</code> in each caller. The review skips this PR one time. Merge. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
+  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>At the next milestone boundary, tag devkit. Dependabot opens one pin PR in each repo, Registry too. The review skips each PR one time. Merge each PR. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
 </table>
 </div>
 
@@ -660,7 +659,7 @@ jobs:
 <h2 id="verify">Verify in the pilot</h2>
 <p>The docs do not answer these questions.</p>
 <ul class="verify">
-  <li><strong>Tag and main on one machine.</strong> Registry pins a tag and TeamCroc uses <code>main</code>. Claude Code may keep one copy of the <code>devkit</code> marketplace per machine. If so, the last project you open sets the version for all. Fallback: register the repo under two names, <code>devkit</code> for <code>main</code> and <code>devkit-stable</code> for tags.<br><em>Result: fail.</em> One entry for each machine. Opening Registry pointed it from <code>main</code> to <code>v0.1.1</code>, and a user-scope <code>flow</code> lost its cache. The fallback does not work: the name comes from <code>marketplace.json</code>, and a session ignores a settings key that does not match it. See "One machine, two refs" in <a href="#updates">section 7</a>.</li>
+  <li><strong>Tag and main on one machine.</strong> Registry pins a tag and TeamCroc uses <code>main</code>. Claude Code may keep one copy of the <code>devkit</code> marketplace per machine. If so, the last project you open sets the version for all. Fallback: register the repo under two names, <code>devkit</code> for <code>main</code> and <code>devkit-stable</code> for tags.<br><em>Result: fail.</em> One entry for each machine. Opening Registry pointed it from <code>main</code> to <code>v0.1.1</code>, and a user-scope <code>flow</code> lost its cache. The fallback does not work: the name comes from <code>marketplace.json</code>, and a session ignores a settings key that does not match it. See "One machine, one ref" in <a href="#updates">section 7</a>. The user-level <code>stable</code> model of #207 resolves this: a project no longer sets a <code>ref</code>.</li>
   <li><strong>Ref change triggers a reload.</strong> Check that a new <code>ref</code> in Registry's settings loads the new tag without a manual <code>marketplace update</code>.<br><em>Result: pass.</em> A session start points the entry at the new <code>ref</code> and checks it out (<code>v0.1.0</code>, then <code>v0.1.1</code>). A running session shows "plugins changed, run /reload-plugins".</li>
   <li><strong>Plugin in CI.</strong> Not in v0.1.0. The CI workflows do not load <code>flow</code>. See "<code>flow</code> in CI" in <a href="#later">section 12</a>.<br><em>Result: not applicable in v0.1.x.</em></li>
   <li><strong>Which file the action compares.</strong> Check that <code>claude-code-action</code> compares the caller file in the consumer repo, not the devkit reusable file. If it compares the devkit file, the review behaves differently, and section 8 needs a new design. Checked in devkit-sandbox: <code>github.workflow_ref</code> in the reusable workflow names the caller file.<br><em>Result: pass.</em> TeamCroc #17 and Registry #2546 edited the caller: the action skipped, and the Gate passed with the guard warning.</li>
@@ -676,7 +675,7 @@ jobs:
   <tr><th>Part</th><th>Add it when</th></tr>
   <tr><td>A stack plugin (<code>php</code>, <code>node</code>, <code>python</code>, <code>infra</code>)</td><td>Two or more repos need the same stack item, and you copied it by hand one time</td></tr>
   <tr><td>A shared stack CI workflow</td><td>Same rule: a second repo needs the same CI</td></tr>
-  <tr><td>Version pins for more repos</td><td>A <code>main</code> change breaks private repos more than once. Or a second repo gets outside contributors.</td></tr>
+  <tr><td>A second pin tool</td><td>Dependabot does not open the pin PR in a repo, or a repo needs a pin rule that Dependabot cannot express.</td></tr>
   <tr><td>Renovate</td><td>More than two repos pin a tag, and the manual plugin bump becomes work</td></tr>
   <tr><td><code>flow</code> in CI</td><td>A CI job needs a flow agent or command. The <code>plugin_marketplaces</code> input of <code>claude-code-action</code> v1.0.261 takes only a URL that ends in <code>.git</code>, or a local path, so a URL always loads devkit <code>main</code>. A tagged repo must check out devkit at its tag and load <code>flow</code> from a local path.</td></tr>
   <tr><td>Infra and device repos</td><td>You next work in DryFireTimer, ESPHome, or Arduino</td></tr>
@@ -697,7 +696,7 @@ jobs:
   <tr><th>Part</th><th>Home</th></tr>
   <tr><td>Vault steps in the milestone and issue commands</td><td>The <code>flow</code> commands. One edit reaches every repo.</td></tr>
   <tr><td>Link from a repo to its hub note</td><td>One key in <code>.claude/project.md</code>: <code>- vault: `Projects/MyGunLog/MyGunLog.md`</code>. Commands read it on demand, like the other project facts.</td></tr>
-  <tr><td><code>/brain</code> (search and load context) and <code>/capture</code> (save to Inbox)</td><td>A second plugin, <code>brain@devkit</code>, turned on only in <code>~/.claude/settings.json</code>. Projects do not turn it on, so contributors do not get it.</td></tr>
+  <tr><td><code>/brain:wrap</code>, <code>/brain:pickup</code>, <code>/brain:tidy</code>, and the <code>baalda-vault</code> skill (v1.7.0)</td><td>A second plugin, <code>brain@devkit</code>, turned on only in <code>~/.claude/settings.json</code>. Projects do not turn it on, so contributors do not get it. The commands read the skill files from the plugin folder, with no <code>gh api</code> call.</td></tr>
   <tr><td>Rules for sessions outside a project</td><td><code>~/.claude/CLAUDE.md</code>. A plugin cannot ship a CLAUDE.md.</td></tr>
 </table>
 </div>
@@ -746,7 +745,7 @@ skip this step. Do not stop the command.</code></pre>
   },
   "enabledPlugins": { "brain@devkit": true }
 }</code></pre>
-<p>Registry registers the same marketplace name at project scope, on a tag. This is the same risk as the first check in <a href="#verify">section 11</a>. The check failed, and <code>devkit-stable</code> does not work. "One machine, two refs" in <a href="#updates">section 7</a> gives the rule. <code>brain@devkit</code> at user scope has the same cache risk as a user-scope <code>flow</code>. Test it in phase 4.</p>
+<p>Before #207, Registry registered the same marketplace name at project scope, on a tag. This was the same risk as the first check in <a href="#verify">section 11</a>. The check failed, and <code>devkit-stable</code> does not work. "One machine, one ref" in <a href="#updates">section 7</a> gives the rule. <code>brain@devkit</code> at user scope has the same cache risk as a user-scope <code>flow</code>. Test it in phase 4.</p>
 <p><code>~/.claude/CLAUDE.md</code>, new section:</p>
 <pre><code>## Second brain
 

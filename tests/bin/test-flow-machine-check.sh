@@ -34,6 +34,8 @@ make_stubs() {
     mkdir -p "$dir"
     printf '#!/bin/sh\necho %s\n' "$os" > "$dir/uname"
     chmod +x "$dir/uname"
+    # The script starts with "#!/usr/bin/env bash", so env must find bash.
+    ln -s "$(command -v bash)" "$dir/bash"
     for tool in "$@"; do
         if [ "$tool" = "gh" ]; then
             # The stub reads its own $1 and $2, so single quotes are on purpose.

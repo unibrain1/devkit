@@ -33,7 +33,7 @@ TMPROOT="$(mktemp -d)" || exit 1
 PRECOMMIT="$BASELINE_DIR/.pre-commit-config.yaml"
 WF="$BASELINE_DIR/.github/workflows"
 DEPENDABOT="$BASELINE_DIR/.github/dependabot.yml"
-CALLERS="claude-code-review.yml claude.yml secrets-scan.yml"
+CALLERS="claude-code-review.yml claude.yml dependabot-automerge.yml secrets-scan.yml"
 
 # --- Ruby helpers ------------------------------------------------------
 # y2j.rb <file>: YAML to JSON. Ruby (YAML 1.1) reads the key `on` as true,
@@ -87,16 +87,17 @@ y2j() { ruby "$TMPROOT/y2j.rb" "$1" 2>/dev/null; }
 want_files=".github/dependabot.yml
 .github/workflows/claude-code-review.yml
 .github/workflows/claude.yml
+.github/workflows/dependabot-automerge.yml
 .github/workflows/secrets-scan.yml
 .pre-commit-config.yaml"
 got_files="$(cd "$BASELINE_DIR" 2>/dev/null && find . -type f ! -name .DS_Store | sed 's|^\./||' | LC_ALL=C sort)"
 if [ "$got_files" = "$want_files" ]; then
-    pass "baseline has exactly the five files"
+    pass "baseline has exactly the six files"
 else
-    fail "baseline has exactly the five files" "got: $(printf '%s' "$got_files" | tr '\n' ' ')"
+    fail "baseline has exactly the six files" "got: $(printf '%s' "$got_files" | tr '\n' ' ')"
     harness_report
 fi
-ALL_FILES="$PRECOMMIT $DEPENDABOT $WF/claude-code-review.yml $WF/claude.yml $WF/secrets-scan.yml"
+ALL_FILES="$PRECOMMIT $DEPENDABOT $WF/claude-code-review.yml $WF/claude.yml $WF/dependabot-automerge.yml $WF/secrets-scan.yml"
 
 # --- A3: YAML parses ---------------------------------------------------
 printf 'a: [1, 2\nb: : :\n' > "$TMPROOT/broken.yml"
@@ -214,11 +215,24 @@ for name in $CALLERS; do
     reusable="$name"
     [ "$name" = "claude-code-review.yml" ] && reusable="claude-review.yml"
     uses="$(printf '%s' "$CJ" | jq -r '[.jobs[].uses] | join(",")')"
-    if [ "$uses" = "unibrain1/devkit/.github/workflows/$reusable@main" ]; then
-        pass "$name: uses unibrain1/devkit/.github/workflows/$reusable@main"
+    # Build the escaped name first. Inside [[ =~ ]], ${x//./\.} leaves a bare dot.
+    re_name="${reusable//./\\.}"
+    if [[ "$uses" =~ ^unibrain1/devkit/\.github/workflows/${re_name}@[0-9a-f]{40}$ ]]; then
+        pass "$name: uses unibrain1/devkit/.github/workflows/$reusable@<sha>"
     else
-        fail "$name: uses unibrain1/devkit/.github/workflows/$reusable@main" "uses: $uses"
+        fail "$name: uses unibrain1/devkit/.github/workflows/$reusable@<sha>" "uses: $uses"
     fi
+    # The job ID makes the check name that the docs and the merge gate use.
+    case "$name" in
+        dependabot-automerge.yml)
+            jid="$(printf '%s' "$CJ" | jq -r '.jobs | keys | join(",")')"
+            if [ "$jid" = "dependabot-automerge" ]; then
+                pass "$name: the job ID is dependabot-automerge"
+            else
+                fail "$name: the job ID is dependabot-automerge" "job IDs: $jid"
+            fi
+            ;;
+    esac
     # The caller passes only the inputs and secrets that the reusable
     # workflow declares, and grants each permission that it asks for.
     if ! RJ="$(y2j "$REAL_REPO/.github/workflows/$reusable")"; then
@@ -314,12 +328,12 @@ if DB="$(y2j "$DEPENDABOT")"; then
         and (.updates[0].directory == "/")
         and (.updates[0].schedule.interval == "weekly")
         and (.updates[0]["commit-message"].prefix == "chore(deps)")
-        and (.updates[0].ignore == [{"dependency-name": "unibrain1/devkit"}])
-        and (.updates[0].cooldown == {"default-days": 7})')"
+        and (.updates[0].ignore == null)
+        and (.updates[0].cooldown == {"default-days": 7, "exclude": ["unibrain1/*"]})')"
     if [ "$ok" = "true" ]; then
-        pass "dependabot: v2, one github-actions entry, /, weekly, cooldown 7 days, prefix chore(deps), ignores devkit"
+        pass "dependabot: v2, one github-actions entry, /, weekly, cooldown 7 days, prefix chore(deps), no ignore, cooldown excludes unibrain1/*"
     else
-        fail "dependabot: v2, one github-actions entry, /, weekly, cooldown 7 days, prefix chore(deps), ignores devkit" "$(printf '%s' "$DB" | jq -c .)"
+        fail "dependabot: v2, one github-actions entry, /, weekly, cooldown 7 days, prefix chore(deps), no ignore, cooldown excludes unibrain1/*" "$(printf '%s' "$DB" | jq -c .)"
     fi
 else
     fail "dependabot parses"
@@ -337,10 +351,10 @@ else
     fail "check-action-pins.sh is executable" "$PIN_CHECK"
 fi
 nuses="$(cat "$WF"/*.yml | grep -Ec '^[[:space:]]*(-[[:space:]]+)?uses:')"
-if [ "$nuses" = "3" ]; then
-    pass "the workflow folder has three uses: lines"
+if [ "$nuses" = "4" ]; then
+    pass "the workflow folder has four uses: lines"
 else
-    fail "the workflow folder has three uses: lines" "count: $nuses"
+    fail "the workflow folder has four uses: lines" "count: $nuses"
 fi
 
 # --- A14: whitespace and final newline ---------------------------------
@@ -357,6 +371,81 @@ for f in $ALL_FILES; do
         fail "clean whitespace: $rel" "problems:$bad"
     fi
 done
+
+# --- A13b: devkit caller pins in all templates -------------------------
+# Each "uses: unibrain1/devkit/" line under plugins/flow/templates/ is
+# <sha> + tag form, with one SHA and one tag for all lines. A line that ends
+# in @main is not that form.
+# A local release tag, when present, must point at that SHA.
+TEMPLATES_DIR="$REAL_REPO/plugins/flow/templates"
+pin_report() { # pin_report <templates-dir> <check-tag: 0|1>: prints the first problem, if any
+    local root="$1" want_tag="$2" lines n bad shas tags sha tag real
+    lines="$(grep -rhE --include='*.yml' --include='*.yaml' '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+unibrain1/devkit/' "$root")"
+    n="$(printf '%s\n' "$lines" | grep -c .)"
+    [ "$n" -gt 0 ] || { echo "no devkit caller lines"; return; }
+    bad="$(printf '%s\n' "$lines" | grep -vE '@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' || true)"
+    [ -z "$bad" ] || { echo "not the pin form: $bad"; return; }
+    shas="$(printf '%s\n' "$lines" | sed -E 's/.*@([0-9a-f]{40}) # .*/\1/' | sort -u)"
+    tags="$(printf '%s\n' "$lines" | sed -E 's/.* # (v[0-9.]+)$/\1/' | sort -u)"
+    [ "$(printf '%s\n' "$shas" | grep -c .)" -eq 1 ] || { echo "more than one SHA: $shas"; return; }
+    [ "$(printf '%s\n' "$tags" | grep -c .)" -eq 1 ] || { echo "more than one tag: $tags"; return; }
+    sha="$shas"; tag="$tags"
+    if [ "$want_tag" = 1 ] && git -C "$REAL_REPO" rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
+        real="$(git -C "$REAL_REPO" rev-list -n1 "$tag")"
+        [ "$real" = "$sha" ] || { echo "tag $tag is $real, the pin is $sha"; return; }
+    fi
+}
+got="$(pin_report "$TEMPLATES_DIR" 1)"
+if [ -z "$got" ]; then
+    pass "templates: each devkit caller is @<sha> # vX.Y.Z, one SHA and tag"
+else
+    fail "templates: each devkit caller is @<sha> # vX.Y.Z, one SHA and tag" "$got"
+fi
+# The tag sub-check of pin_report runs only when the tag exists in this clone.
+# CI checks out no tags, so there the compare is skipped. The form check
+# above has no skip. Say which case ran.
+ptag="$(grep -rhoE --include='*.yml' 'unibrain1/devkit/[^@[:space:]]+@[0-9a-f]{40} # v[0-9.]+' "$TEMPLATES_DIR" | head -1 | sed -E 's/.* # //')"
+if [ -n "$ptag" ] && git -C "$REAL_REPO" rev-parse -q --verify "refs/tags/$ptag" >/dev/null 2>&1; then
+    pass "templates: tag $ptag exists locally, so the SHA was compared with the tag"
+else
+    pass "templates: tag ${ptag:-?} is not in this clone, SHA to tag compare skipped"
+fi
+rm -rf "$TMPROOT/tpl-main" "$TMPROOT/tpl-sha"
+cp -R "$TEMPLATES_DIR" "$TMPROOT/tpl-main"
+cp -R "$TEMPLATES_DIR" "$TMPROOT/tpl-sha"
+first="$(grep -rlE --include='*.yml' 'uses:[[:space:]]+unibrain1/devkit/' "$TMPROOT/tpl-main" | sort | head -1)"
+# Change the first devkit line to @main.
+ruby -e 'f=ARGV[0]; t=File.read(f); done=false
+t=t.each_line.map{|l| if !done && l =~ /uses:\s+unibrain1\/devkit\//; done=true; l.sub(/@[0-9a-f]{40} # v\S+/, "@main"); else l; end}.join
+File.write(f,t)' "$first"
+if [ -n "$(pin_report "$TMPROOT/tpl-main" 1)" ]; then
+    pass "control: a template copy with one @main line fails the pin test"
+else
+    fail "control: a template copy with one @main line fails the pin test"
+fi
+first="$(grep -rlE --include='*.yml' 'uses:[[:space:]]+unibrain1/devkit/' "$TMPROOT/tpl-sha" | sort | head -1)"
+# shellcheck disable=SC2016 # Ruby code, no shell expansion
+ruby -e 'f=ARGV[0]; t=File.read(f); done=false
+t=t.each_line.map{|l| if !done && l =~ /uses:\s+unibrain1\/devkit\//; done=true; l.sub(/@([0-9a-f])/){ "@" + ($1 == "0" ? "1" : "0") }; else l; end}.join
+File.write(f,t)' "$first"
+if [ -n "$(pin_report "$TMPROOT/tpl-sha" 1)" ]; then
+    pass "control: a template copy with a mismatched SHA fails the pin test"
+else
+    fail "control: a template copy with a mismatched SHA fails the pin test"
+fi
+if git -C "$REAL_REPO" rev-parse -q --verify "refs/tags/$ptag" >/dev/null 2>&1; then
+    rm -rf "$TMPROOT/tpl-all"
+    cp -R "$TEMPLATES_DIR" "$TMPROOT/tpl-all"
+    grep -rlE --include='*.yml' 'uses:[[:space:]]+unibrain1/devkit/' "$TMPROOT/tpl-all" | while IFS= read -r f; do
+        sed -E -i.bak 's/(unibrain1\/devkit\/[^@ ]+)@[0-9a-f]{40}/\1@0000000000000000000000000000000000000000/' "$f"
+        rm -f "$f.bak"
+    done
+    if [ -n "$(pin_report "$TMPROOT/tpl-all" 1)" ]; then
+        pass "control: a template copy with one SHA that is not the tag SHA fails the pin test"
+    else
+        fail "control: a template copy with one SHA that is not the tag SHA fails the pin test"
+    fi
+fi
 
 # --- A15: docs rules ---------------------------------------------------
 need() { # need <file> <label> <grep-opts> <pattern>
@@ -375,7 +464,6 @@ for pat in 'required_checks' 'secrets-scan / trufflehog' 'semgrep-cloud-platform
     need "$BASELINE_DOC" "docs/baseline.md names '$pat'" F "$pat"
 done
 need "$BASELINE_DOC" "docs/baseline.md names branch protection (any case)" Fi "branch protection"
-need "$CI_DOCS" "ci-workflows.md pin rule names outside contributors" F "outside contributors"
 # near <file> <anchor> <pattern> <lines> <label>: passes when <pattern>
 # is within <lines> lines of a line with <anchor>. Both are fixed strings,
 # and the match ignores case.
@@ -386,17 +474,39 @@ near() {
         fail "$5" "'$3' not within $4 lines of '$2' in $1"
     fi
 }
-# The pin rule states @main close to the outside-contributors text.
-if [ -f "$CI_DOCS" ] && grep -B4 -A4 -F "outside contributors" "$CI_DOCS" | grep -qF "@main"; then
-    pass "ci-workflows.md pin rule names @main near outside contributors"
+# The docs show the SHA pin form for a devkit caller, and no pin-rule table
+# row tells a repo to use @main.
+docs_pin_form() { # docs_pin_form <file>
+    grep -qE 'unibrain1/devkit/[^[:space:]@]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+' "$1" 2>/dev/null
+}
+docs_main_row() { # docs_main_row <file>: succeeds when a table row has @main
+    # shellcheck disable=SC2016 # the backticks are literal
+    grep -qE '^\| .*\| `@main` \|' "$1" 2>/dev/null
+}
+if docs_pin_form "$CI_DOCS"; then
+    pass "ci-workflows.md shows the pinned form @<sha> # vX.Y.Z"
 else
-    fail "ci-workflows.md pin rule names @main near outside contributors"
+    fail "ci-workflows.md shows the pinned form @<sha> # vX.Y.Z"
 fi
-# The outside-contributor rule names a release tag and a SHA.
-for pat in '@vX.Y.Z' 'SHA'; do
-    near "$CI_DOCS" "outside contributors" "$pat" 2 \
-        "ci-workflows.md pin rule names '$pat' near outside contributors"
-done
+if [ -f "$CI_DOCS" ] && ! docs_main_row "$CI_DOCS"; then
+    pass "ci-workflows.md has no pin-rule table row that uses @main"
+else
+    fail "ci-workflows.md has no pin-rule table row that uses @main"
+fi
+# Break-it controls on scratch copies.
+grep -vE 'unibrain1/devkit/[^[:space:]@]+@[0-9a-f]{40} # v' "$CI_DOCS" > "$TMPROOT/docs-nopin.md"
+if docs_pin_form "$TMPROOT/docs-nopin.md"; then
+    fail "control: a docs copy with no pinned example fails the pin-form check"
+else
+    pass "control: a docs copy with no pinned example fails the pin-form check"
+fi
+# shellcheck disable=SC2016 # the backticks are literal
+{ cat "$CI_DOCS"; printf '| No outside contributors | `@main` | `uses: unibrain1/devkit/x.yml@main` |\n'; } > "$TMPROOT/docs-mainrow.md"
+if docs_main_row "$TMPROOT/docs-mainrow.md"; then
+    pass "control: a docs copy with a @main table row fails the no-@main check"
+else
+    fail "control: a docs copy with a @main table row fails the no-@main check"
+fi
 # The merge gate rule ties each tool to the right visibility.
 near "$BASELINE_DOC" "Private repo" "required_checks" 2 \
     "docs/baseline.md names required_checks near the private repo rule"

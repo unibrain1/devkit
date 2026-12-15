@@ -4,7 +4,7 @@
 # after the script stops part way, the merge method, the wait for required
 # checks, and the copy of the script from the work tree.
 #
-# HERMETIC: each case builds a bare "origin" repo and a working clone under
+# HERMETIC: each case gets a bare "origin" repo and a working clone under
 # a temp dir. Real git runs against them, so every push goes to the temp
 # bare repo. The shared stub `gh` (tests/lib/gh-stub.sh) goes first on
 # PATH. Its STUB_EXTRA handler keeps the PR, release and milestone state in
@@ -350,24 +350,23 @@ exec "$REAL_GIT" "\$@"
 STUB
 chmod +x "$GITSTUBDIR/git"
 
-# setup_case <name> [project.md line ...]
-# Builds a fresh origin, working clone and stub state for one case, and
-# sets ORIGIN, WORK and STATE. Each extra line goes into project.md.
-setup_case() {
-    local dir="$TMPROOT/$1"
+# build_fixture <dir> [project.md line ...]
+# Builds a bare origin and a working clone under <dir>, with the base commit
+# and the milestone branch pushed. Each extra line goes into project.md.
+build_fixture() {
+    local dir="$1" origin work
     shift
-    ORIGIN="$dir/origin.git"
-    WORK="$dir/work"
-    STATE="$dir/state"
-    mkdir -p "$STATE"
-    git init -q --bare "$ORIGIN"
-    git -C "$ORIGIN" symbolic-ref HEAD refs/heads/main
-    git clone -q "$ORIGIN" "$WORK" 2>/dev/null
+    origin="$dir/origin.git"
+    work="$dir/work"
+    mkdir -p "$dir"
+    git init -q --bare "$origin"
+    git -C "$origin" symbolic-ref HEAD refs/heads/main
+    git clone -q "$origin" "$work" 2>/dev/null
     (
-        cd "$WORK" || exit 1
+        cd "$work" || exit 1
         git checkout -q -b main
         echo base > README.md
-        project_md_write "$WORK" \
+        project_md_write "$work" \
             'release_notes: `docs/releases/RELEASE_NOTES_{version}.md`' \
             'plans: `docs/plans`' "$@"
         git add README.md .claude/project.md
@@ -380,7 +379,28 @@ setup_case() {
         git add "$NOTES_REL" feature.txt
         git commit -q -m "milestone work"
         git push -q origin "milestone/${VERSION}"
-    ) || exit 1
+    ) || return 1
+    rm -f "$origin"/hooks/*.sample "$work"/.git/hooks/*.sample
+}
+
+# setup_case <name> [project.md line ...]
+# Sets ORIGIN, WORK and STATE for one case. It copies a fixture instead of
+# running git init, clone and push again, because the git calls dominate the
+# run time. The fixture drops the sample hooks, which are many files to copy.
+# The file builds one fixture for each distinct list of project.md
+# lines. The copy gets its own origin URL, so no case writes to the fixture.
+setup_case() {
+    local dir="$TMPROOT/$1" fixture
+    shift
+    fixture="$TMPROOT/fixture-$(printf '%s' "$*" | cksum | cut -d' ' -f1)"
+    [ -d "$fixture" ] || build_fixture "$fixture" "$@" || exit 1
+    ORIGIN="$dir/origin.git"
+    WORK="$dir/work"
+    STATE="$dir/state"
+    mkdir -p "$STATE"
+    cp -R "$fixture/origin.git" "$ORIGIN" || exit 1
+    cp -R "$fixture/work" "$WORK" || exit 1
+    git -C "$WORK" remote set-url origin "$ORIGIN" || exit 1
     echo OPEN > "$STATE/pr_state"
     echo MERGEABLE > "$STATE/mergeable"
     : > "$STATE/calls"
@@ -572,6 +592,48 @@ if [ "$STATUS7" -eq 0 ] && [ "$BEFORE" = "$AFTER" ] \
     pass "Case 7: dry run -> exit 0, no ref or gh state change"
 else
     fail "Case 7: dry run -> exit 0" "exit: $STATUS7 (want 0)" "output: [$OUT7]"
+fi
+
+# --- Case 7b: dry run -> the stable move comes after the tag push ---------
+OUT7B="$(printf '%s\n' "$OUT7" | grep -nE '^\[dry-run\] (git push origin v9\.9\.9|.*/flow-move-stable)' )"
+TAGLINE7B="$(printf '%s\n' "$OUT7B" | grep -m1 'git push origin v9.9.9' | cut -d: -f1)"
+MOVELINE7B="$(printf '%s\n' "$OUT7B" | grep -m1 'flow-move-stable' | cut -d: -f1)"
+if [ -n "$TAGLINE7B" ] && [ -n "$MOVELINE7B" ] && [ "$TAGLINE7B" -lt "$MOVELINE7B" ] \
+    && printf '%s' "$OUT7" | grep -qE '^\[dry-run\] .*/flow-move-stable '; then
+    pass "Case 7b: dry run -> flow-move-stable is printed after the tag push"
+else
+    fail "Case 7b: dry run prints the stable move after the tag push" "output: [$OUT7]"
+fi
+
+# --- Case S1: marketplace repo -> stable is created at the merge commit ---
+# The milestone branch carries a marketplace.json, so the merge commit has it.
+setup_case caseS1
+(
+    cd "$WORK" || exit 1
+    mkdir -p .claude-plugin
+    echo '{"name": "devkit"}' > .claude-plugin/marketplace.json
+    git add .claude-plugin/marketplace.json
+    git commit -q -m "marketplace"
+    git push -q origin "milestone/${VERSION}"
+) || exit 1
+OUTS1="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSS1=$?
+STABLES1="$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)"
+if [ "$STATUSS1" -eq 0 ] && [ -z "$(check_released)" ] && [ "$STABLES1" = "$(cat "$STATE/merge_sha")" ]; then
+    pass "Case S1: marketplace repo -> exit 0, stable created at the merge commit"
+else
+    fail "Case S1: stable moves after the tag" "exit: $STATUSS1 (want 0)" "stable: [$STABLES1]" "output: [$OUTS1]"
+fi
+
+# --- Case S2: repo with no marketplace.json -> no stable branch -----------
+setup_case caseS2
+OUTS2="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSS2=$?
+if [ "$STATUSS2" -eq 0 ] && [ -z "$(git -C "$ORIGIN" rev-parse -q --verify refs/heads/stable 2>/dev/null)" ] \
+    && printf '%s' "$OUTS2" | grep -qF 'named devkit'; then
+    pass "Case S2: no marketplace.json -> exit 0, stable move skipped, no stable branch"
+else
+    fail "Case S2: no stable for a repo with no marketplace.json" "exit: $STATUSS2 (want 0)" "output: [$OUTS2]"
 fi
 
 # --- Case 8: a commit lands on main after the merge -> tag on merge ----
