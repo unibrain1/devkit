@@ -200,19 +200,24 @@ else
 fi
 
 # scan_perm_ok <caller-file>: succeeds when the caller job grants exactly
-# contents: read and one comment line has the words "least privilege".
+# contents: read, and the comment lines directly above the permissions: line
+# have the words "least privilege" on one line.
 scan_perm_ok() {
     local j
     j="$(y2j "$1")" || return 1
     [ "$(printf '%s' "$j" | jq -c '[.jobs[]][0].permissions // null')" = '{"contents":"read"}' ] \
-        && grep -Eiq '^[[:space:]]*#.*least privilege' "$1"
+        && awk '/^[[:space:]]*#/ { blk = blk $0 "\n"; next }
+                /^[[:space:]]*permissions:/ { printf "%s", blk }
+                { blk = "" }' "$1" | grep -Eiq 'least privilege'
 }
 grep -v -e 'permissions:' -e 'contents: read' "$WF/secrets-scan.yml" > "$TMPROOT/scan-noblock.yml"
 grep -v 'least privilege' "$WF/secrets-scan.yml" > "$TMPROOT/scan-nocomment.yml"
-if ! scan_perm_ok "$TMPROOT/scan-noblock.yml" && ! scan_perm_ok "$TMPROOT/scan-nocomment.yml"; then
-    pass "control: scan_perm_ok rejects a caller with no block and one with no comment"
+{ grep -v 'least privilege' "$WF/secrets-scan.yml"; echo "# least privilege"; } > "$TMPROOT/scan-farcomment.yml"
+if ! scan_perm_ok "$TMPROOT/scan-noblock.yml" && ! scan_perm_ok "$TMPROOT/scan-nocomment.yml" \
+    && ! scan_perm_ok "$TMPROOT/scan-farcomment.yml"; then
+    pass "control: scan_perm_ok rejects a caller with no block, no comment, or a comment far from the block"
 else
-    fail "control: scan_perm_ok rejects a caller with no block and one with no comment"
+    fail "control: scan_perm_ok rejects a caller with no block, no comment, or a comment far from the block"
 fi
 
 # --- A8-A11: callers ---------------------------------------------------

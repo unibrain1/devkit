@@ -8,8 +8,9 @@ the examples below. A new repo gives the workflow token read access only,
 and a called job cannot get more than its caller. Without the block, the
 run fails at startup with "This run likely failed because of a workflow
 file issue". `node-site.yml` needs only read access, so its callers need
-no block. The `secrets-scan.yml` caller also needs only read access. It
-sets `contents: read` so that the token has least privilege. See
+no block. The `secrets-scan.yml` caller needs only read access too, but
+it sets `contents: read`. The block gives the token least privilege, and
+CodeQL flags a caller job with no block. See
 [design section 6](design.html#ci) for the shared-CI design and
 [section 8](design.html#main-match) for the main-match rule that every caller must follow.
 
