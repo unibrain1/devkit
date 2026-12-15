@@ -1509,6 +1509,35 @@ else
         "polls: $(cat "$STATE/checks_n" 2>/dev/null) (want 2)" "output: [$OUTKW4]"
 fi
 
+# --- Case KW5: the key read fails (not 0, not 1) -> exit 2 before Step 6
+# A read failure must not count as "no key". That would skip the wait, which
+# is the bug of issue #193. The copy of the bin folder has a flow-project-fact
+# that fails only for this key, so the earlier key reads still pass.
+setup_case caseKW5 'required_checks: `lint`'
+touch "$STATE/protection_upgrade"
+KW5_BIN="$TMPROOT/caseKW5/bin"
+cp -R "$REAL_REPO/plugins/flow/bin" "$KW5_BIN" || exit 1
+cat > "$KW5_BIN/flow-project-fact" <<EOF
+#!/usr/bin/env bash
+[ "\${1:-}" = "required_checks" ] && exit 2
+exec "$REAL_REPO/plugins/flow/bin/flow-project-fact" "\$@"
+EOF
+chmod +x "$KW5_BIN/flow-project-fact"
+HEADKW5="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
+OUTKW5="$(cd "$WORK" && PATH="$STUBDIR:$PATH" STUB_STATE="$STATE" STUB_ORIGIN="$ORIGIN" \
+    "$KW5_BIN/flow-release-milestone" "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSKW5=$?
+if [ "$STATUSKW5" -eq 2 ] && ! grep -q '^pr merge' "$STATE/calls" \
+    && [ "$(cat "$STATE/pr_state")" = "OPEN" ] \
+    && [ -n "$HEADKW5" ] && [ "$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")" = "$HEADKW5" ] \
+    && ! git -C "$ORIGIN" rev-parse -q --verify "refs/tags/$VERSION" >/dev/null \
+    && printf '%s' "$OUTKW5" | grep -q 'cannot read the required_checks key in .claude/project.md. Nothing changed'; then
+    pass "Case KW5: key read fails with exit 2 -> exit 2, no push, no merge, no tag"
+else
+    fail "Case KW5: key read fails -> exit 2, nothing changed" "exit: $STATUSKW5 (want 2)" \
+        "pr state: $(cat "$STATE/pr_state")" "output: [$OUTKW5]"
+fi
+
 # --- Case W6: the required check comes from a ruleset -------------------
 setup_case caseW6
 echo lint > "$STATE/required_ruleset"
