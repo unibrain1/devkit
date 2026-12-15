@@ -50,7 +50,11 @@
 # while the PR is open.
 #
 # Required checks: before Step 6, the script reads the required status check
-# names of main from the classic branch protection and the rulesets. Step 6
+# names of main from the classic branch protection and the rulesets. It adds
+# the names of the optional `required_checks` key in .claude/project.md, so a
+# repo with no branch protection (a private repo on GitHub Free) waits too.
+# The wait uses the union of the three sources. Spaces around a key name have
+# no effect, and an empty key name is dropped. Step 6
 # pushes a new PR head, so before Step 8 the script waits until each of those
 # checks passes on that head. Until GitHub shows the pushed commit as the PR
 # head, every check counts as pending. This applies only while GitHub shows
@@ -62,8 +66,15 @@
 # FLOW_RELEASE_CHECK_INTERVAL seconds (default 30). The time limit counts
 # the sleeps, not the time of the gh calls. A failed check, or no pass in
 # --checks-timeout minutes, stops the run with exit 2 and nothing merges.
-# With no required checks, there is no wait. The required check names come
-# from main, not from `gh pr checks --required`.
+# The skip rule is the same for a name from the key: a skipped check counts
+# as passed. Step 6 pushes a docs-only commit, and a path filter can skip a
+# check on it. `flow-check-required-checks` (Step 4.5 of the command)
+# already counted a skipped key check as not passed on the reviewed head.
+# A check that does not run at all on that commit (for example, its
+# workflow has a `paths` filter that excludes the release notes) stays
+# pending until the time limit. Do not list such a check in the key.
+# With no name from any source, there is no wait. The required check names
+# come from main and the key, not from `gh pr checks --required`.
 # Right after a push, GitHub may report no checks yet, so that list can be
 # empty.
 #
@@ -102,6 +113,8 @@
 #   release        Optional. `publish` (the default when the key is absent):
 #                  Step 13 publishes the release and marks it Latest.
 #                  `draft`: Step 13 creates a draft release.
+#   required_checks Optional. Check names, separated by commas. The wait
+#                  before Step 8 waits for them too (see "Required checks").
 #
 # Exit codes:
 #   0 = all steps completed (or --dry-run printed the plan)
@@ -120,8 +133,10 @@
 #       .claude/project.md. This script cannot release without them, so it
 #       stops before it changes anything. Also: a `release` value other than
 #       publish or draft. The script stops before it changes anything.
-#       Also: a required check failed, did not pass in --checks-timeout
-#       minutes, or the PR head or its checks cannot be read. Also: during
+#       Also: flow-project-fact cannot read the `required_checks` key (before
+#       Step 6, so nothing changed). Also: a required check failed, did not
+#       pass in --checks-timeout minutes, or the PR head or its checks cannot
+#       be read. Also: during
 #       the wait, the PR head is a commit that this script did not push, or
 #       the PR is not open.
 #       Also: the check of the reviewed commit cannot read the PR head
@@ -471,9 +486,33 @@ if [ "$PR_STATE" = "OPEN" ]; then
   else
     echo "Merge method: merge (main does not require linear history)"
   fi
-  REQUIRED_CHECKS="$(printf '%s\n' "$REQUIRED_CHECKS" | sed '/^$/d' | sort -u)"
+  MAIN_CHECKS="$(printf '%s\n' "$REQUIRED_CHECKS" | sed '/^$/d' | sort -u)"
+  # A repo with no branch protection names its checks in this key only.
+  KEY_STATUS=0
+  KEY_VALUE="$("${SCRIPT_DIR}/flow-project-fact" required_checks)" || KEY_STATUS=$?
+  case "$KEY_STATUS" in
+    0) KEY_CHECKS="$(printf '%s\n' "$KEY_VALUE" | tr ',' '\n' \
+         | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' | sort -u)" ;;
+    1) KEY_CHECKS="" ;;
+    *)
+      echo "flow-release-milestone: cannot read the required_checks key in .claude/project.md. Nothing changed. Fix the cause, then run the script again." >&2
+      exit 2
+      ;;
+  esac
+  REQUIRED_CHECKS="$(printf '%s\n%s\n' "$MAIN_CHECKS" "$KEY_CHECKS" | sed '/^$/d' | sort -u)"
   if [ -n "$REQUIRED_CHECKS" ]; then
-    echo "Required checks: $(printf '%s\n' "$REQUIRED_CHECKS" | paste -sd ',' - | sed 's/,/, /g')"
+    LABELLED=""
+    while IFS= read -r NAME; do
+      FROM=""
+      # A here-string, not a pipe: with pipefail, grep -q can end the pipe
+      # early and fail the printf (SC2337).
+      grep -qxF -- "$NAME" <<< "$MAIN_CHECKS" && FROM="main"
+      grep -qxF -- "$NAME" <<< "$KEY_CHECKS" && FROM="${FROM:+${FROM}, }required_checks key"
+      LABELLED="${LABELLED:+${LABELLED}, }${NAME} (${FROM})"
+    done <<EOF
+${REQUIRED_CHECKS}
+EOF
+    echo "Required checks: ${LABELLED}"
   else
     echo "Required checks: none"
   fi
@@ -593,7 +632,7 @@ step "Wait for required checks"
 if [ "$PR_STATE" = "MERGED" ]; then
   echo "PR #${PR_NUMBER} is already merged — skipping."
 elif [ -z "$REQUIRED_CHECKS" ]; then
-  echo "No required checks on main — no wait."
+  echo "No required checks on main and no required_checks key — no wait."
 elif [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] gh pr checks $PR_NUMBER --json name,bucket  # wait until each required check passes on the pushed head, at most ${CHECKS_TIMEOUT_MIN} min"
 else

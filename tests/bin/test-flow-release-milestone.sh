@@ -1420,11 +1420,93 @@ OUTW5="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUSW5=$?
 WHYW5="$(check_released)"
 if [ "$STATUSW5" -eq 0 ] && [ -z "$WHYW5" ] && ! grep -q '^pr checks' "$STATE/calls" \
-    && printf '%s' "$OUTW5" | grep -q 'No required checks on main — no wait.' \
+    && printf '%s' "$OUTW5" | grep -q 'No required checks on main and no required_checks key — no wait.' \
     && ! printf '%s' "$OUTW5" | grep -q 'Running the release script from'; then
     pass "Case W5: no required checks -> exit 0, no pr checks call, no copy of the script"
 else
     fail "Case W5: no required checks -> no wait" "exit: $STATUSW5 (want 0)" "check: $WHYW5" "output: [$OUTW5]"
+fi
+
+# --- Required checks from the required_checks key (issue #193) ----------
+# A private repo on GitHub Free has no branch protection. Then the key is
+# the only source of names. Before the fix, these cases printed the no-wait
+# message and merged at once.
+
+# --- Case KW1: key only, no protection, pending then pass -> merge after the wait
+setup_case caseKW1 'required_checks: `lint, Test & Coverage`'
+touch "$STATE/protection_upgrade"
+printf 'lint\tpending\nTest & Coverage\tpass\n' > "$STATE/checks.1"
+printf 'lint\tpass\nTest & Coverage\tpass\n' > "$STATE/checks.3"
+OUTKW1="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSKW1=$?
+WHYKW1="$(check_released)"
+if [ "$STATUSKW1" -eq 0 ] && [ -z "$WHYKW1" ] && [ "$(cat "$STATE/checks_n")" -eq 3 ] \
+    && pr_merge_after_checks && printf '%s' "$OUTKW1" | grep -q 'Waiting for: lint' \
+    && printf '%s' "$OUTKW1" | grep -q '^Required checks: .*lint (required_checks key)' \
+    && printf '%s' "$OUTKW1" | grep -qF 'Test & Coverage (required_checks key)'; then
+    pass "Case KW1: required_checks key, no protection, pending then pass -> exit 0, merge after the third poll"
+else
+    fail "Case KW1: key only, pending then pass -> exit 0" "exit: $STATUSKW1 (want 0)" "check: $WHYKW1" \
+        "polls: $(cat "$STATE/checks_n" 2>/dev/null) (want 3)" "output: [$OUTKW1]"
+fi
+
+# --- Case KW2: key only, a failed check -> exit 2, no merge, then a rerun
+setup_case caseKW2 'required_checks: `lint`'
+touch "$STATE/protection_upgrade"
+printf 'lint\tfail\n' > "$STATE/checks.1"
+OUTKW2A="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSKW2A=$?
+if [ "$STATUSKW2A" -eq 2 ] && ! grep -q '^pr merge' "$STATE/calls" \
+    && printf '%s' "$OUTKW2A" | grep -q "Required check 'lint' is fail" \
+    && printf '%s' "$OUTKW2A" | grep -q 'run the script again'; then
+    pass "Case KW2a: key only, failed check -> exit 2, names the check, no merge"
+else
+    fail "Case KW2a: key only, failed check -> exit 2" "exit: $STATUSKW2A (want 2)" "output: [$OUTKW2A]"
+fi
+rm -f "$STATE"/checks.* "$STATE/checks_n"
+printf 'lint\tpending\n' > "$STATE/checks.1"
+printf 'lint\tpass\n' > "$STATE/checks.2"
+OUTKW2B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSKW2B=$?
+WHYKW2="$(check_released)"
+REMOVALSKW2="$(git -C "$ORIGIN" log --full-history --oneline main -- "$NOTES_REL" | grep -c 'remove v9.9.9 release notes')"
+if [ "$STATUSKW2B" -eq 0 ] && [ -z "$WHYKW2" ] && [ "$REMOVALSKW2" -eq 1 ] \
+    && [ "$(cat "$STATE/checks_n")" -eq 2 ] && pr_merge_after_checks; then
+    pass "Case KW2b: rerun -> waits again, exit 0, one notes-removal commit"
+else
+    fail "Case KW2b: rerun -> exit 0" "exit: $STATUSKW2B (want 0)" "check: $WHYKW2" \
+        "removal commits: $REMOVALSKW2 (want 1)" \
+        "polls: $(cat "$STATE/checks_n" 2>/dev/null) (want 2)" "output: [$OUTKW2B]"
+fi
+
+# --- Case KW3: key only, check stays pending -> time-out, exit 2, no merge
+setup_case caseKW3 'required_checks: `lint`'
+touch "$STATE/protection_upgrade"
+printf 'lint\tpending\n' > "$STATE/checks.1"
+OUTKW3="$(run_release --checks-timeout 1 "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSKW3=$?
+if [ "$STATUSKW3" -eq 2 ] && ! grep -q '^pr merge' "$STATE/calls" \
+    && printf '%s' "$OUTKW3" | grep -q 'Required checks not done after 1 min: lint'; then
+    pass "Case KW3: key only, check pending past --checks-timeout 1 -> exit 2, names the check, no merge"
+else
+    fail "Case KW3: key only, time-out -> exit 2" "exit: $STATUSKW3 (want 2)" "output: [$OUTKW3]"
+fi
+
+# --- Case KW4: names from main and the key -> union, trimmed, empty name dropped
+setup_case caseKW4 'required_checks: ` build ,, lint `'
+echo lint > "$STATE/required_classic"
+printf 'lint\tpass\n' > "$STATE/checks.1"
+printf 'lint\tpass\nbuild\tpass\n' > "$STATE/checks.2"
+OUTKW4="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUSKW4=$?
+WHYKW4="$(check_released)"
+if [ "$STATUSKW4" -eq 0 ] && [ -z "$WHYKW4" ] && [ "$(cat "$STATE/checks_n")" -eq 2 ] \
+    && pr_merge_after_checks && printf '%s' "$OUTKW4" | grep -qx 'Waiting for: build' \
+    && printf '%s' "$OUTKW4" | grep -qxF 'Required checks: build (required_checks key), lint (main, required_checks key)'; then
+    pass "Case KW4: main and key names -> union, trimmed, empty name dropped, wait for build"
+else
+    fail "Case KW4: union of main and key" "exit: $STATUSKW4 (want 0)" "check: $WHYKW4" \
+        "polls: $(cat "$STATE/checks_n" 2>/dev/null) (want 2)" "output: [$OUTKW4]"
 fi
 
 # --- Case W6: the required check comes from a ruleset -------------------
@@ -1532,7 +1614,7 @@ printf 'lint\tpass\ntest\tfail\n' > "$STATE/checks.1"
 OUTW12="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUSW12=$?
 if [ "$STATUSW12" -eq 2 ] && ! grep -q '^pr merge' "$STATE/calls" \
-    && printf '%s\n' "$OUTW12" | grep -qx 'Required checks: lint, test' \
+    && printf '%s\n' "$OUTW12" | grep -qx 'Required checks: lint (main), test (main)' \
     && printf '%s' "$OUTW12" | grep -q "Required check 'test' is fail"; then
     pass "Case W12: classic and ruleset names -> one list with no repeat, the ruleset check stops the run"
 else

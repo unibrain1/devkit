@@ -80,13 +80,13 @@ Stop. Show the output. Do not go to Step 5. End with plain text: fix each failur
   - Each other state: end with plain text. Fix the cause as a commit on the milestone branch through `/flow:finish-milestone <version>`, then `/flow:review-milestone <version>`, then type `/flow:release-milestone <version>`.
 - **Any other exit code** — stop. Show the stderr. Do not go to Step 5. Tell the user that the required checks could not be checked. This is not the same as "the checks passed". Tell them to fix the cause, then type `/flow:release-milestone <version>`.
 
-The script reads the checks of the PR head when it runs. Step 6 pushes a new head (the release-notes removal), and its wait reads only the required checks of `main`. So this step checks the head from before that push.
+The script reads the checks of the PR head when it runs. Step 6 pushes a new head (the release-notes removal), and its wait reads the required checks of `main` and the `required_checks` key on that new head. This step checks the head from before that push.
 
 ## release-milestone Step 6: Script exits 1 or 2
 
 - **Exit 1 with "not the reviewed commit"** — a commit landed on the milestone branch after the review. Nothing changed. Stop. End with plain text: run `/clear`, then type `/flow:review-milestone <version>`.
 - **Exit 2 with "A commit landed after the review"** — during the wait for required checks, the PR head is a commit that the script did not push. Nothing merges. Stop. End with plain text: run `/clear`, then type `/flow:review-milestone <version>`.
-- **Exit 2, required check failed or timed out** — the output names the check. Nothing merges. Fix the cause, then run the script again. The rerun does not push a second notes removal. A skipped check counts as passed in this wait. Step 4.5 counts a skipped check from the `required_checks` key as not passed.
+- **Exit 2, required check failed or timed out** — the output names the check. Nothing merges. Fix the cause, then run the script again. The rerun does not push a second notes removal. The wait includes the checks of the `required_checks` key. A skipped check counts as passed in this wait. Step 4.5 counts a skipped check from the `required_checks` key as not passed.
 - **Exit 1, branch protection unreadable** — the script changed nothing. Do not guess a merge method.
 - **Any non-zero exit** — report the exact output and stop. Do not do the remaining steps by hand. Find the cause from the output. Ask the user as plain text before you change anything to fix it. Then run the same script command again. If the session ended, the user types `/flow:release-milestone <version>`: Step 1 finds the open or merged PR. The script resumes and skips each step whose work is done. The confirmation in Step 5 covers the resumed run.
 
