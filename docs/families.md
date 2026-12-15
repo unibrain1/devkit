@@ -38,8 +38,8 @@ An override adds no top-level key, with one exception: the `ios-app`
 ## Choose a family
 
 `/flow:new-project` asks the setup questions: the kind of project, a
-container image, the deploy target, public or private, outside
-contributors, a database, and secrets. It recommends a family by this
+container image, the deploy target, public or private, a database, and
+secrets. It recommends a family by this
 rule, and the user confirms it. The first match wins:
 
 1. An iOS app: `ios-app`.

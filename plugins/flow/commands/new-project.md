@@ -72,12 +72,11 @@ answer.
    `A2 Hosting with a deploy remote`, `A container host that pulls from
    GHCR`.
 4. Visibility: `Private`, `Public`.
-5. Outside contributors: `No`, `Yes`.
-6. Database: `No`, `Yes`.
-7. Secrets (API keys or passwords in `.env` files): `No`, `Yes`.
-8. Name: the GitHub repo name. Offer the folder name and the name in
+5. Database: `No`, `Yes`.
+6. Secrets (API keys or passwords in `.env` files): `No`, `Yes`.
+7. Name: the GitHub repo name. Offer the folder name and the name in
    `$ARGUMENTS`.
-9. Description: one sentence. Draft 2 candidates from the conversation.
+8. Description: one sentence. Draft 2 candidates from the conversation.
 
 Base each recommendation on the conversation. With no reason, recommend
 `Private` and `No`.
@@ -290,8 +289,8 @@ If the user approves, make the change. If not, add it to the skipped list.
 
    Then run `flow-project-check --no-plugin-gate`. If it fails, show the error and fix the
    line with the user.
-2. Outside contributors: move the devkit callers to the latest devkit
-   release. The template callers already have a pin (`@<sha> # <tag>`).
+2. Devkit pin, for every repo: move the devkit callers to the latest
+   devkit release. The template callers already have a pin (`@<sha> # <tag>`).
    `--pin` changes it to the latest release. Get the tag and its full commit SHA:
 
    ```sh

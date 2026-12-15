@@ -214,7 +214,9 @@ for name in $CALLERS; do
     reusable="$name"
     [ "$name" = "claude-code-review.yml" ] && reusable="claude-review.yml"
     uses="$(printf '%s' "$CJ" | jq -r '[.jobs[].uses] | join(",")')"
-    if [[ "$uses" =~ ^unibrain1/devkit/\.github/workflows/${reusable//./\.}@[0-9a-f]{40}$ ]]; then
+    # Build the escaped name first. Inside [[ =~ ]], ${x//./\.} leaves a bare dot.
+    re_name="${reusable//./\\.}"
+    if [[ "$uses" =~ ^unibrain1/devkit/\.github/workflows/${re_name}@[0-9a-f]{40}$ ]]; then
         pass "$name: uses unibrain1/devkit/.github/workflows/$reusable@<sha>"
     else
         fail "$name: uses unibrain1/devkit/.github/workflows/$reusable@<sha>" "uses: $uses"
