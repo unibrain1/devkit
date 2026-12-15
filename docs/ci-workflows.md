@@ -7,10 +7,11 @@ Each caller job must grant the permissions that the shared jobs need, as in
 the examples below. A new repo gives the workflow token read access only,
 and a called job cannot get more than its caller. Without the block, the
 run fails at startup with "This run likely failed because of a workflow
-file issue". `secrets-scan.yml` and `node-site.yml` need only read access,
-so their callers need no block. See [design section 6](design.html#ci) for
-the shared-CI design and [section 8](design.html#main-match) for the
-main-match rule that every caller must follow.
+file issue". `node-site.yml` needs only read access, so its callers need
+no block. The `secrets-scan.yml` caller also needs only read access. It
+sets `contents: read` so that the token has least privilege. See
+[design section 6](design.html#ci) for the shared-CI design and
+[section 8](design.html#main-match) for the main-match rule that every caller must follow.
 
 Every repo gets the `claude-review.yml`, `claude.yml`,
 `secrets-scan.yml`, and `dependabot-automerge.yml` callers from the baseline. See
@@ -691,6 +692,8 @@ on:
     branches: [main]
 jobs:
   secrets-scan:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
