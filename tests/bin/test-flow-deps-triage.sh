@@ -34,7 +34,8 @@ mkdir -p "$FIX"
 STUB_LOG="$TMPROOT/gh.log"
 STUB_EXTRA="$TMPROOT/extra.sh"
 export STUB_LOG STUB_EXTRA FIX
-# The variable can be set on the machine that runs the tests.
+# A value from the developer's own settings would change the result of the
+# default-owner tests.
 unset FLOW_DEPS_OWNERS
 
 # The hook. A fixture file name is the call type and the owner, or the
