@@ -19,7 +19,7 @@ jobs:
       pull-requests: write
       issues: read
       id-token: write
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@5bc035f8b62b1758304a01a3ed06a5311b96ffdb # v1.7.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
