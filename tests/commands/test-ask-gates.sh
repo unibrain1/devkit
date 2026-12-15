@@ -50,6 +50,7 @@ found.md|### Step 3: Classify — Necessity (in scope) or Emergency (out of scop
 found.md|### Step 3b: Classify — Defect or cleanup (defer paths only)
 address-pr-comments.md|## Step 5.5: Local review on full branch diff (before committing) — gated
 groom-backlog.md|## Step 4: Present and confirm once
+deps.md|## Step 4: Decide the needs-decision PRs
 plan-milestone.md|## Step 1: Read the signals
 finish-milestone.md|### Step 1: Verify the milestone branch exists
 finish-milestone.md|### Step 3.6: Check for leftover plan files

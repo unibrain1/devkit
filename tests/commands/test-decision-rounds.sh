@@ -217,6 +217,7 @@ bad_commands() {
     bad_batched "$1/address-pr-comments.md" '## Step 5.5: Local review on full branch diff (before committing) — gated'
     bad_batched "$1/address-pr-comments.md" '## Step 7: Present Advisory Items'
     bad_batched "$1/groom-backlog.md" '## Step 4: Present and confirm once'
+    bad_batched "$1/deps.md" '## Step 4: Decide the needs-decision PRs'
     bad_batched "$1/start-issue.md" '### Step 5.5: Triage Pre-Existing Issues Found During Exploration'
     bad_batched "$1/finish-milestone.md" '### Step 2: Check for open issues still in the milestone'
     bad_batched "$1/finish-milestone.md" '### Step 3.6: Check for leftover plan files'

@@ -76,6 +76,9 @@ expected="$(wc -l < "$tmp/list" | tr -d ' ')"
 # xargs never stops the pool early. The code file comes last, so a code file
 # means that the output file is complete.
 index=0
+# SC2016: the inner bash of xargs expands $1, $2 and TESTS_RUN_TMP, not
+# this shell.
+# shellcheck disable=SC2016
 while IFS= read -r test_file; do
     printf '%s\0%s\0' "$index" "$test_file"
     index=$((index + 1))
