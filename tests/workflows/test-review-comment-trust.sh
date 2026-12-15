@@ -442,7 +442,6 @@ NOTE_INVALID="$(printf '%s\n\n%s\n\n%s\n' '**Claude Code Review did not return a
 # The fixture comes from jq, because a heredoc cannot hold a CR safely and
 # the verdict lines come from the variables above. Kept and dropped comments
 # are mixed on purpose, so a filter that keeps a range fails.
-# shellcheck disable=SC2016 # the jq program is literal
 jq -n --arg v "$V" --arg vmd "$VMD" --arg v39 "$V39" --arg v41 "$V41" --arg vup "$VUP" \
     --arg vg "$VG" --arg veb "$VEB" --arg vneg "$VNEG" --arg vei "$VEI" \
     --arg nrun "$NOTE_RUN" --arg ninv "$NOTE_INVALID" '
@@ -539,7 +538,6 @@ fi
 # A missing VERDICT_RE line fails too, because a loop over no regex checks
 # nothing. The jq answer must be one of the two outputs that the filter can
 # give. A jq error prints nothing, and it must not count as a reject.
-# shellcheck disable=SC2016 # the jq program is literal
 bot_role_of() {
     jq -n --arg b "$1" '{comments: [{author: {login: "github-actions"}, authorAssociation: "NONE", body: $b}]}' \
         | jq -c "$FILTER_JQ" | head -n 1

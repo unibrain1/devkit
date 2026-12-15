@@ -90,7 +90,7 @@ a full commit SHA, `claude plugin validate`, and
 `.github/scripts/lint-flow-text.sh`. That script checks the flow command,
 agent and skill text for drift. The rules are in
 [docs/command-conventions.md](docs/command-conventions.md#text-lint).
-CI uses shellcheck 0.11.0.
+CI uses shellcheck 0.12.0.
 Install the same version locally, so local lint and CI lint give the same
 findings. Check it with `shellcheck --version`.
 

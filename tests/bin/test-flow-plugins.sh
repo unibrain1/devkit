@@ -12,8 +12,6 @@
 # Usage: bash tests/bin/test-flow-plugins.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
 
-# The jq filters use jq variables such as $p, so single quotes are on purpose.
-# shellcheck disable=SC2016
 set -u
 
 # shellcheck source=/dev/null

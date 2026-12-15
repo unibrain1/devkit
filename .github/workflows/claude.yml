@@ -87,7 +87,7 @@ jobs:
             echo "fork=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! printf '%s' "$PR_NUM" | grep -qE '^[0-9]+$'; then
+          if ! grep -qE '^[0-9]+$' <<< "$PR_NUM"; then
             echo "::error::PR number '${PR_NUM}' is not numeric."
             exit 1
           fi

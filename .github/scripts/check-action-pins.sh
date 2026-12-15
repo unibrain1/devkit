@@ -60,10 +60,10 @@ while IFS= read -r line; do
     case "$ref" in
         ./*|docker://*) continue ;;
     esac
-    if printf '%s' "$ref" | grep -qE '@[0-9a-f]{40}$'; then
+    if grep -qE '@[0-9a-f]{40}$' <<< "$ref"; then
         continue
     fi
-    if printf '%s' "$ref" | grep -qE "$devkit_ref"; then
+    if grep -qE "$devkit_ref" <<< "$ref"; then
         continue
     fi
     echo "${file}:${lineno}: '${ref}' is not pinned to a full commit SHA." >&2

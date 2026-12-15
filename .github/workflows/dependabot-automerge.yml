@@ -114,7 +114,7 @@ jobs:
           # flow-project-fact does.
           names=""
           if content="$(gh api "repos/$REPO/contents/.claude/project.md?ref=$BASE_REF" --jq .content)"; then
-            line="$(printf '%s' "$content" | base64 -d | grep -m1 -E '^[[:space:]]*-[[:space:]]+required_checks:' || true)"
+            line="$(grep -m1 -E '^[[:space:]]*-[[:space:]]+required_checks:' <<< "$(printf '%s' "$content" | base64 -d)" || true)"
             if [ -n "$line" ]; then
               # Remove every backtick, so that one pair around the list and
               # a pair around each name both work.

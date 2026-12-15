@@ -463,7 +463,6 @@ YVAL='make "t" \ & | / $HOME x '"'q'${TAB}end"' \n'
 new_repo yaml
 run --apply web-app "test=$YVAL" "lint=$YVAL" "typecheck=$YVAL" "test_quick=$YVAL"
 if command -v ruby >/dev/null 2>&1 && ruby -ryaml -rjson -e 'exit 0' 2>/dev/null; then
-    # shellcheck disable=SC2016 # Ruby code
     got="$(ruby -ryaml -rjson -e '
         ci = YAML.safe_load(File.read(".github/workflows/ci.yml"))
         pc = YAML.safe_load(File.read(".pre-commit-config.yaml"))

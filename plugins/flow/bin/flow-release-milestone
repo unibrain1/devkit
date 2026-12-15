@@ -161,7 +161,7 @@ MILESTONE_NUMBER="${3:?$USAGE}"
 
 # The SHA goes to git archive before any other check, so it must be a full
 # SHA: a branch name or a short SHA can name a commit that nobody reviewed.
-if [ -n "$REVIEWED_SHA" ] && ! printf '%s' "$REVIEWED_SHA" | grep -qE '^[0-9a-f]{40}$'; then
+if [ -n "$REVIEWED_SHA" ] && ! grep -qE '^[0-9a-f]{40}$' <<< "$REVIEWED_SHA"; then
   echo "flow-release-milestone: --reviewed-sha must be a full 40-character commit SHA (got '${REVIEWED_SHA}')." >&2
   exit 1
 fi
@@ -308,7 +308,7 @@ step() { echo "== $* =="; }
 # require_sha <value> <what>
 # Exits 2 unless <value> is a full commit SHA. <what> names it in the message.
 require_sha() {
-  if ! printf '%s' "$1" | grep -qE '^[0-9a-f]{40}$'; then
+  if ! grep -qE '^[0-9a-f]{40}$' <<< "$1"; then
     echo "Could not read the ${2} (got: '${1}'). Stop and investigate." >&2
     exit 2
   fi
@@ -607,7 +607,7 @@ else
     STATE_NOW=""
     case "$GH_OUT" in *" "*) STATE_NOW="${GH_OUT#* }" ;; esac
     # A null or empty field is a bad gh answer, not a new head or a state.
-    if ! printf '%s' "$HEAD_NOW" | grep -qE '^[0123456789abcdef]{40}$' \
+    if ! grep -qE '^[0123456789abcdef]{40}$' <<< "$HEAD_NOW" \
       || [ -z "$STATE_NOW" ]; then
       GH_ERR="a bad answer '${GH_OUT}'"
       gh_poll_fail "head commit"

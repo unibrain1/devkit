@@ -8,6 +8,14 @@
 # from PATH. A shellcheck from PATH can differ from the pinned version, and
 # then local lint and CI lint give different findings.
 #
+# It also tests that the actionlint step comes after the shellcheck step and
+# runs with -shellcheck "$SHELLCHECK_BIN", the pinned binary. Two repo rules
+# for shellcheck 0.12.0 follow: each `shellcheck disable=SC2016` has a reason
+# (on the same line after #, or in a plain comment line directly above, not a
+# directive line of shellcheck), and the pipefail files that #221 fixed have
+# no `printf ... | grep -q` (or -m, -L) or `echo ... | grep -q` pipe (SC2337).
+# CLAUDE.md names the pinned version too.
+#
 # Usage: bash tests/workflows/test-self-test-shellcheck.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
 
@@ -95,6 +103,111 @@ else
     fail "shellcheck step is pinned, checked, and matches README.md" "$WHY"
 fi
 
+# check_actionlint <workflow>
+# Prints one reason for each broken rule. Returns 1 when any rule is broken.
+check_actionlint() {
+    # shellcheck disable=SC2016 # Ruby code: the $ names are Ruby and YAML text
+    ruby -ryaml -e '
+        doc = YAML.safe_load(File.read(ARGV[0]))
+        steps = (doc["jobs"] || {}).values.flat_map { |j| j["steps"] || [] }
+        sc = steps.index { |s| s["name"] == "shellcheck" }
+        al = steps.index { |s| s["name"] == "actionlint" }
+        bad = []
+        if sc.nil? || al.nil?
+          bad << "no step named shellcheck or actionlint"
+        else
+          bad << "the actionlint step comes before the shellcheck step" if al < sc
+          sc_run = steps[sc]["run"].to_s
+          al_run = steps[al]["run"].to_s
+          unless sc_run.include?(%q(echo "SHELLCHECK_BIN=$shellcheck" >> "$GITHUB_ENV"))
+            bad << "the shellcheck step does not write SHELLCHECK_BIN to GITHUB_ENV"
+          end
+          unless al_run =~ /actionlint" .*-shellcheck "\$SHELLCHECK_BIN"/
+            bad << "actionlint does not run with -shellcheck \"$SHELLCHECK_BIN\""
+          end
+          unless al_run.include?(%q(: "${SHELLCHECK_BIN:?))
+            bad << "the actionlint step does not stop on an empty SHELLCHECK_BIN"
+          end
+        end
+        puts bad
+        exit(bad.empty? ? 0 : 1)
+    ' "$1"
+}
+
+# sc2016_without_reason <file>...
+# Prints each `shellcheck disable=SC2016` line that has no reason: no text
+# after a # on the same line, and no plain comment line directly above it. A
+# directive line of shellcheck above does not count as a reason.
+sc2016_without_reason() {
+    awk '
+        FNR == 1 { prev = "" }
+        /^[[:space:]]*#[[:space:]]*shellcheck disable=SC2016/ {
+            if ($0 !~ /SC2016[[:space:]]*#[[:space:]]*[^[:space:]]/ &&
+                (prev !~ /^[[:space:]]*#/ || prev ~ /shellcheck /))
+                print FILENAME ":" FNR
+        }
+        { prev = $0 }
+    ' "$@"
+}
+
+# grep_q_pipes <file>...
+# Prints each line that pipes printf or echo into grep -q, -m or -L.
+# In pipefail mode, shellcheck 0.12.0 reports it as SC2337.
+grep_q_pipes() {
+    grep -nE '(printf|echo)[^|]*\|[[:space:]]*grep[[:space:]]+-[A-Za-z]*[qmL]' "$@"
+}
+
+if WHY="$(check_actionlint "$WORKFLOW")"; then
+    pass "actionlint runs after shellcheck, with the pinned binary"
+else
+    fail "actionlint runs after shellcheck, with the pinned binary" "$WHY"
+fi
+
+# The files that the lint key and the workflows check. git ls-files keeps
+# out node_modules and the files that .gitignore names.
+LINT_FILES=()
+while IFS= read -r f; do
+    LINT_FILES+=("$REAL_REPO/$f")
+done < <(git -C "$REAL_REPO" ls-files -- 'plugins/flow/bin/*' 'plugins/flow/hooks/*.sh' \
+    'plugins/flow/templates/*.sh' 'tests/*.sh' '.github/scripts/*.sh' '.github/workflows/*.yml')
+
+# The pipefail files where shellcheck 0.12.0 found SC2337 (issue #221).
+# A workflow run block always runs in pipefail mode.
+PIPEFAIL_FILES=()
+for f in plugins/flow/bin/flow-release-hotfix plugins/flow/bin/flow-release-milestone \
+    plugins/flow/hooks/guard-private-paths.sh .github/scripts/check-action-pins.sh \
+    .github/scripts/package-skills.sh .github/scripts/upstream-sync.sh \
+    .github/workflows/claude-review.yml .github/workflows/claude.yml \
+    .github/workflows/dependabot-automerge.yml; do
+    PIPEFAIL_FILES+=("$REAL_REPO/$f")
+done
+
+if [ "${#LINT_FILES[@]}" -eq 0 ]; then
+    fail "git ls-files lists the lint files"
+else
+    WHY="$(sc2016_without_reason "${LINT_FILES[@]}")"
+    if [ -z "$WHY" ]; then
+        pass "each shellcheck disable=SC2016 has a reason"
+    else
+        fail "each shellcheck disable=SC2016 has a reason" "$WHY"
+    fi
+    WHY="$(grep_q_pipes "${PIPEFAIL_FILES[@]}")"
+    if [ -z "$WHY" ]; then
+        pass "no printf or echo pipe into grep -q (SC2337)"
+    else
+        fail "no printf or echo pipe into grep -q (SC2337)" "$WHY"
+    fi
+fi
+
+# CLAUDE.md names the pinned version in its Lint rule.
+CLAUDE_MD="$REAL_REPO/CLAUDE.md"
+PIN="$(cat "$TMPROOT/real/version" 2>/dev/null)"
+if [ -n "$PIN" ] && grep -qF "Use shellcheck $PIN," "$CLAUDE_MD"; then
+    pass "CLAUDE.md names shellcheck $PIN"
+else
+    fail "CLAUDE.md names shellcheck $PIN" "$(grep -n 'Use shellcheck' "$CLAUDE_MD")"
+fi
+
 # --- Negative controls: each changed copy must fail -----------------------
 # expect_broken <label> <workflow> <readme>
 expect_broken() {
@@ -109,10 +222,10 @@ expect_broken() {
 CTL="$TMPROOT/copies"
 mkdir -p "$CTL"
 
-sed 's/shellcheck 0\.11\.0/shellcheck 0.10.0/' "$README" > "$CTL/readme-old.md"
+sed -E 's/shellcheck [0-9]+\.[0-9]+\.[0-9]+/shellcheck 0.10.0/' "$README" > "$CTL/readme-old.md"
 expect_broken "README names another version" "$WORKFLOW" "$CTL/readme-old.md"
 
-sed 's/SHELLCHECK_VERSION: 0\.11\.0/SHELLCHECK_VERSION: 0.10.0/' "$WORKFLOW" > "$CTL/wf-version.yml"
+sed -E 's/SHELLCHECK_VERSION: [0-9]+\.[0-9]+\.[0-9]+/SHELLCHECK_VERSION: 0.10.0/' "$WORKFLOW" > "$CTL/wf-version.yml"
 expect_broken "workflow pins another version" "$CTL/wf-version.yml" "$README"
 
 sed 's/\(SHELLCHECK_SHA256: \).*/\1abc123/' "$WORKFLOW" > "$CTL/wf-sha.yml"
@@ -129,8 +242,80 @@ expect_broken "bare shellcheck from PATH" "$CTL/wf-path.yml" "$README"
 sed 's#^\( *\)shellcheck=.*#\1shellcheck="$(command -v shellcheck)"#' "$WORKFLOW" > "$CTL/wf-lookup.yml"
 expect_broken "shellcheck= from a PATH lookup" "$CTL/wf-lookup.yml" "$README"
 
+# expect_actionlint_broken <label> <workflow>
+expect_actionlint_broken() {
+    local out
+    if out="$(check_actionlint "$2")"; then
+        fail "control: $1 fails the actionlint check"
+    else
+        pass "control: $1 fails the actionlint check ($out)"
+    fi
+}
+
+# shellcheck disable=SC2016 # the sed pattern holds a literal $
+sed 's/ -shellcheck "\$SHELLCHECK_BIN"//' "$WORKFLOW" > "$CTL/wf-al-path.yml"
+expect_actionlint_broken "actionlint with no -shellcheck" "$CTL/wf-al-path.yml"
+
+sed '/SHELLCHECK_BIN:?/d' "$WORKFLOW" > "$CTL/wf-al-guard.yml"
+expect_actionlint_broken "no empty-value guard" "$CTL/wf-al-guard.yml"
+
+# shellcheck disable=SC2016 # the sed pattern holds a literal $
+sed '/SHELLCHECK_BIN=\$shellcheck/d' "$WORKFLOW" > "$CTL/wf-al-env.yml"
+expect_actionlint_broken "no SHELLCHECK_BIN in GITHUB_ENV" "$CTL/wf-al-env.yml"
+
+ruby -ryaml -e '
+    doc = YAML.safe_load(File.read(ARGV[0]))
+    doc["jobs"].each_value do |j|
+      st = j["steps"] || []
+      sc = st.index { |s| s["name"] == "shellcheck" }
+      al = st.index { |s| s["name"] == "actionlint" }
+      st[sc], st[al] = st[al], st[sc] if sc && al
+    end
+    File.write(ARGV[1], doc.to_yaml)
+' "$WORKFLOW" "$CTL/wf-al-order.yml"
+expect_actionlint_broken "actionlint before shellcheck" "$CTL/wf-al-order.yml"
+
+# shellcheck disable=SC2016 # the fixture text is literal shell
+printf '%s\n' '# shellcheck disable=SC2016' 'echo '"'"'$x'"'"'' > "$CTL/no-reason.sh"
+# shellcheck disable=SC2016 # the fixture text is literal shell
+printf '%s\n' 'x=1' '# shellcheck disable=SC2016 #' 'echo '"'"'$x'"'"'' > "$CTL/empty-reason.sh"
+# shellcheck disable=SC2016 # the fixture text is literal shell
+printf '%s\n' '# shellcheck disable=SC2034' '# shellcheck disable=SC2016' 'echo '"'"'$x'"'"'' > "$CTL/directive-above.sh"
+for f in no-reason.sh empty-reason.sh directive-above.sh; do
+    if [ -n "$(sc2016_without_reason "$CTL/$f")" ]; then
+        pass "control: $f fails the SC2016 reason check"
+    else
+        fail "control: $f fails the SC2016 reason check"
+    fi
+done
+# shellcheck disable=SC2016 # the fixture text is literal shell
+printf '%s\n' '# the awk program is literal' '# shellcheck disable=SC2016' 'echo '"'"'$x'"'"'' \
+    '# shellcheck disable=SC2016 # the jq program is literal' 'echo '"'"'$y'"'"'' > "$CTL/with-reason.sh"
+if [ -z "$(sc2016_without_reason "$CTL/with-reason.sh")" ]; then
+    pass "control: with-reason.sh passes the SC2016 reason check"
+else
+    fail "control: with-reason.sh passes the SC2016 reason check"
+fi
+
+# shellcheck disable=SC2016 # the fixture text is literal shell
+printf '%s\n' 'if printf '"'"'%s'"'"' "$x" | grep -qE '"'"'^a$'"'"'; then :; fi' \
+    'echo "$y" | grep -q b || true' > "$CTL/pipes.sh"
+if [ "$(grep_q_pipes "$CTL/pipes.sh" | wc -l | tr -d ' ')" = "2" ]; then
+    pass "control: pipes.sh has 2 pipes into grep -q"
+else
+    fail "control: pipes.sh has 2 pipes into grep -q" "$(grep_q_pipes "$CTL/pipes.sh")"
+fi
+# shellcheck disable=SC2016 # the fixture text is literal shell
+printf '%s\n' 'if grep -qE '"'"'^a$'"'"' <<< "$x"; then :; fi' > "$CTL/herestring.sh"
+if [ -z "$(grep_q_pipes "$CTL/herestring.sh")" ]; then
+    pass "control: herestring.sh has no pipe into grep -q"
+else
+    fail "control: herestring.sh has no pipe into grep -q"
+fi
+
 # A control that changed nothing would prove nothing: the sed edits must differ.
-for f in wf-version.yml wf-sha.yml wf-nosum.yml wf-path.yml wf-lookup.yml; do
+for f in wf-version.yml wf-sha.yml wf-nosum.yml wf-path.yml wf-lookup.yml \
+    wf-al-path.yml wf-al-guard.yml wf-al-env.yml wf-al-order.yml; do
     if cmp -s "$WORKFLOW" "$CTL/$f"; then
         fail "control copy $f differs from the workflow"
     fi

@@ -54,7 +54,7 @@ moved=""
 while IFS=$'\t' read -r name repo old; do
     branch="$(gh api "repos/${repo}" --jq .default_branch)"
     new="$(gh api "repos/${repo}/commits/${branch}" --jq .sha)"
-    if ! printf '%s' "$new" | grep -qE '^[0-9a-f]{40}$'; then
+    if ! grep -qE '^[0-9a-f]{40}$' <<< "$new"; then
         echo "upstream-sync: ${repo}: '${new}' is not a full commit SHA." >&2
         exit 1
     fi

@@ -415,7 +415,6 @@ cp -R "$TEMPLATES_DIR" "$TMPROOT/tpl-main"
 cp -R "$TEMPLATES_DIR" "$TMPROOT/tpl-sha"
 first="$(grep -rlE --include='*.yml' 'uses:[[:space:]]+unibrain1/devkit/' "$TMPROOT/tpl-main" | sort | head -1)"
 # Change the first devkit line to @main.
-# shellcheck disable=SC2016 # Ruby code, no shell expansion
 ruby -e 'f=ARGV[0]; t=File.read(f); done=false
 t=t.each_line.map{|l| if !done && l =~ /uses:\s+unibrain1\/devkit\//; done=true; l.sub(/@[0-9a-f]{40} # v\S+/, "@main"); else l; end}.join
 File.write(f,t)' "$first"
