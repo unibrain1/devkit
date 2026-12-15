@@ -33,7 +33,7 @@ TMPROOT="$(mktemp -d)" || exit 1
 PRECOMMIT="$BASELINE_DIR/.pre-commit-config.yaml"
 WF="$BASELINE_DIR/.github/workflows"
 DEPENDABOT="$BASELINE_DIR/.github/dependabot.yml"
-CALLERS="claude-code-review.yml claude.yml secrets-scan.yml"
+CALLERS="claude-code-review.yml claude.yml dependabot-automerge.yml secrets-scan.yml"
 
 # --- Ruby helpers ------------------------------------------------------
 # y2j.rb <file>: YAML to JSON. Ruby (YAML 1.1) reads the key `on` as true,
@@ -87,16 +87,17 @@ y2j() { ruby "$TMPROOT/y2j.rb" "$1" 2>/dev/null; }
 want_files=".github/dependabot.yml
 .github/workflows/claude-code-review.yml
 .github/workflows/claude.yml
+.github/workflows/dependabot-automerge.yml
 .github/workflows/secrets-scan.yml
 .pre-commit-config.yaml"
 got_files="$(cd "$BASELINE_DIR" 2>/dev/null && find . -type f ! -name .DS_Store | sed 's|^\./||' | LC_ALL=C sort)"
 if [ "$got_files" = "$want_files" ]; then
-    pass "baseline has exactly the five files"
+    pass "baseline has exactly the six files"
 else
-    fail "baseline has exactly the five files" "got: $(printf '%s' "$got_files" | tr '\n' ' ')"
+    fail "baseline has exactly the six files" "got: $(printf '%s' "$got_files" | tr '\n' ' ')"
     harness_report
 fi
-ALL_FILES="$PRECOMMIT $DEPENDABOT $WF/claude-code-review.yml $WF/claude.yml $WF/secrets-scan.yml"
+ALL_FILES="$PRECOMMIT $DEPENDABOT $WF/claude-code-review.yml $WF/claude.yml $WF/dependabot-automerge.yml $WF/secrets-scan.yml"
 
 # --- A3: YAML parses ---------------------------------------------------
 printf 'a: [1, 2\nb: : :\n' > "$TMPROOT/broken.yml"
@@ -221,6 +222,17 @@ for name in $CALLERS; do
     else
         fail "$name: uses unibrain1/devkit/.github/workflows/$reusable@<sha>" "uses: $uses"
     fi
+    # The job ID makes the check name that the docs and the merge gate use.
+    case "$name" in
+        dependabot-automerge.yml)
+            jid="$(printf '%s' "$CJ" | jq -r '.jobs | keys | join(",")')"
+            if [ "$jid" = "dependabot-automerge" ]; then
+                pass "$name: the job ID is dependabot-automerge"
+            else
+                fail "$name: the job ID is dependabot-automerge" "job IDs: $jid"
+            fi
+            ;;
+    esac
     # The caller passes only the inputs and secrets that the reusable
     # workflow declares, and grants each permission that it asks for.
     if ! RJ="$(y2j "$REAL_REPO/.github/workflows/$reusable")"; then
@@ -339,10 +351,10 @@ else
     fail "check-action-pins.sh is executable" "$PIN_CHECK"
 fi
 nuses="$(cat "$WF"/*.yml | grep -Ec '^[[:space:]]*(-[[:space:]]+)?uses:')"
-if [ "$nuses" = "3" ]; then
-    pass "the workflow folder has three uses: lines"
+if [ "$nuses" = "4" ]; then
+    pass "the workflow folder has four uses: lines"
 else
-    fail "the workflow folder has three uses: lines" "count: $nuses"
+    fail "the workflow folder has four uses: lines" "count: $nuses"
 fi
 
 # --- A14: whitespace and final newline ---------------------------------

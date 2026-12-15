@@ -39,7 +39,10 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
 ## Rules
 
 - **Merge:** each PR waits for the owner's approval in chat, also when all
-  checks pass.
+  checks pass. One exception: `dependabot-automerge.yml` merges a Dependabot
+  PR (patch, minor, or any `github-actions` update) after the required checks
+  pass. It never merges an update of `unibrain1/devkit`. A person merges that
+  PR at a milestone boundary.
 - **No project facts in flow.** A project command, path, or name comes from
   `.claude/project.md`. A new key needs [docs/project-md.md](docs/project-md.md)
   and `KNOWN_KEYS` in `flow-project-check` in the same PR.
