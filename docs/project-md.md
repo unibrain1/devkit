@@ -62,17 +62,21 @@ other exceptions. Else git does not see the file.
 
 - A pass prints one line: `PASS <key> (<N>s): <last output line> - log:
   <path>`.
+- A pass with no output prints `(no output)` in place of the last line.
 - A fail prints `FAIL <key> (exit <code>, <N>s) - log: <path>`. Then it
-  prints up to 40 failure lines. If no line matches, it prints the last 40
-  lines of the log.
+  prints up to 40 log lines that match `fail`, `error`, `not ok`, `✗`, or
+  `✘` (any case). If more match, the line `... N more lines in the log`
+  follows. Then it prints `--- last 5 lines of the log ---` and the last 5
+  log lines. If no line matches, it prints the last 40 lines of the log.
 - The log file holds the full output. Open it only when the summary is not
   enough.
 - Exit code 0 or the exit code of the command: the script passes it
   through. A command that exits 10 gives 1, so it is not read as an absent
   `test_quick`. The FAIL line shows the real exit code.
-- Exit code 2: a usage error, no `project.md`, an empty value, a log folder that cannot be
-  made, or an absent key that is needed (`test`, `lint`). If the command itself exits 2, the script also
-  gives 2. Read the message to tell the two apart.
+- Exit code 2: a usage error, not in a git repo, no `project.md`, an
+  absent key that is needed (`test`, `lint`), an empty value, or a log
+  folder that cannot be made. If the command itself exits 2, the script also
+  gives 2. Read the message or the FAIL line to tell the two apart.
 - Exit code 10: `test_quick` is absent. Run `flow-run-key test` instead.
 
 ## Missing keys

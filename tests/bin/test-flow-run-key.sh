@@ -78,7 +78,7 @@ check "absent test: exit 2" "$((CODE == 2 ? 0 : 1))"
 has "$ERR" "absent"
 check "absent test: the message says the key is absent" "$?"
 run_key lint
-check "absent lint: exit 2" "$((CODE == 2 ? 0 : 1))"
+check "absent lint: exit 2 and the message" "$(is_err 2 "absent" && echo 0 || echo 1)"
 run_key test_quick
 check "absent test_quick: exit 10" "$((CODE == 10 ? 0 : 1))"
 if [ -z "$OUT" ]; then
@@ -89,7 +89,13 @@ fi
 
 rm -rf "$REPO/.claude"
 run_key test
-check "no project.md: exit 2" "$((CODE == 2 ? 0 : 1))"
+check "no project.md: exit 2 and the message" "$(is_err 2 "missing" && echo 0 || echo 1)"
+
+mkdir -p "$TMPROOT/outside"
+(cd "$TMPROOT/outside" && "$SCRIPT" test >/dev/null 2>"$TMPROOT/err")
+CODE=$?
+ERR="$(cat "$TMPROOT/err")"
+check "not in a git repo: exit 2" "$((CODE == 2 ? 0 : 1))"
 
 # --- A pass ----------------------------------------------------------------
 
@@ -160,8 +166,13 @@ run_key test
 check "NUL byte in the log: the failure line is printed" "$(has "$OUT" "error here" && echo 0 || echo 1)"
 
 project_md_write "$REPO" 'test: `printf "abc\377\376\n"`'
-run_key test
+LC_ALL=en_US.UTF-8 run_key test
 check "invalid bytes in the last line: PASS, no cut error" "$((CODE == 0 && ${#ERR} == 0 ? 0 : 1))"
+check "invalid bytes in the last line: the PASS line is printed" "$(has "$OUT" "PASS test" && echo 0 || echo 1)"
+
+project_md_write "$REPO" 'test: `printf "a\0b\nlast line\n"`'
+run_key test
+check "NUL byte in a passing log: the last line is printed" "$(has "$OUT" "last line" && echo 0 || echo 1)"
 
 project_md_write "$REPO" 'test: `true`'
 OUT="$(TMPDIR="$TMPROOT/nonexistent" "$SCRIPT" test 2>"$TMPROOT/err")"
@@ -172,7 +183,7 @@ check "log folder cannot be made: exit 2 and a message" "$((CODE == 2 && ${#ERR}
 # --- A fail: failure lines and the log path --------------------------------
 
 project_md_write "$REPO" \
-    'test: `echo ok1; echo ok2; echo ok3; echo "FAIL: foo" >&2; exit 1`'
+    'test: `echo ok1; for i in 1 2 3 4 5 6; do echo fill; done; echo "FAIL: foo" >&2; exit 1`'
 run_key test
 check "fail: exit 1" "$((CODE == 1 ? 0 : 1))"
 if [[ "$(printf '%s' "$OUT" | head -n 1)" == FAIL\ test\ \(exit\ 1,* ]]; then
@@ -213,17 +224,24 @@ fi
 project_md_write "$REPO" 'test: `for i in $(seq 1 60); do echo "error $i"; done; exit 1`'
 run_key test
 check "cap: exit 1" "$((CODE == 1 ? 0 : 1))"
-if [ "$(printf '%s\n' "$OUT" | grep -c '^error ')" -eq 40 ]; then
+if [ "$(printf '%s\n' "$OUT" | sed '/^--- last 5/,$d' | grep -c '^error ')" -eq 40 ]; then
     pass "cap: 40 matching lines"
 else
     fail "cap: 40 matching lines" "stdout: [$OUT]"
 fi
 has "$OUT" "... 20 more lines in the log"
 check "cap: the line that counts the rest" "$?"
+has "$OUT" "--- last 5 lines of the log ---"
+check "cap: the last 5 lines follow the matches" "$?"
+if [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "error 60" ]; then
+    pass "cap: the last line is the last log line"
+else
+    fail "cap: the last line is the last log line" "stdout: [$OUT]"
+fi
 
 # --- Failure patterns, boundary, missing command ---------------------------
 
-project_md_write "$REPO" 'test: `echo "ok 1"; echo "not ok 2 - x"; echo "✗ y"; echo "✘ z"; exit 1`'
+project_md_write "$REPO" 'test: `echo "ok 1"; echo "not ok 2 - x"; echo "✗ y"; echo "✘ z"; for i in 1 2 3 4 5 6; do echo fill; done; exit 1`'
 run_key test
 for pat in "not ok 2 - x" "✗ y" "✘ z"; do
     check "pattern: the line '$pat' is printed" "$(has "$OUT" "$pat" && echo 0 || echo 1)"
@@ -264,6 +282,28 @@ for f in plugins/flow/commands/execute-plan.md plugins/flow/commands/review-pr.m
         pass "$f names flow-run-key"
     else
         fail "$f names flow-run-key"
+    fi
+done
+
+# The old wording says to run the raw command. Each call site must drop it.
+OLD_PHRASES=('run `test_quick` if the key exists' 'the `test_quick` command (or `test`' 'the `test_quick` key if it' 'Report the real output' 'The `lint` and `test` commands run locally')
+for f in plugins/flow/commands/execute-plan.md plugins/flow/commands/review-pr.md \
+    plugins/flow/agents/senior-test-engineer.md plugins/flow/agents/senior-architect.md \
+    plugins/flow/agents/code-simplifier.md plugins/flow/agents/software-developer.md \
+    plugins/flow/skills/workflow/references/build.md plugins/flow/skills/workflow/references/review.md; do
+    for phrase in "${OLD_PHRASES[@]}"; do
+        if grep -qF -- "$phrase" "$REAL_REPO/$f"; then
+            fail "$f has no old wording: $phrase"
+        else
+            pass "$f has no old wording: $phrase"
+        fi
+    done
+done
+for phrase in "flow-run-key test_quick" "flow-run-key lint"; do
+    if [ "$(grep -c -F -- "$phrase" "$REAL_REPO/plugins/flow/commands/execute-plan.md")" -ge 2 ]; then
+        pass "execute-plan.md has at least 2 lines with: $phrase"
+    else
+        fail "execute-plan.md has at least 2 lines with: $phrase"
     fi
 done
 

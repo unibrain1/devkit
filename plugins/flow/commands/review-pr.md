@@ -54,7 +54,8 @@ for each command. The default timeout is too short.
    `flow-run-key lint`. Open the log only when the summary is not enough. Add "verify: no key in .claude/project.md" to the skipped list.
 
 A non-zero exit from any command is Blocking. A suite that exits 0 but ran no
-tests is also a failure. Read the last output line in the PASS line. An unreachable
+tests is also a failure. Read the last output line in the PASS line. If it
+shows no test count, open the log. An unreachable
 database or a skipped test can exit 0. A command that cannot start (for
 example, a stopped service) is Blocking. Report its message verbatim. Never
 call the review clean because the suite could not start.

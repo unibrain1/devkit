@@ -10,23 +10,30 @@
 #
 # Output (stdout):
 #   Pass  One line: PASS <key> (<N>s): <last output line> - log: <path>
-#         The last output line shows a run that passed but ran no test.
-#   Fail  The line FAIL <key> (exit <code>, <N>s) - log: <path>, then the log
-#         lines that match fail, error, or not ok (at most 40). If no line
-#         matches, the last 40 lines of the log.
+#         The last output line can show a run that passed but ran no test.
+#         A pass with no output shows "(no output)".
+#   Fail  The line FAIL <key> (exit <code>, <N>s) - log: <path>. Then the log
+#         lines that match fail, error, not ok, or the marks of a failed
+#         check (any case). At most 40 lines print. If more match, the line
+#         "... N more lines in the log" follows. Then the line
+#         "--- last 5 lines of the log ---" and the last 5 log lines, because
+#         a noise match such as "0 errors" can hide the real cause. If no
+#         line matches, the last 40 lines of the log print instead.
 #
 # The command runs with "bash -c" from the repo root. Its output (stdout and
 # stderr) goes to <log dir>/<key>.log. The log dir is a new folder under
-# $TMPDIR (default /tmp).
+# $TMPDIR (default /tmp). The script does not remove it. The system cleans
+# $TMPDIR.
 #
 # Exit codes:
 #   0..n  The exit code of the command. A command that exits 2 also gives 2.
-#         Read the message to tell it from the codes below. A command that
-#         exits 10 gives 1, so it is not read as an absent test_quick. The
-#         FAIL line shows the real exit code.
-#   2     Usage error, not in a git repo, .claude/project.md is missing, the
-#         key test or lint is absent, or the value of the key is empty. Also
-#         the log folder cannot be made.
+#         Read the stderr message, or the FAIL line, to tell it from a usage
+#         or key error. A command that exits 10 gives 1, so a caller does not
+#         read it as an absent test_quick. The FAIL line shows the real exit
+#         code.
+#   2     One of these: a usage error, not in a git repo, a missing
+#         .claude/project.md, an absent key test or lint, an empty key
+#         value, or a log folder that cannot be made.
 #   10    The key test_quick is absent. It is optional. The caller runs
 #         "flow-run-key test" instead.
 
@@ -81,7 +88,7 @@ code=0
 elapsed=$((SECONDS - start))
 
 if [ "$code" -eq 0 ]; then
-    last="$(grep -v '^[[:space:]]*$' "$log" | tail -n 1 | LC_ALL=C cut -c 1-200 || true)"
+    last="$(grep -a -v '^[[:space:]]*$' "$log" | tail -n 1 | LC_ALL=C cut -c 1-200 || true)"
     [ -n "$last" ] || last="(no output)"
     printf 'PASS %s (%ss): %s - log: %s\n' "$key" "$elapsed" "$last" "$log"
     exit 0
@@ -95,6 +102,8 @@ if [ "${matches:-0}" -gt 0 ]; then
     if [ "$matches" -gt "$max_lines" ]; then
         printf '... %s more lines in the log\n' "$((matches - max_lines))"
     fi
+    printf -- '--- last 5 lines of the log ---\n'
+    tail -n 5 "$log"
 else
     tail -n "$max_lines" "$log"
 fi
