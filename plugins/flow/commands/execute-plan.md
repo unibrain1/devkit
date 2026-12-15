@@ -373,8 +373,8 @@ code for reuse, simplification, and efficiency. Run it before Step 7, so the
 reviewers see the simplified code and the Step 7 fingerprint matches at
 hand-off.
 
-After the skill returns, run `flow-run-key test_quick` again (if it exits 10, run
-`flow-run-key test`), with the Bash tool `timeout: 600000`. If a test fails, fix
+After the skill returns, run `flow-run-key test_quick` again (if it exits 10,
+run `flow-run-key test`), with the Bash tool `timeout: 600000`. If a test fails, fix
 the simplification or revert it. If the skill edited a file that the plan
 does not list, revert that edit (Step 5, "Deviation rule").
 

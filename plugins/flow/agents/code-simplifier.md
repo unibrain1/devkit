@@ -57,7 +57,8 @@ Add no unrelated cleanup.
 3. Apply the refinements.
 4. Check the change. Diff the simplification. Run the project's tests with
    `flow-run-key test_quick`. If it exits 10, run `flow-run-key test`. Open
-   the log only when the summary is not enough. Check that behaviour is the same.
+   the log only when the summary is not enough. Check that behaviour is the
+   same.
 5. Stop. Do not look for more to change.
 
 ## What to Leave Alone

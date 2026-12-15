@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Tests for plugins/flow/bin/flow-run-key: the summary on a pass, the failure
 # lines on a fail, the exit codes, and the log file.
