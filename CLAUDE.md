@@ -16,6 +16,7 @@ Design: [docs/design.html](docs/design.html).
 | `plugins/brain/` | The `brain` plugin (user scope): `/brain:wrap`, `/brain:pickup`, `/brain:tidy` in `commands/`. `skills/` holds the skills for the Claude apps too. `baalda-vault/references/` is the one copy of the wrap, pick up, tidy, lock, header, and doc ID rules. The commands read them from the plugin folder |
 | `.github/workflows/` | Reusable CI and devkit's own CI: [docs/ci-workflows.md](docs/ci-workflows.md) |
 | `templates/` | `settings.json` for a project repo |
+| `scripts/` | Owner tools that do not ship: [docs/session-overhead.md](docs/session-overhead.md) |
 | `tests/` | Hermetic bash tests. `commands/` tests command text, `workflows/` tests workflows |
 
 ## Session start
@@ -26,7 +27,8 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
 
 ## Tests and lint
 
-- Tests: `bash tests/run.sh`. Needs `jq` and Ruby with `yaml` and `json`.
+- Tests: `bash tests/run.sh`. Needs `jq`, Python 3, and Ruby with
+  `yaml` and `json`.
   The runner runs test files in parallel. `TESTS_JOBS=N` sets the job count
   (default: CPU count, at most 8). Use `TESTS_JOBS=1` to run the files one at
   a time when you debug a failure.
