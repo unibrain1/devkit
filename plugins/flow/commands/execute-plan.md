@@ -362,9 +362,12 @@ name without `milestone/` (`milestone/v2.17.0` → `v2.17.0`). Update the file
 that the `release_notes` key names, with `{version}` replaced by the version.
 If the file does not exist yet, ask the user for the release notes template
 as plain text. Then create the file from it. Add this issue's changes to the
-right section and keep it cumulative. Keep the entry brief: at most one entry
-for this issue in the sections for user-visible or admin-visible changes, one
-sentence of at most 20 words. A change with no visible effect gets none.
+right section and keep it cumulative. Keep the `WIP:` prefix on the "Issues
+Resolved" entry of this issue. Do not remove it, and do not change the entry.
+`/flow:ship-issue` removes the prefix after the merge. The prefix tells a
+planned issue from a merged issue. Keep the changelog entry brief: at most
+one entry for this issue in the sections for user-visible or admin-visible
+changes, one sentence of at most 20 words. A change with no visible effect gets none.
 
 ### Step 6.8: Simplify Pass (on request only)
 
