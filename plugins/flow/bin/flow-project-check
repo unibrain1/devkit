@@ -35,7 +35,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/plugin-fix.sh"
 
 # Keep in step with docs/project-md.md.
-KNOWN_KEYS="test test_quick lint format verify deploy deploy_on standards plans release_notes ledger private_paths milestone_setup issue_checks milestone_checks release_checks required_checks release vault"
+KNOWN_KEYS="family test test_quick lint verify deploy deploy_on standards plans release_notes ledger private_paths milestone_setup issue_checks milestone_checks release_checks required_checks release"
 # The values that deploy_on accepts. Keep in step with docs/board-contract.md
 # and the deploy_on row of docs/project-md.md. A test checks both.
 DEPLOY_ON_VALUES="merge image push"
