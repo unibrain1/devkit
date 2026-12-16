@@ -64,9 +64,10 @@ item off.
 
 Create one task for each step: locate and validate the plan file,
 re-verify the checklist, execute the remaining items, run the test,
-issue-check and ledger steps, update release notes, run the simplify pass,
-run the review round and record the fingerprint, confirm the checklist, hand
-off. Set each task `in_progress`, then `completed`.
+issue-check and ledger steps, update release notes, run the review round and
+record the fingerprint, confirm the checklist, hand off. Add a task for the
+simplify pass only when the user asked for it. Set each task `in_progress`,
+then `completed`.
 
 ## Workflow
 
@@ -366,7 +367,10 @@ right section and keep it cumulative. Keep the entry brief: at most one entry
 for this issue in the sections for user-visible or admin-visible changes, one
 sentence of at most 20 words. A change with no visible effect gets none.
 
-### Step 6.8: Simplify Pass
+### Step 6.8: Simplify Pass (on request only)
+
+Run this step only when the user asked for the simplify pass in this
+conversation. Otherwise go to Step 7. Do not list this step as skipped.
 
 Invoke the `simplify` skill through the Skill tool. It edits the changed
 code for reuse, simplification, and efficiency. Run it before Step 7, so the
@@ -378,22 +382,41 @@ run `flow-run-key test`), with the Bash tool `timeout: 600000`. If a test fails,
 the simplification or revert it. If the skill edited a file that the plan
 does not list, revert that edit (Step 5, "Deviation rule").
 
-### Step 7: The single review round — all reviewers, in parallel, before the push
+### Step 7: The single review round — in parallel, before the push
 
-**Launch every applicable reviewer at once, against the same code.** Do not
+**Launch every reviewer of the round at once, against the same code.** Do not
 run them in sequence, and do not spread them across the push.
 
-If the diff has no executable code (command text, docs, comments and tests
-only), run only `flow:code-reviewer`. Add `flow:comment-analyzer` when
-comments changed. If the diff has executable code, run all lanes below that
-apply:
+**Size the round.** Run `flow-review-fingerprint --size <base-ref>` (the base
+ref from Step 6.4). Read the `review:` and `security:` lines. If the script
+exits non-zero, treat the diff as `full` and tell the user why. The script
+holds the size limit and counts the lines. The rule is in the `flow:workflow`
+skill, `references/review.md`, "One review round".
+
+**The security rule, at both sizes.** Run `flow:security-reviewer` when one of
+these is true:
+
+- `security: yes`.
+- The plan's Database & Security Considerations section names a real concern.
+- You see a change to forms, database queries, or auth.
+
+`security: no` never stops the reviewer.
+
+**`review: small`** — run at most 3 lanes, only lanes that apply, in this
+order. A lane applies by the "When to run" column of `/flow:review-pr`, Step 3:
+
+1. `flow:code-reviewer`. Give it the acceptance criteria of every issue in the
+   plan. Tell it to report each criterion that is missing or partly done.
+2. `flow:security-reviewer`, by the security rule.
+3. Fill the other places with `flow:silent-failure-hunter`,
+   `flow:pr-test-analyzer`, and `flow:comment-analyzer`, in this order.
+
+**`review: full`** — run all lanes below that apply:
 
 - **`flow:senior-architect`** — the complete diff: architecture fit, code
   quality, standards adherence, documentation completeness. Pass
   `model: "opus"` for Large-tier plans only.
-- **`flow:security-reviewer`** — if the plan's Database & Security
-  Considerations section is non-empty, or any changed file touches forms,
-  database queries, or auth.
+- **`flow:security-reviewer`** — by the security rule.
 - **`flow:code-reviewer`** — conformance with CLAUDE.md, the `standards`
   files, and the project's `.claude/rules/`.
 - **`flow:pr-test-analyzer`** — coverage of the plan's acceptance criteria.
@@ -412,9 +435,10 @@ apply:
   `/flow:review-pr` ("Step 4.5" there) with it, so the lane matches the
   `/flow:review-pr` `comments` lane.
 
-They run **here**, before the push. Four of them are also `/flow:review-pr`
-lanes: `flow:code-reviewer`, `flow:silent-failure-hunter`,
-`flow:comment-analyzer` and `flow:pr-test-analyzer`.
+They run **here**, before the push. Five of them are also `/flow:review-pr`
+lanes: `flow:code-reviewer`, `flow:security-reviewer`,
+`flow:silent-failure-hunter`, `flow:comment-analyzer` and
+`flow:pr-test-analyzer`.
 
 **Do not give reviewers the plan file's rationale as established fact.** The
 plan, commit messages, and comments from this session encode this session's
@@ -467,16 +491,18 @@ triages round two's findings. If a third round is needed, stop. Read `${CLAUDE_P
 Mark the corresponding checklist items `[x]` once the round is clean.
 
 **Record the review fingerprint.** When the round is clean, run
-`flow-review-fingerprint <base-ref>` (the base ref from Step 6.4). Add one
-line to the plan file, below the Implementation Checklist. The fingerprint
-excludes the git-ignored plan file, so it still matches at hand-off:
+`flow-review-fingerprint --size <base-ref>` again, because a fix can change
+the hashes. Add two lines to the plan file, below the Implementation
+Checklist. Use the `fingerprint:` hash and the `code-fingerprint:` hash. The
+fingerprint excludes the git-ignored plan file, so it still matches at
+hand-off:
 
 ```text
-Review fingerprint: <hash> — clean lanes: code-reviewer, silent-failure-hunter, comment-analyzer, pr-test-analyzer
+Review fingerprint: <fingerprint hash> — clean lanes: code-reviewer, security-reviewer
+Code fingerprint: <code-fingerprint hash>
 ```
 
-If the script exits 1, it found no base ref or no merge base. Do not record
-a fingerprint. Tell the user why. `/flow:review-pr` then runs all of its
+If the script exits non-zero, do not record a fingerprint. Tell the user why. `/flow:review-pr` then runs all of its
 lanes.
 
 Name each lane that qualifies, in this order:
@@ -484,6 +510,7 @@ Name each lane that qualifies, in this order:
 | Lane name | Ran in | `/flow:review-pr` aspect |
 | --- | --- | --- |
 | `code-reviewer` | Step 7 | `code` |
+| `security-reviewer` | Step 7 | `security` |
 | `silent-failure-hunter` | Step 7 | `errors` |
 | `comment-analyzer` | Step 7, with the `/flow:review-pr` comment fact-check | `comments` |
 | `pr-test-analyzer` | Step 7 | `tests` |
@@ -491,8 +518,10 @@ Name each lane that qualifies, in this order:
 Name a lane only when its last review saw the diff at this fingerprint and
 reported no Blocking finding. A lane that ran only in round one does not
 qualify when round two changed files. Do not name a lane that did not run.
-Name no other agent. `/flow:review-pr` skips the named lanes when the
-branch still has the same fingerprint.
+If a fix made a small diff `full`, run the `full` lanes that did not run, as
+part of round two, before you record the fingerprint. Name no other agent. Only
+`/flow:review-pr` stamps `spec`. `/flow:review-pr` skips the named lanes when
+the branch still has the same fingerprint.
 
 ### Step 8: Confirm Plan Completeness
 
@@ -538,9 +567,12 @@ leave its line in the ledger file.
 
 **Stale fingerprint.** If this step changed any tracked file (the work from
 `Do the work now`, a test that the red-first check fixed, or a ledger line
-deleted), delete the plan file's `Review fingerprint:` line. The Step 7 lanes
-did not see that change. A change to the plan file alone does not count,
-because the plan file is git-ignored.
+deleted), run `flow-review-fingerprint --size <base-ref>` again. If
+`code-fingerprint:` differs from the plan file's `Code fingerprint:` line,
+delete that line and the `Review fingerprint:` line. The Step 7 lanes did not
+see that change. After a text-only change, keep both lines, because the code
+fingerprint still matches. A change to the plan file alone does not count, because the plan
+file is git-ignored.
 
 Set the plan file's status line to `**Status:** Implemented — pending
 commit/PR`. This is the last edit before hand-off (Step 2 resumes from it).
@@ -560,10 +592,11 @@ which declares no `model:` (the `flow:workflow` skill, `SKILL.md`,
 so this text must name `/flow:review-pr`.
 
 `/flow:review-pr` must run after `/commit`. It reviews only committed
-history, so it stops when the working tree has uncommitted changes. It skips
-the lanes that the Step 7 fingerprint names, and stamps the fingerprint
-again when its own run is clean. `/flow:review-pr` then hands off to
-`/flow:commit-push-pr` as plain text.
+history, so it stops when the working tree has uncommitted changes. It runs
+no lane again on the same diff. After a text-only edit, it runs
+`flow:code-reviewer` and skips the other clean lanes. It stamps the
+fingerprint again when its own run is clean. `/flow:review-pr` then hands off
+to `/flow:commit-push-pr` as plain text.
 
 **For bug-fix plans** (the plan file has a Bug Escape Analysis section),
 remind the user to include the escape analysis in the PR description.
