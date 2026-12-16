@@ -28,7 +28,7 @@ The plan names the problem, the approach, the files, the tests, the data and sec
 - Not doing: a `## Not doing` section with at least one line. It lists the edge cases and nearby ideas that the plan refuses. No approval while the section is empty.
 - Risk flag: the header has `**Risk flag:** yes` or `**Risk flag:** no`. Set `yes` when the change touches auth, sessions, or permissions, a database migration, an API endpoint contract, or payments.
 - Classification values: when the change adds a classification (a status, a type, a set of codes), a `## Classification values` section lists each value and its action.
-- Risk flag review: `/flow:commit-push-pr` copies the flag into the PR body. `/flow:finish-issue` reads it. When the flag is `yes`, `unknown`, or missing, the user must answer `I reviewed the diff` before merge.
+- Risk flag review: `/flow:commit-push-pr` copies the flag into the PR body. `/flow:finish-issue` reads it. When the flag is `yes`, `unknown`, or missing, the merge question has the option `I reviewed the diff. Merge` in place of `Merge`. The user must pick it to merge.
 
 If the issue is in a combine group, `/flow:start-issue` asks whether to plan the combined scope. One branch, one plan, and one PR cover all the issues. The plan header records the choice.
 
@@ -65,7 +65,7 @@ An N/A item keeps its `[ ]` and ends with this form:
 
 `/flow:ship-issue` takes the issue from the push to the merge in one command. It marks the PR ready only after the merge approval, so a clean PR has one CI wait. It does the same checks as `/flow:finish-issue`.
 
-`/flow:finish-issue` runs these steps in order. It skips none: read the CI results (a red check stops it), run `issue_checks`, read the risk flag (see "Risk flag review"), ask `Merge` or `Stop`, and squash-merge only when the user answered `Merge` in the same run.
+`/flow:finish-issue` runs these steps in order. It skips none: read the CI results (a red check stops it), run `issue_checks`, read the risk flag (see "Risk flag review"), ask for the merge approval (`Merge` or `Stop`, with `I reviewed the diff. Merge` in place of `Merge` when the risk flag is not `no`), and squash-merge only on that merge answer in the same run.
 
 If the PR changes a CI review workflow file, the review cannot post before the merge. The command asks the user to choose `Proceed without the CI review` or `Stop`. Without that approval, the PR does not merge.
 

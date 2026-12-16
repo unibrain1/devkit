@@ -32,6 +32,7 @@ In this file, `<plans>` is the value of the `plans` key.
 > the plan approved until the answer is `Approve`. If the user changes the
 > subject or gives partial feedback, that is not approval. Ask again with
 > AskUserQuestion.
+> The answer `Approve and run /flow:execute-plan` is an approval too.
 >
 > **2. THIS COMMAND NEVER IMPLEMENTS, COMMITS, PUSHES, OR CREATES PRs.**
 > `/flow:start-issue` stops once the plan file is approved. Implementation is
@@ -666,19 +667,25 @@ After you write the file, present it for approval:
 1. Show the plan file's path and its content. ExitPlanMode in Step 8 is
    not the approval.
 2. Ask with AskUserQuestion: "Do you approve the plan for #ISSUE_NUMBER as
-   written in `<plans>/issues/issue-<NUMBER>-<slug>.md`?" The options are
-   `Approve` (the plan file is correct) and `Change it` (the user says
-   what to change). Do not ask in plain text. A plain-text question ends
-   the turn as done, not as waiting for the user, so a session monitor
-   does not show it.
+   written in `<plans>/issues/issue-<NUMBER>-<slug>.md`?" The options are:
+   - `Approve and run /flow:execute-plan` (Recommended) — the plan file is
+     correct. Step 10 starts the build.
+   - `Approve` — the plan file is correct. Step 10 stops.
+   - `Change it` — the user says what to change.
+
+   This one question is the approval and the hand-off. Step 10 asks no
+   question. Do not ask in plain text. A plain-text question ends the turn
+   as done, not as waiting for the user, so a session monitor does not
+   show it.
 
 **STOP. Do not mark the plan approved, and do not end this command's turn
-implying readiness for `/flow:execute-plan`, until the answer is `Approve`.**
-A response that changes the subject, asks a follow-up question, or provides
+implying readiness for `/flow:execute-plan`, until the answer is `Approve`
+or `Approve and run /flow:execute-plan`.** A response that changes the
+subject, asks a follow-up question, or provides
 partial feedback is NOT approval.
 
 On `Change it`, or a change request in `Other`, edit the plan file
-directly and show the change. After any answer that is not `Approve`,
+directly and show the change. After any answer that is not an approval,
 ask again with AskUserQuestion, with the same options. Do not describe
 the changes in chat without updating the file. The file is the artifact
 of record.
@@ -702,7 +709,7 @@ gh issue edit ISSUE_NUMBER -R <repo> --body-file <body-file>
 
 Then delete the `written at the plan gate` comment from the plan. Do not
 write the body file under `<plans>/issues/`: Step 2.5 reads each
-`issue-<NUMBER>-*.md` file there as a plan. Then stop.
+`issue-<NUMBER>-*.md` file there as a plan. Then go to Step 10.
 
 ### Step 10: Hand Off to /flow:execute-plan
 
@@ -711,12 +718,12 @@ is approved and saved at `<plans>/issues/issue-<NUMBER>-<slug>.md`. Do not
 recommend `/clear` or `/compact`: the next command works on the same issue
 (the `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands").
 
-Then ask via AskUserQuestion — "Plan approved. What next?" Options:
-`Run /flow:execute-plan now` (recommended), `Ask more questions / discuss the
-plan first`. If the user chooses the first, invoke `/flow:execute-plan` with
-the Skill tool. Both commands declare `model: opus`. For the discuss
-option, talk normally. Do not offer the menu again until the user asks
-what is next.
+Do not ask a question here. The Step 9 answer sets the next action:
+
+- **`Approve and run /flow:execute-plan`** — start `/flow:execute-plan` with
+  the Skill tool. Both commands declare `model: opus`.
+- **`Approve`** — stop. Tell the user, as plain text, that the next command
+  is `/flow:execute-plan <NUMBER>`.
 
 Do not implement anything. Do not update the issue or release notes, except
 to post acceptance criteria written at the plan gate (Step 9).
@@ -737,10 +744,9 @@ The Hard Constraints apply to every step, not only Step 9.
   the code. Do not ask the user. If it is a judgment call, a preference, or
   unclear scope, use AskUserQuestion. Never present something as settled
   without doing one of the two.
-- **Use AskUserQuestion** for every clarifying question. A hand-off menu is
-  allowed only when this command runs its "yes" option through the Skill
-  tool (Step 10). Advice to run `/clear` is plain text, never a menu
-  option.
+- **Use AskUserQuestion** for every clarifying question. The plan approval
+  (Step 9) is also the hand-off. Do not ask a separate hand-off question.
+  Advice to run `/clear` is plain text, never a menu option.
 - **A found issue never joins the current milestone.** It is sealed.
 
 ## Report
@@ -752,6 +758,6 @@ Skipped steps:
 - <step>: <reason>, for example "ledger items: no key in .claude/project.md"
 ```
 
-Write "Skipped steps: none" when no step skipped. Then state the next
-command (`/flow:execute-plan <NUMBER>`) and the hand-off rule from the
+Write "Skipped steps: none" when no step skipped. On `Approve`, state the
+next command (`/flow:execute-plan <NUMBER>`) and the hand-off rule from the
 `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands".
