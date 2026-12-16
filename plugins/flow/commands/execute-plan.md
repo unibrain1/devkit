@@ -597,8 +597,8 @@ which declares no `model:` (the `flow:workflow` skill, `SKILL.md`,
 "Hand-offs between commands"). The plugin `/commit` names no next step,
 so this text must name `/flow:review-pr`.
 
-`/flow:review-pr` must run after `/commit`. It reviews only committed
-history, so it stops when the working tree has uncommitted changes. It runs
+`/flow:review-pr` reviews only committed history. On an issue branch, it
+commits uncommitted changes with the `/commit` skill before it reviews. It runs
 no lane again on the same diff. After a text-only edit, it runs
 `flow:code-reviewer` and skips the other clean lanes. It stamps the
 fingerprint again when its own run is clean. `/flow:review-pr` then hands off

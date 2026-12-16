@@ -9,7 +9,7 @@ Design: [docs/design.html](docs/design.html).
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `devkit` marketplace: `flow`, and `asd-ste100` from upstream |
-| `plugins/flow/commands/` | The 17 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
+| `plugins/flow/commands/` | The 18 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
 | `plugins/flow/agents/`, `skills/` | 13 generic agents (stack rules stay in each project). Skills `workflow` and `hotfix` |
 | `plugins/flow/bin/`, `hooks/` | The `flow-*` scripts (on the command path in a session) and the hooks |
 | `plugins/flow/templates/` | `/flow:setup` files, `baseline/` ([docs/baseline.md](docs/baseline.md)), and the family templates ([docs/families.md](docs/families.md)) |

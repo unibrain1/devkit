@@ -36,7 +36,7 @@ If the issue is in a combine group, `/flow:start-issue` asks whether to plan the
 
 After approval, `/flow:execute-plan` checks the checklist, implements it, writes tests, runs `issue_checks`, updates the draft release notes (not for a hotfix), runs one review round, and sets the plan status to `Implemented — pending commit/PR`. Its steps are in the command file. Tests follow "Prove each test can fail" in the `senior-test-engineer` agent.
 
-`/flow:execute-plan` never commits, pushes, or opens a PR. It tells the user to type `/commit`, then `/flow:review-pr`. `/flow:review-pr` refuses uncommitted changes.
+`/flow:execute-plan` never commits, pushes, or opens a PR. It tells the user to type `/commit`, then `/flow:review-pr`. `/flow:review-pr` commits uncommitted changes on an issue branch before it reviews.
 
 ### Deviation
 
@@ -62,6 +62,8 @@ An N/A item keeps its `[ ]` and ends with this form:
 ```
 
 ## Merge an issue
+
+`/flow:ship-issue` takes the issue from the push to the merge in one command. It marks the PR ready only after the merge approval, so a clean PR has one CI wait. It does the same checks as `/flow:finish-issue`.
 
 `/flow:finish-issue` runs these steps in order. It skips none: read the CI results (a red check stops it), run `issue_checks`, read the risk flag (see "Risk flag review"), ask `Merge` or `Stop`, and squash-merge only when the user answered `Merge` in the same run.
 

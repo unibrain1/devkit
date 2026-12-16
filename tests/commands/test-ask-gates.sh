@@ -61,6 +61,10 @@ release-milestone.md|### Step 2: Verify preconditions
 execute-plan.md|### Step 1: Locate the Plan File
 execute-plan.md|### Step 6.4: Resolve the Base Ref
 commit-push-pr.md|## Your task
+ship-issue.md|## Step 1: Find the issue, the PR, and where to continue
+ship-issue.md|## Step 2: Check the branch before the push
+ship-issue.md|## Step 5: Sort the findings and fix the Blocking items
+ship-issue.md|## Step 6: Ask for the merge approval
 review-pr.md|## Step 1: Run the verification suite
 new-project.md|## Hard constraints
 setup.md|## Hard constraints'

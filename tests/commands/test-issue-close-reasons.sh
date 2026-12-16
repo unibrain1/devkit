@@ -59,7 +59,8 @@ closes() {
 # rules:
 #   1. A close has a reason: --reason "completed", --reason "not planned",
 #      --reason "duplicate", or --duplicate-of <N>.
-#   2. Only finish-issue.md closes shipped work as "completed".
+#   2. Only finish-issue.md and ship-issue.md close shipped work as
+#      "completed".
 #   3. Each other close is a cull. Its milestone step is the line before it:
 #      a "gh issue edit" with --remove-milestone for the same issue, or a
 #      "# No milestone to remove:" comment that says why the issue has no
@@ -85,8 +86,8 @@ check_closes() {
             cull = cmd ~ /--reason "(not planned|duplicate)"/ || cmd ~ /--duplicate-of [^ ]/
             if (!completed && !cull)
                 print file ":" $1 " no valid --reason or --duplicate-of"
-            if (completed && file != "finish-issue.md")
-                print file ":" $1 " completed close outside finish-issue.md"
+            if (completed && file != "finish-issue.md" && file != "ship-issue.md")
+                print file ":" $1 " completed close outside finish-issue.md and ship-issue.md"
             if (!completed &&
                 !(prev ~ /gh issue edit/ && prev ~ /--remove-milestone/ && target(prev) == target(cmd)) &&
                 prev !~ /^[ \t]*# No milestone to remove:/)
@@ -150,19 +151,26 @@ for path in "$COMMANDS_DIR"/*.md; do
     fi
 done
 
-# The commands have 6 closes today: 1 in plan-milestone, 2 in
-# start-milestone, 2 in groom-backlog, and 1 in finish-issue. A new close
+# The commands have 7 closes today: 1 in plan-milestone, 2 in
+# start-milestone, 2 in groom-backlog, 1 in finish-issue, and 1 in
+# ship-issue. A new close
 # changes this count, so the person who adds it reads this test.
-if [ "$total" -eq 6 ]; then
-    pass "6 gh issue close commands in total"
+if [ "$total" -eq 7 ]; then
+    pass "7 gh issue close commands in total"
 else
-    fail "6 gh issue close commands in total" "found $total"
+    fail "7 gh issue close commands in total" "found $total"
 fi
 
 if closes "$COMMANDS_DIR/finish-issue.md" | grep -q -- '--reason "completed"'; then
     pass "finish-issue.md closes shipped work as completed"
 else
     fail "finish-issue.md closes shipped work as completed"
+fi
+
+if closes "$COMMANDS_DIR/ship-issue.md" | grep -q -- '--reason "completed"'; then
+    pass "ship-issue.md closes shipped work as completed"
+else
+    fail "ship-issue.md closes shipped work as completed"
 fi
 
 if ! bad="$(bad_skill "$SKILL_FILE")"; then

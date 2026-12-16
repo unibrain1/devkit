@@ -30,18 +30,28 @@ Available: `code` | `errors` | `comments` | `tests` | `security` | `spec` | `sim
 
 ---
 
-## Step 0.5: Refuse uncommitted changes
+## Step 0.5: Commit uncommitted changes
 
 ```bash
 git status --porcelain
+git branch --show-current
 ```
 
-If this prints anything other than the file that the `ledger` key names,
-stop: "N uncommitted files are not in this review. Commit them (`/commit`),
-then run `/flow:review-pr` again." The review reads only committed history
-(Step 2), and the fingerprint (Step 3, Step 6) hashes the working tree.
-An uncommitted ledger edit is allowed: an earlier run of Step 6 may have
-deferred an item to the ledger.
+The review reads only committed history (Step 2), and the fingerprint
+(Step 3, Step 6) hashes the working tree. So commit the work first.
+
+- **No output from `git status`, or only the file that the `ledger` key
+  names** — go to Step 1. An uncommitted ledger edit is allowed: an earlier
+  run of Step 6 may have deferred an item to the ledger.
+- **Other files, on an `issue/`, `bug/`, or `feature/` branch** — run the
+  `commit-commands:commit` skill through the Skill tool. It is the `/commit`
+  command. Then run `git status --porcelain` again. If it still prints
+  another file, or the skill is not available, stop as below.
+- **Other files, on any other branch** — stop: "N uncommitted files are not
+  in this review. Commit them (`/commit`), then run `/flow:review-pr`
+  again."
+
+Name the new commit in the report.
 
 ---
 

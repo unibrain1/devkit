@@ -20,7 +20,7 @@ When the round is clean, the plan file gets two lines. The `Review fingerprint:`
 
 `/flow:review-pr` runs the same agents on the full branch diff. It runs no lane again on the same diff.
 
-- It refuses uncommitted changes. Run `/commit` first.
+- On an issue branch, it commits uncommitted changes with the `/commit` skill first. On another branch, it refuses them.
 - Same fingerprint and `small`: it runs no agent, if the stamp names `code-reviewer`. One exception: `flow:security-reviewer` runs when the security rule applies and the stamp does not name it. This is also true after a text-only edit. Same fingerprint and `full`: it runs only the applicable lanes that the stamp does not name.
 - Same code fingerprint only (a text-only edit): it runs `flow:code-reviewer`. On a `full` diff, it also runs each applicable lane that the stamp does not name. The other clean lanes stay skipped. A plan with no `Code fingerprint:` line never counts as a text-only edit.
 - The `spec` lane runs only on a `full` diff, and the stamp may name it. The verification suite always runs. The `simplify` aspect runs only when the user names it.
@@ -57,7 +57,7 @@ Record each declined finding under `## Review decisions` in the plan. Use one of
 - `/flow:review-pr` asks all Recommendation decisions in one batched question (see "Decision rounds"). It writes a line for each deferred or skipped item. It also writes a line for each Blocking item the user rules a false positive.
 - When a PR exists, `/flow:review-pr` also writes the line to the PR body.
 - `/flow:commit-push-pr` writes a count line and each `Deferred:` line into a new PR body. The plan file keeps the full section.
-- `/flow:address-pr-comments` writes the same lines to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips.
+- `/flow:address-pr-comments` writes the same lines to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips. `/flow:ship-issue` does the same.
 
 ## Decision rounds
 
@@ -65,6 +65,7 @@ These steps ask all the items of a list in one batched question:
 
 - `/flow:review-pr` Step 6: the Blocking false positives and the Recommendation items.
 - `/flow:address-pr-comments` Step 5 (Blocking false positives), Step 5.5 (local review items) and Step 7 (Advisory items).
+- `/flow:ship-issue` Step 5 (Blocking false positives) and Step 6 (Advisory items, in the same call as the merge approval).
 - `/flow:execute-plan` Step 3 (contradicted items), Step 6.6 (new cleanup-ledger items) and Step 8 (unchecked items).
 - `/flow:groom-backlog` Step 4: the sections of the table.
 - `/flow:deps` Step 4: the needs-decision PRs.
