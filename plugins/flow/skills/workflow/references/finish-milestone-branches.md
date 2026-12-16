@@ -58,7 +58,7 @@ that the command gives them.
 
 ## finish-milestone Step 6: Remaining WIP marker
 
-A remaining marker means that the `/flow:finish-issue` run of that issue did
+A remaining marker means that the `/flow:ship-issue` run of that issue did
 not strip it. Either the PR never merged (this contradicts the Step 2 check,
 so investigate first) or the run skipped the strip step. First check that the
 issue is closed and merged (cross-check with the merged-PR list of Step 4).

@@ -730,9 +730,8 @@ to post acceptance criteria written at the plan gate (Step 9).
 `/flow:execute-plan` updates the release notes.
 
 In hotfix mode, also tell the user as plain text that a hotfix uses the
-usual per-issue sequence: `/flow:execute-plan` → `/commit` →
-`/flow:review-pr` → `/flow:commit-push-pr` → `/flow:address-pr-comments` →
-`/flow:finish-issue`. The PR base line in the plan makes the later commands
+usual per-issue sequence: `/flow:execute-plan` → `/flow:review-pr` →
+`/flow:ship-issue`. The PR base line in the plan makes the later commands
 use `main`. After the merge, do the patch release with the `flow:hotfix`
 skill.
 

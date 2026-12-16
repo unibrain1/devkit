@@ -4,9 +4,8 @@
 # question, not one at a time. Two rules apply:
 #   - Batched: a list of items with a recommended action asks one batched
 #     question ("Accept all recommended, except ...?"). Checked by
-#     bad_batched on review-pr Step 6, address-pr-comments Steps 5, 5.5 and
-#     7, ship-issue Steps 5 and 6, groom-backlog Step 4, start-issue
-#     Step 5.5, finish-milestone
+#     bad_batched on review-pr Step 6, ship-issue Steps 5 and 6,
+#     deps Step 4, groom-backlog Step 4, start-issue Step 5.5, finish-milestone
 #     Steps 2 and 3.6, execute-plan Steps 3, 6.6 and 8, and the
 #     release-milestone Step 2 section of references/milestone-branches.md.
 #   - Real choice: each decision gets its own question. Checked by bad_step
@@ -22,8 +21,7 @@
 # finish-milestone Step 2 must recommend `Finish it first` and must never
 # recommend `Leave it out`, and execute-plan Step 8 must recommend
 # `Do the work now` and never `Mark N/A`, so one click cannot lose work.
-# review-pr Step 6, address-pr-comments Step 7, and ship-issue Step 6 must
-# recommend
+# review-pr Step 6 and ship-issue Step 6 must recommend
 # `Skip entirely` only for an item that is not a defect. The round
 # method of start-issue must state the cheapest-fix rule. No command in the
 # folder may tell the model to ask one item at a time. The test also checks
@@ -215,9 +213,6 @@ bad_sequential() {
 # Runs every check on the commands in <dir>.
 bad_commands() {
     bad_batched "$1/review-pr.md" '## Step 6: Handle findings'
-    bad_batched "$1/address-pr-comments.md" '## Step 5: Fix Blocking Items'
-    bad_batched "$1/address-pr-comments.md" '## Step 5.5: Local review on full branch diff (before committing) — gated'
-    bad_batched "$1/address-pr-comments.md" '## Step 7: Present Advisory Items'
     bad_batched "$1/ship-issue.md" '## Step 5: Sort the findings and fix the Blocking items'
     bad_batched "$1/ship-issue.md" '## Step 6: Ask for the merge approval'
     bad_batched "$1/groom-backlog.md" '## Step 4: Present and confirm once'
@@ -239,7 +234,6 @@ bad_commands() {
     bad_safe_default "$1/finish-milestone.md"
     bad_step8_default "$1/execute-plan.md"
     bad_skip_clause "$1/review-pr.md" '## Step 6: Handle findings'
-    bad_skip_clause "$1/address-pr-comments.md" '## Step 7: Present Advisory Items'
     bad_skip_clause "$1/ship-issue.md" '## Step 6: Ask for the merge approval'
     for file in "$1"/*.md; do
         bad_sequential "$file"
@@ -330,14 +324,18 @@ expect_fail "review-pr.md that walks items one at a time fails" 'asks one at a t
 dir=$(mutate turn finish-milestone.md 's/^Ask the three questions in one/Ask each question in turn, in one/')
 expect_fail "finish-milestone.md that asks each question in turn fails" 'asks one at a time' "$dir"
 
-dir=$(mutate next address-pr-comments.md '/^After the call, act on each answer in item order:$/i\
+dir=$(mutate next ship-issue.md '/^Act on the answers only after the call:$/i\
 Continue to the next Advisory item.
 ')
-expect_fail "address-pr-comments.md that continues to the next item fails" 'asks one at a time' "$dir"
+expect_fail "ship-issue.md that continues to the next item fails" 'asks one at a time' "$dir"
 
-# Step 5 keeps the phrase, so only a check of Step 7 alone can see this.
-dir=$(mutate step7-batch address-pr-comments.md '/^## Step 7/,/^## Step 8/s/one batched/one/')
-expect_fail "address-pr-comments.md Step 7 with no batched question fails" 'Step 7.*one batched question' "$dir"
+# Step 5 keeps the phrase, so only a check of Step 6 alone can see this.
+dir=$(mutate step6-batch ship-issue.md '/^## Step 6/,/^## Step 7/s/batched/single/g')
+expect_fail "ship-issue.md Step 6 with no batched question fails" 'Step 6: Ask for the merge approval: no .one batched question' "$dir"
+
+# Step 6 keeps the phrase, so only a check of Step 5 alone can see this.
+dir=$(mutate step5-batch ship-issue.md '/^## Step 5/,/^## Step 6/s/batched/single/g')
+expect_fail "ship-issue.md Step 5 with no batched question fails" 'Step 5.*one batched question' "$dir"
 
 dir=$(mutate work review-pr.md 's/one batched question/one question/g')
 expect_fail "review-pr.md with no batched question fails" 'Step 6.*one batched question' "$dir"
@@ -345,10 +343,10 @@ expect_fail "review-pr.md with no batched question fails" 'Step 6.*one batched q
 dir=$(mutate act review-pr.md 's/[Aa]fter the call/after each answer/g')
 expect_fail "review-pr.md that acts before the call ends fails" 'act after the call' "$dir"
 
-dir=$(mutate followup address-pr-comments.md '/^After the call, act on each answer in item order:$/i\
+dir=$(mutate followup ship-issue.md '/^Act on the answers only after the call:$/i\
 Then ask a follow-up AskUserQuestion to pick the destination.
 ')
-expect_fail "address-pr-comments.md with a follow-up question fails" 'Step 7.*follow-up question' "$dir"
+expect_fail "ship-issue.md with a follow-up question fails" 'Step 6.*follow-up question' "$dir"
 
 dir=$(mutate defer review-pr.md 's/^   | Any other item | `Fix now`, `Cleanup ledger`, `Skip entirely` |$/   | Any other item | `Fix now`, `Defer`, `Skip entirely` |/')
 expect_fail "review-pr.md with a Defer option fails" 'Defer. option' "$dir"
@@ -399,8 +397,8 @@ expect_fail "execute-plan.md that recommends Mark N/A fails" "Step 8: does not f
 dir=$(mutate skip-rp review-pr.md 's/Recommend `Skip entirely` only for an item that is/Recommend `Skip entirely` for an item that is/')
 expect_fail "review-pr.md with an open Skip entirely recommendation fails" "Step 6.*Skip entirely" "$dir"
 
-dir=$(mutate skip-ap address-pr-comments.md 's/Recommend `Skip entirely` only for an item that is/Recommend `Skip entirely` for an item that is/')
-expect_fail "address-pr-comments.md with an open Skip entirely recommendation fails" "Step 7.*Skip entirely" "$dir"
+dir=$(mutate skip-si ship-issue.md 's/^only for an item that is not a defect/for an item that is not a defect/')
+expect_fail "ship-issue.md with an open Skip entirely recommendation fails" "Step 6: Ask for the merge approval.*Skip entirely" "$dir"
 
 dir=$(mutate unsafe finish-milestone.md 's/The recommended action is$/The recommended action is `Leave it out`. Not/')
 expect_fail "finish-milestone.md that recommends Leave it out fails" "Step 2: does not recommend" "$dir"
@@ -416,8 +414,10 @@ dir=$(mutate step8-batch execute-plan.md '/^### Step 8/,/^### Step 9/s/one batch
 expect_fail "execute-plan.md Step 8 with no batched question fails" 'Step 8.*one batched question' "$dir"
 
 # A command outside the decision steps gets the phrase check too.
-dir=$(mutate other commit-push-pr.md 's/in two separate Bash calls:/one at a time:/')
-expect_fail "commit-push-pr.md with one-at-a-time wording fails" 'asks one at a time' "$dir"
+dir=$(mutate other new-issue.md '$a\
+Show the labels one at a time.
+')
+expect_fail "new-issue.md with one-at-a-time wording fails" 'asks one at a time' "$dir"
 
 dir=$(mutate rec finish-milestone.md 's/(Recommended)/(Preferred)/g')
 expect_fail "finish-milestone.md with no '(Recommended)' option fails" 'Recommended' "$dir"
@@ -425,8 +425,8 @@ expect_fail "finish-milestone.md with no '(Recommended)' option fails" 'Recommen
 dir=$(mutate cite review-pr.md 's/references\/review\.md`, "Decision rounds"/references\/review.md`/')
 expect_fail "review-pr.md with no Decision rounds citation fails" 'no citation' "$dir"
 
-dir=$(mutate heading address-pr-comments.md 's/^## Step 7: Present Advisory Items$/## Step 7: Advisory/')
-expect_fail "address-pr-comments.md with a renamed Step 7 fails" 'no section' "$dir"
+dir=$(mutate heading ship-issue.md 's/^## Step 6: Ask for the merge approval$/## Step 6: Approval/')
+expect_fail "ship-issue.md with a renamed Step 6 fails" 'no section' "$dir"
 
 grep -v '^## Decision rounds$' "$SKILL_FILE" > "$TMPROOT/no-section.md"
 if bad_skill "$TMPROOT/no-section.md" | grep -q 'no "## Decision rounds" section'; then

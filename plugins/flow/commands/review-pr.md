@@ -48,8 +48,7 @@ The review reads only committed history (Step 2), and the fingerprint
   command. Then run `git status --porcelain` again. If it still prints
   another file, or the skill is not available, stop as below.
 - **Other files, on any other branch** — stop: "N uncommitted files are not
-  in this review. Commit them (`/commit`), then run `/flow:review-pr`
-  again."
+  in this review. Commit them, then run `/flow:review-pr` again."
 
 Name the new commit in the report.
 
@@ -482,13 +481,13 @@ each Deferred or Skipped Recommendation:
 
 - If a plan file exists (`flow-check-plan-state` gives its path), add
   the line under a `## Review decisions` heading at the end of the plan.
-  Create the heading if it is not there. `/flow:commit-push-pr` copies this
-  section into the PR body.
+  Create the heading if it is not there. `/flow:ship-issue` writes a count
+  line for this section into the PR body, and copies each `Deferred:` line.
 - If a PR for this branch exists, also add the line to the PR body under the
   same heading. Save the body with `gh pr view --json body --jq .body`, add
   the line (create the heading at the end if it is not there), and send it
-  back with `gh pr edit --body-file <file>`. `/flow:commit-push-pr` copies
-  the plan section only into a new PR.
+  back with `gh pr edit --body-file <file>`. `/flow:ship-issue` takes the
+  decisions from the plan only for a new PR.
 - If neither exists, say in the summary below that it is the only record.
 
 Once every item is resolved, report one summary line per item before you
@@ -504,7 +503,7 @@ tell the user to proceed:
 Blocking false positive in this table too. `Where` is the commit (Fixed),
 the ledger file or the new issue number (Deferred), or the record (Skipped
 and False positive: plan, PR body, or "summary only"). Then report the Suites
-executed table and tell the user to type `/flow:commit-push-pr`, as in the
+executed table and tell the user to type `/flow:ship-issue <N>`, as in the
 clean-review branch below.
 
 **If the review is clean:**
@@ -574,8 +573,8 @@ Skipped steps:
 
 Write "Skipped steps: none" when no step skipped.
 
-Next command: `/flow:commit-push-pr`. Tell the user as plain text. Do not
+Next command: `/flow:ship-issue <N>`, where `<N>` is the issue number. Tell the user as plain text. Do not
 recommend `/clear`, because the next command works on the same issue. Do
-not start `/flow:commit-push-pr` through the Skill tool, because its
+not start `/flow:ship-issue` through the Skill tool, because its
 `model:` differs. The hand-off rule is in the `flow:workflow` skill,
 `SKILL.md`, `Hand-offs between commands`.

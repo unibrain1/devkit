@@ -256,6 +256,10 @@ Do not trust a completed review run with no posted comment.
    Keep the output as `<reviewed-sha>`. Step 7 merges only this commit. If it
    is not the output of `git rev-parse HEAD`, another push moved the PR.
    Stop. Tell the user that a rerun checks the new commit.
+5. If the `issue_checks` key exists, and this run did not run its command on
+   the code of `<reviewed-sha>`, run it now, as in Step 2, items 2 and 3. A
+   rerun with nothing to push skips Step 2, and the commit can come from a
+   push by hand.
 
 ## Step 5: Sort the findings and fix the Blocking items
 
@@ -355,9 +359,14 @@ gh pr view <pr-number> --repo <repo> --json body --jq .body > <body-file>
 grep -qE '^\*\*Risk flag:\*\* no([^[:alnum:]]|$)' <body-file>
 ```
 
-If `gh` fails, or `grep` exits with a code other than `0` or `1`, stop. Exit
-`0` means that the flag is `no`. Exit `1` means `yes`, `unknown`, or no line:
-the user must review the diff before the merge.
+```bash
+grep -cE '^\*\*Risk flag:\*\*' <body-file>
+```
+
+If `gh` fails, or a `grep` exits with a code other than `0` or `1`, stop. The
+flag is `no` only when the first `grep` exits `0` and the second prints `1`.
+Anything else means `yes`, `unknown`, no line, or more than one line: the user
+must review the diff before the merge.
 
 Then ask with one AskUserQuestion call. It has one or two questions.
 
@@ -381,17 +390,18 @@ In hotfix mode, and when the `ledger` key is absent, leave out
 `Cleanup ledger`.
 
 **Question 2, always.** "Squash-merge PR #`<pr-number>` into `<base-branch>`
-and close issue #`<issue-number>`?" Put these facts in the question text, one
-on each line:
+and close issue #`<issue-number>`?" Put these facts in the question text, as
+a numbered list with a blank line between items:
 
-- The check result and the CI review result. If no CI review posted, say so
-  first, with the cause.
-- Each Blocking item that this run fixed, and each false positive.
-- The risk flag, when it is not `no`: "Risk flag: yes. Review the diff
-  first", with the PR URL.
+1. The check result and the CI review result. If no CI review posted, say so
+   first, with the cause.
+2. Each Blocking item that this run fixed, and each false positive.
+3. The risk flag, when it is not `no`: "Risk flag: yes. Review the diff
+   first", with the PR URL.
 
 The options are `Merge` and `Stop`. When the risk flag is not `no`, the first
-option is `I reviewed the diff. Merge` in place of `Merge`.
+option is `I reviewed the diff. Merge` in place of `Merge`. This one question
+is the diff review and the merge approval.
 
 Act on the answers only after the call:
 
@@ -406,14 +416,18 @@ Act on the answers only after the call:
      `Deferred: issue #<n>`.
    - `Skip entirely` — record `Skipped: <reason>`. The reason is the user's
      note, or the con of the action.
-3. **`Merge`, or `I reviewed the diff. Merge`** — go to Step 7.
-4. **`Stop`, or any other answer** — stop. Nothing merged. Tell the user to
-   rerun when ready.
+3. **`Merge`, only when the risk flag is `no`** — go to Step 7.
+4. **`I reviewed the diff. Merge`** — go to Step 7.
+5. **`Stop`, or any other answer** — stop. Nothing merged. Tell the user to
+   rerun when ready. When the risk flag is not `no`, tell the user to review
+   the diff of PR #`<pr-number>`. A plain `Merge` is not a diff review.
 
 ## Step 7: Merge
 
 Do this step only when the user approved the merge in Step 6 of this run, for
-`<reviewed-sha>`. Never merge over a failed check.
+`<reviewed-sha>`. When the risk flag is not `no`, only
+`I reviewed the diff. Merge` allows the merge. On any other answer, stop. Do
+not merge. Never merge over a failed check.
 
 ```bash
 gh pr ready <pr-number> --repo <repo>
@@ -443,8 +457,15 @@ command, and show its stderr. A rerun continues at this step.
    grep -E '^\*\*Combine group:\*\*' <body-file> | grep -oE '#[0-9]+' | tr -d '#'
    ```
 
+   No output from the second command, and there is a plan (Step 1): read the
+   group from the plan. A PR that was opened by hand has no group line.
+
+   ```bash
+   grep -E '^\*\*Combine group:\*\* combined with' <plan-file> | grep -oE '#[0-9]+' | tr -d '#'
+   ```
+
    `<group-issues>` are the printed issues other than `<issue-number>`. No
-   output from the second command means that there are none.
+   output from both sources means that there are none.
 
 2. **Close the issues.** For `<issue-number>` and each issue `<N>` in
    `<group-issues>`, read the state and the labels:
@@ -477,14 +498,16 @@ command, and show its stderr. A rerun continues at this step.
    If the pull fails, stop. Tell the user that the PR merged, and to make the
    local branch match `origin`. Do not merge or rebase.
 4. **Delete the local issue branch.** A squash merge leaves it unmerged for
-   git, so use `-D`, but only after GitHub confirms the merge:
+   git, so use `-D`, but only after GitHub confirms the merge, and only when
+   the branch has no commit after the merged head:
 
    ```bash
    if git show-ref --verify --quiet "refs/heads/<issue-branch>"; then
-     if [ "$(gh pr view <pr-number> --repo <repo> --json state --jq .state)" = "MERGED" ]; then
+     merged="$(gh pr view <pr-number> --repo <repo> --json state,headRefOid --jq 'select(.state == "MERGED") | .headRefOid')"
+     if [ -n "$merged" ] && [ "$(git rev-parse "refs/heads/<issue-branch>")" = "$merged" ]; then
        git branch -D <issue-branch>
      else
-       echo "PR #<pr-number> is not MERGED. Keep local branch <issue-branch>."
+       echo "PR #<pr-number> is not MERGED, or <issue-branch> is not at its head. Keep local branch <issue-branch>."
      fi
    fi
    ```
@@ -595,7 +618,8 @@ gh pr edit <pr-number> --repo <repo> --body-file <body-file>
 ```
 
 If a command fails, show its stderr. Tell the user what to add by hand. Then
-go on.
+go on. One exception: if the edit that changes the risk flag to `yes` fails,
+stop. Step 6 would read the old `no`.
 
 **Review decision.** Add one line under the `## Review decisions` heading. If
 the heading is not there, add it at the end of the body:

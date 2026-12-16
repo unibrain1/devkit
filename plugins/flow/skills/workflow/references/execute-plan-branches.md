@@ -49,4 +49,4 @@ A careful code-review pass misses these bugs, because nothing ran the risky path
 
 ## execute-plan Step 8: Red first
 
-This is the fallback for Step 6, "Every new test". If the plan has a `## Bug Escape Analysis` section and no `**Red first:**` line, launch `flow:senior-test-engineer` to run its red-first check. Write its result as `**Red first:** <failure line>` or `**Red first:** not checked — <cause>`, at the start of its own line. `/flow:commit-push-pr` copies the line into the PR body.
+This is the fallback for Step 6, "Every new test". If the plan has a `## Bug Escape Analysis` section and no `**Red first:**` line, launch `flow:senior-test-engineer` to run its red-first check. Write its result as `**Red first:** <failure line>` or `**Red first:** not checked — <cause>`, at the start of its own line. `/flow:ship-issue` copies the line into the PR body.

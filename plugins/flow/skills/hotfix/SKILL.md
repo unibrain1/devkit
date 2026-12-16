@@ -22,7 +22,7 @@ exposure exists.
      number plus one. Change the same file that `milestone_setup` writes.
    - Do not run `milestone_setup`. It reads the version from a milestone
      branch name, and a hotfix branch has no version in its name.
-3. After `/flow:finish-issue` merges the PR, tag the patch release:
+3. After `/flow:ship-issue` merges the PR, tag the patch release:
    `flow-release-hotfix <PR>`. It tags the merge commit with the next patch
    version and creates the GitHub release. In the devkit repo, it also
    moves the `stable` branch to the merge commit, so the user-level install
@@ -36,8 +36,9 @@ exposure exists.
    the user for the procedure. Do not guess.
 5. Merge `main` into the open milestone branch, if one exists. The patch
    release ends with this merge.
-6. To resume a paused issue, type `/flow:start-issue <paused-N>`.
-   `/flow:finish-issue` names it.
+6. To resume a paused issue, type the command that `/flow:ship-issue`
+   names: `/flow:ship-issue <paused-N>` if the paused issue has an open PR,
+   otherwise `/flow:start-issue <paused-N>`.
 
 The rules for the hotfix track are in the `flow:workflow` skill,
 `references/interrupts.md`.

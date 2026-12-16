@@ -10,7 +10,7 @@ migrates. After that, the project owns its copy (design section 5).
 | --- | --- | --- |
 | `attribution` | empty commit and PR text, no session URL | Commits and PRs get no tool attribution lines. |
 | `permissions.allow` | flow scripts that only read, `flow-run-key`, and `gh` commands that only read | Commands call these often. Each one changes nothing, except `flow-run-key` (see below). |
-| `permissions.deny` | `Skill(commit-commands:commit-push-pr)` and its `:*` form | `/flow:commit-push-pr` replaces it. The deny stops Claude from picking the other one. From Registry. |
+| `permissions.deny` | `Skill(commit-commands:commit-push-pr)` and its `:*` form | `/flow:ship-issue` replaces it. The deny stops Claude from picking the other one. From Registry. |
 
 ## Not in the allowlist
 

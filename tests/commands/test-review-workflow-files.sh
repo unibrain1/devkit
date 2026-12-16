@@ -13,10 +13,14 @@
 #     the output of flow-review-workflow-files.
 #   - Step 4 has a `gh run list --workflow` command that gets the name from
 #     flow-review-workflow-files.
-#   - Step 4 and the exit 4 text of finish-issue.md offer
-#     `Proceed without the CI review` or `Stop` for the self-review case.
+#   - Step 4 offers `Proceed without the CI review` or `Stop` for the
+#     self-review case.
+#   - The exit 4 branch of ship-issue records "no CI review" for the
+#     self-review case and goes on. Two fixtures prove that this check can
+#     fail.
 #
-# COMMANDS_DIR points the test at a copy of plugins/flow/commands.
+# COMMANDS_DIR points the test at a copy of plugins/flow/commands, and
+# BRANCHES_FILE at a copy of the skill's ship-issue-branches.md.
 #
 # Usage: bash tests/commands/test-review-workflow-files.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
@@ -80,12 +84,46 @@ else
     fail "Step 4: the self-review case offers Proceed without the CI review or Stop"
 fi
 
-FINISH="$COMMANDS_DIR/finish-issue.md"
-if grep -q 'requires a merge to main first' "$FINISH" \
-    && grep -qF '`Proceed without the CI review` or `Stop`' "$FINISH"; then
-    pass "finish-issue.md: the self-review exit 4 offers Proceed without the CI review or Stop"
+BRANCHES_FILE="${BRANCHES_FILE:-$REAL_REPO/plugins/flow/skills/workflow/references/ship-issue-branches.md}"
+
+# self_review_goes_on <file>
+# True when the `requires a merge to main first` item of the exit 4 section
+# of <file> records the missing review and goes on. The item ends at the
+# next "- " line. Text in another item or section does not count.
+self_review_goes_on() {
+    local text
+    text="$(awk '
+        /^## / { on = ($0 == "## ship-issue Step 4: Exit 4"); item = 0; next }
+        !on { next }
+        /^- / { item = index($0, "requires a merge to main first") > 0 }
+        item' "$1" | tr '\n' ' ' | tr -s ' ')"
+    grep -qF 'Record "no CI review: the branch changes a review workflow file"' <<< "$text" \
+        && grep -qF 'Go on with Step 4, item 2.' <<< "$text"
+}
+
+if self_review_goes_on "$BRANCHES_FILE"; then
+    pass "ship-issue exit 4: the self-review case records no CI review and goes on"
 else
-    fail "finish-issue.md: the self-review exit 4 offers Proceed without the CI review or Stop"
+    fail "ship-issue exit 4: the self-review case records no CI review and goes on"
 fi
+
+# harness.sh removes $TMPROOT on exit.
+TMPROOT="$(mktemp -d)"
+
+# fixture <label> <sed-script>
+# Edits a copy of the branches file. Passes when the check fails on the copy.
+fixture() {
+    sed "$2" "$BRANCHES_FILE" > "$TMPROOT/branches.md"
+    if cmp -s "$BRANCHES_FILE" "$TMPROOT/branches.md"; then
+        fail "$1" "the sed script changed nothing"
+    elif self_review_goes_on "$TMPROOT/branches.md"; then
+        fail "$1" "the check passed"
+    else
+        pass "$1"
+    fi
+}
+
+fixture "fixture: a self-review case with no record fails" 's/Record "no CI review: the branch/Note "the branch/'
+fixture "fixture: a self-review case that does not go on fails" 's/Go on with Step 4, item 2\./Stop./'
 
 harness_report

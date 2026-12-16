@@ -132,7 +132,7 @@ gh api "repos/$REPO/issues?milestone=<MILESTONE_NUM>&state=open&per_page=100" \
   anything yet: the next run asks again about each issue that is still
   open. End with plain text: for each issue to finish, run `/clear`, then
   type `/flow:start-issue <N>` and follow the per-issue commands through
-  `/flow:finish-issue`. Then run `/clear` and type
+  `/flow:ship-issue`. Then run `/clear` and type
   `/flow:finish-milestone $ARGUMENTS`.
 - Otherwise, for each issue the user leaves out, remove its milestone, so
   `/flow:plan-milestone` sees it again as unplanned work:
@@ -180,7 +180,7 @@ the result as a shell command from the repo root.
 
 ### Step 3.6: Check for leftover plan files
 
-Each `/flow:finish-issue` run deletes the plan file of its issue in
+Each `/flow:ship-issue` run deletes the plan file of its issue in
 `<plans>/issues/`. A file still here means that step was skipped. The cause
 is an issue whose PR merged some other way, or an interrupted run. The
 `plans` folder is git-ignored, so these files never reach the PR. List them:
@@ -296,7 +296,7 @@ key in .claude/project.md" to the skipped list. Go to Step 6.5.
   Exit 0 means none remain. Exit 1 prints each remaining marker (see
   stdout). Exit 2 means the release notes file is missing. Fix that first.
 
-  A remaining marker means that the `/flow:finish-issue` run of that issue
+  A remaining marker means that the `/flow:ship-issue` run of that issue
   did not strip it. Do not strip the prefix as a shortcut. Read
   `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/finish-milestone-branches.md`,
   "finish-milestone Step 6: Remaining WIP marker", and follow it.

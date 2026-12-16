@@ -2,7 +2,7 @@
 #
 # Reports the state of an issue's plan file: its path, whether it is
 # approved, and its checklist progress. execute-plan.md Step 1 and
-# finish-issue.md use this script, so the plan-file check has one shared,
+# ship-issue.md use this script, so the plan-file check has one shared,
 # tested copy.
 #
 # Usage: flow-check-plan-state [issue-number]

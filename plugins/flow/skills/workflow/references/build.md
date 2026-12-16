@@ -28,7 +28,7 @@ The plan names the problem, the approach, the files, the tests, the data and sec
 - Not doing: a `## Not doing` section with at least one line. It lists the edge cases and nearby ideas that the plan refuses. No approval while the section is empty.
 - Risk flag: the header has `**Risk flag:** yes` or `**Risk flag:** no`. Set `yes` when the change touches auth, sessions, or permissions, a database migration, an API endpoint contract, or payments.
 - Classification values: when the change adds a classification (a status, a type, a set of codes), a `## Classification values` section lists each value and its action.
-- Risk flag review: `/flow:commit-push-pr` copies the flag into the PR body. `/flow:finish-issue` reads it. When the flag is `yes`, `unknown`, or missing, the merge question has the option `I reviewed the diff. Merge` in place of `Merge`. The user must pick it to merge.
+- Risk flag review: `/flow:ship-issue` copies the flag into the PR body and reads it from there before the merge question. When the flag is `yes`, `unknown`, or missing, the merge question has the option `I reviewed the diff. Merge` in place of `Merge`. The user must pick it to merge.
 
 If the issue is in a combine group, `/flow:start-issue` asks whether to plan the combined scope. One branch, one plan, and one PR cover all the issues. The plan header records the choice.
 
@@ -36,7 +36,7 @@ If the issue is in a combine group, `/flow:start-issue` asks whether to plan the
 
 After approval, `/flow:execute-plan` checks the checklist, implements it, writes tests, runs `issue_checks`, updates the draft release notes (not for a hotfix), runs one review round, and sets the plan status to `Implemented — pending commit/PR`. Its steps are in the command file. Tests follow "Prove each test can fail" in the `senior-test-engineer` agent.
 
-`/flow:execute-plan` never commits, pushes, or opens a PR. It tells the user to type `/commit`, then `/flow:review-pr`. `/flow:review-pr` commits uncommitted changes on an issue branch before it reviews.
+`/flow:execute-plan` never commits, pushes, or opens a PR. It tells the user to type `/flow:review-pr`. `/flow:review-pr` commits uncommitted changes on an issue branch before it reviews.
 
 ### Deviation
 
@@ -53,7 +53,7 @@ The user types `/flow:start-issue <N>`. The command shows the deviation and resu
 
 ### Delta from plan
 
-`/flow:commit-push-pr` writes `## Delta from plan` in the PR body. It lists files the plan did not list, checklist items marked N/A, or `none`.
+`/flow:ship-issue` writes `## Delta from plan` in the PR body. It lists files the plan did not list, checklist items marked N/A, or `none`.
 
 An N/A item keeps its `[ ]` and ends with this form:
 
@@ -63,11 +63,11 @@ An N/A item keeps its `[ ]` and ends with this form:
 
 ## Merge an issue
 
-`/flow:ship-issue` takes the issue from the push to the merge in one command. It marks the PR ready only after the merge approval, so a clean PR has one CI wait. It does the same checks as `/flow:finish-issue`.
+`/flow:ship-issue` takes the issue from the push to the merge in one command. It marks the PR ready only after the merge approval, so a clean PR has one CI wait. A rerun continues from the state of the PR.
 
-`/flow:finish-issue` runs these steps in order. It skips none: read the CI results (a red check stops it), run `issue_checks`, read the risk flag (see "Risk flag review"), ask for the merge approval (`Merge` or `Stop`, with `I reviewed the diff. Merge` in place of `Merge` when the risk flag is not `no`), and squash-merge only on that merge answer in the same run.
+The command does these steps in order: run `issue_checks`, push and open the draft PR, wait for the CI review and the checks, fix Blocking findings (at most two rounds, and a red check never merges), read the risk flag (see "Risk flag review"), ask for the merge approval (`Merge` or `Stop`, with `I reviewed the diff. Merge` in place of `Merge` when the risk flag is not `no`), and squash-merge only on that merge answer in the same run.
 
-If the PR changes a CI review workflow file, the review cannot post before the merge. The command asks the user to choose `Proceed without the CI review` or `Stop`. Without that approval, the PR does not merge.
+If the PR changes a CI review workflow file, the review cannot post before the merge. The command records "no CI review" and goes on. The merge question states this first.
 
 After the merge, the command picks the next step. See `next-step.md`.
 

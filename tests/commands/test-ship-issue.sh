@@ -128,6 +128,8 @@ bad_stops() {
     need "$text" 'gh pr checks <pr-number> --repo <repo> --watch' "Step 4 does not wait for the checks"
     need "$text" 'Every check that the command lists must pass' "Step 4 does not need every check"
     need "$text" 'If a check failed, go to Step 5.' "Step 4 ignores a failed check"
+    need "$text" 'this run did not run its command on the code of `<reviewed-sha>`, run it now, as in Step 2, items 2 and 3.' \
+        "Step 4 can reach the merge with no issue checks"
     text=$(section "$1" '## Step 5:')
     need "$text" 'stop. Name the check and the cause.' "Step 5 does not name a failed check"
     need "$text" 'If a Blocking item is still open after the second round, stop. Name each open item.' \
@@ -148,6 +150,18 @@ bad_resume() {
         '| Closed PR that did not merge, and no open PR | Stop.'; do
         need "$text" "$row" "Step 1 has no row: $row"
     done
+}
+
+# bad_close <file>: the risk flag count, the combine group, and the delete.
+bad_close() {
+    local text
+    text=$(section "$1" '## Step 6:')
+    need "$text" 'exits `0` and the second prints `1`' "Step 6 accepts a second risk flag line"
+    text=$(section "$1" '## PR body records')
+    need "$text" 'if the edit that changes the risk flag to `yes` fails, stop.' "a failed risk flag edit goes on"
+    text=$(section "$1" '## Step 8:')
+    need "$text" "grep -E '^\*\*Combine group:\*\* combined with' <plan-file>" "Step 8 does not read the group from the plan"
+    need "$text" '[ "$(git rev-parse "refs/heads/<issue-branch>")" = "$merged" ]' "Step 8 deletes a branch that is not at the merged head"
 }
 
 # bad_review_commit <file>: review-pr Step 0.5 commits, then checks again.
@@ -176,6 +190,7 @@ check "the approval comes before gh pr ready and the merge" bad_merge "$SHIP"
 check "a clean PR has one push and one wait" bad_one_wait "$SHIP"
 check "a failed check or an open Blocking finding stops the command" bad_stops "$SHIP"
 check "a second run continues from the PR state" bad_resume "$SHIP"
+check "the risk flag, the combine group, and the branch delete" bad_close "$SHIP"
 check "review-pr Step 0.5 commits uncommitted work" bad_review_commit "$REVIEW"
 
 # --- Fixtures: each check can fail ---
@@ -216,8 +231,13 @@ expect_fail "a wait for the second review run fails" bad_one_wait "$SHIP" 's/Do 
 expect_fail "no stop after two rounds fails" bad_stops "$SHIP" 's/still open after the second round/open/' 'does not stop on an open Blocking item'
 expect_fail "a stop with no cause fails" bad_stops "$SHIP" 's/do not merge, name the cause/do not merge/' 'name the cause'
 expect_fail "a false positive with no PR comment fails" bad_stops "$SHIP" 's/Also post one PR comment/Go on/' 'about a false positive'
+expect_fail "a rerun with no issue checks fails" bad_stops "$SHIP" 's/run it now, as in Step 2, items 2 and 3\./skip it./' 'no issue checks'
 expect_fail "a PR from a fork fails" bad_resume "$SHIP" 's/select\(\.isCrossRepository \| not\) \| //' 'PR from a fork'
 expect_fail "a missing PR state fails" bad_resume "$SHIP" '/^   \| Merged PR \|/d' 'no row: | Merged PR'
+expect_fail "a second risk flag line fails" bad_close "$SHIP" 's/and the second prints `1`/and go on/' 'second risk flag line'
+expect_fail "a failed risk flag edit that goes on fails" bad_close "$SHIP" 's/to `yes` fails,$/to `yes` works,/' 'failed risk flag edit goes on'
+expect_fail "no combine group from the plan fails" bad_close "$SHIP" '/combined with. <plan-file>/d' 'group from the plan'
+expect_fail "a delete with unpushed commits fails" bad_close "$SHIP" 's/ && \[ "\$\(git rev-parse .*= "\$merged" \]//' 'not at the merged head'
 expect_fail "review-pr with no commit skill fails" bad_review_commit "$REVIEW" 's/`commit-commands:commit` skill/`commit` text/' 'does not run the commit skill'
 
 harness_report

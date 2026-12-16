@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Fetches every review finding on a PR — review/issue comments, inline code
 # comments, and CI check annotations for failed checks — and prints them as
-# one JSON object. /address-pr-comments used to re-derive this same
-# sequence of `gh`/`gh api` calls inline; it's centralized here so the
-# fetch logic has one place to fix instead of several.
+# one JSON object. /ship-issue calls it. One script holds this sequence of
+# `gh`/`gh api` calls, so the fetch logic has one place to fix.
 #
 # Usage: flow-fetch-pr-findings <pr-number>
 #
