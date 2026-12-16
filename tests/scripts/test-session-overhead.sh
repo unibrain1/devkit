@@ -115,6 +115,7 @@ has "a free-text timestamp is not printed" "$(run "$TMPROOT/no-date")" '^  no da
 r="$TMPROOT/types"
 { cmd commit-commands:commit-push-pr; work 10; } | session "$r" p/other
 { cmd flow:start-issue; work 10; cmd brain:wrap; vault 2; } | session "$r" p/issue
+{ cmd flow:ship-issue; work 10; } | session "$r" p/ship
 { cmd flow:plan-milestone; cmd flow:start-issue; work 10; } | session "$r" p/milestone
 { user "Review the dependabot PR"; work 10; } | session "$r" p/dependabot
 { user "bump the pins"; work 10; } | session "$r" p/bump
@@ -122,7 +123,7 @@ r="$TMPROOT/types"
 { user "hello"; work 39; vault 61; } | session "$r" p/vault
 { user "hello"; work 4; vault 6; } | session "$r" p/vault-60-percent
 out="$(run "$r")"
-for want in "issue 1" "milestone 1" "dependabot 2" "vault 1" "other 3"; do
+for want in "issue 2" "milestone 1" "dependabot 2" "vault 1" "other 3"; do
     has "type and sessions: $want" "$out" "^${want/ / +} "
 done
 

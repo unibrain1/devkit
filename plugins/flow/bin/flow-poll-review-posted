@@ -13,9 +13,10 @@
 #   1 = timeout elapsed with no comment found — a normal "not posted yet"
 #       outcome, distinct from exit 2 below
 #   2 = could not verify — flow-check-review-posted itself failed (gh
-#       auth/network/rate-limit), or the arguments were invalid. Never
-#       treat this the same as exit 1: it means the poll never got a real
-#       answer, not that it got a negative one.
+#       auth/network/rate-limit) MAX_FAILURES times in a row, or the last
+#       query before the timeout failed, or the arguments were invalid.
+#       Never treat this the same as exit 1: it means the poll did not get a
+#       real answer, not that it got a negative one.
 
 set -uo pipefail
 
@@ -44,12 +45,25 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# One failed query is often a short network or rate-limit fault, so it does
+# not end the poll. A fault that lasts must still end it as "could not verify".
+MAX_FAILURES=3
+
+failures=0
 elapsed=0
 while [ "$elapsed" -lt "$TIMEOUT" ]; do
   if ! COUNT=$("$SCRIPT_DIR/flow-check-review-posted" "$PR_NUM"); then
-    echo "flow-check-review-posted could not query PR #${PR_NUM} — aborting poll (this is NOT 'no review posted')." >&2
-    exit 2
+    failures=$((failures + 1))
+    if [ "$failures" -ge "$MAX_FAILURES" ]; then
+      echo "flow-check-review-posted could not query PR #${PR_NUM} ${failures} times in a row — aborting poll (this is NOT 'no review posted')." >&2
+      exit 2
+    fi
+    echo "flow-check-review-posted could not query PR #${PR_NUM} (failure ${failures} of ${MAX_FAILURES}) — retrying in ${INTERVAL}s." >&2
+    sleep "$INTERVAL"
+    elapsed=$((elapsed + INTERVAL))
+    continue
   fi
+  failures=0
   case "$COUNT" in
     ''|*[!0-9]*)
       echo "flow-check-review-posted returned non-numeric output: '${COUNT}' — aborting poll." >&2
@@ -63,6 +77,11 @@ while [ "$elapsed" -lt "$TIMEOUT" ]; do
   sleep "$INTERVAL"
   elapsed=$((elapsed + INTERVAL))
 done
+
+if [ "$failures" -gt 0 ]; then
+  echo "The last query of PR #${PR_NUM} before the ${TIMEOUT}s timeout failed — could not verify (this is NOT 'no review posted')." >&2
+  exit 2
+fi
 
 echo "No review comment found after ${TIMEOUT}s." >&2
 exit 1

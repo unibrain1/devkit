@@ -5,7 +5,8 @@
 #   - Batched: a list of items with a recommended action asks one batched
 #     question ("Accept all recommended, except ...?"). Checked by
 #     bad_batched on review-pr Step 6, address-pr-comments Steps 5, 5.5 and
-#     7, groom-backlog Step 4, start-issue Step 5.5, finish-milestone
+#     7, ship-issue Steps 5 and 6, groom-backlog Step 4, start-issue
+#     Step 5.5, finish-milestone
 #     Steps 2 and 3.6, execute-plan Steps 3, 6.6 and 8, and the
 #     release-milestone Step 2 section of references/milestone-branches.md.
 #   - Real choice: each decision gets its own question. Checked by bad_step
@@ -21,7 +22,8 @@
 # finish-milestone Step 2 must recommend `Finish it first` and must never
 # recommend `Leave it out`, and execute-plan Step 8 must recommend
 # `Do the work now` and never `Mark N/A`, so one click cannot lose work.
-# review-pr Step 6 and address-pr-comments Step 7 must recommend
+# review-pr Step 6, address-pr-comments Step 7, and ship-issue Step 6 must
+# recommend
 # `Skip entirely` only for an item that is not a defect. The round
 # method of start-issue must state the cheapest-fix rule. No command in the
 # folder may tell the model to ask one item at a time. The test also checks
@@ -216,6 +218,8 @@ bad_commands() {
     bad_batched "$1/address-pr-comments.md" '## Step 5: Fix Blocking Items'
     bad_batched "$1/address-pr-comments.md" '## Step 5.5: Local review on full branch diff (before committing) — gated'
     bad_batched "$1/address-pr-comments.md" '## Step 7: Present Advisory Items'
+    bad_batched "$1/ship-issue.md" '## Step 5: Sort the findings and fix the Blocking items'
+    bad_batched "$1/ship-issue.md" '## Step 6: Ask for the merge approval'
     bad_batched "$1/groom-backlog.md" '## Step 4: Present and confirm once'
     bad_batched "$1/deps.md" '## Step 4: Decide the needs-decision PRs'
     bad_batched "$1/start-issue.md" '### Step 5.5: Triage Pre-Existing Issues Found During Exploration'
@@ -236,6 +240,7 @@ bad_commands() {
     bad_step8_default "$1/execute-plan.md"
     bad_skip_clause "$1/review-pr.md" '## Step 6: Handle findings'
     bad_skip_clause "$1/address-pr-comments.md" '## Step 7: Present Advisory Items'
+    bad_skip_clause "$1/ship-issue.md" '## Step 6: Ask for the merge approval'
     for file in "$1"/*.md; do
         bad_sequential "$file"
     done

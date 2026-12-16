@@ -10,7 +10,7 @@
 # Output (stdout): a single JSON object:
 #   {
 #     "reviews_and_comments": [...],   // gh pr view --json reviews,comments
-#     "inline_comments": [...],        // path, line, body, user
+#     "inline_comments": [...],        // path, line, body, user, association
 #     "failed_checks": [               // one entry per non-passing check
 #       {
 #         "name": ..., "conclusion": ..., "id": ...,
@@ -41,38 +41,45 @@ fail() {
   exit 1
 }
 
-REVIEWS_COMMENTS="$(gh pr view "$PR_NUM" --repo "$REPO" --json reviews,comments 2>/tmp/fetch-pr-findings.err)" \
-  || fail "gh pr view failed for PR #${PR_NUM}: $(cat /tmp/fetch-pr-findings.err)"
+# A private temp file: a fixed path collides when two sessions run at once.
+ERR_FILE="$(mktemp)" || fail "mktemp failed"
+trap 'rm -f "$ERR_FILE"' EXIT
+
+REVIEWS_COMMENTS="$(gh pr view "$PR_NUM" --repo "$REPO" --json reviews,comments 2>"$ERR_FILE")" \
+  || fail "gh pr view failed for PR #${PR_NUM}: $(cat "$ERR_FILE")"
 
 # --paginate runs --jq once per page, so emit one object per line and join
 # the pages with jq -s. Without it, a PR with more than 30 inline comments
 # would lose the newest ones.
 INLINE_RAW="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUM}/comments" \
-  --jq '.[] | {path, line, body, user: .user.login}' 2>/tmp/fetch-pr-findings.err)" \
-  || fail "gh api pulls/comments failed for PR #${PR_NUM}: $(cat /tmp/fetch-pr-findings.err)"
+  --jq '.[] | {path, line, body, user: .user.login, association: .author_association}' 2>"$ERR_FILE")" \
+  || fail "gh api pulls/comments failed for PR #${PR_NUM}: $(cat "$ERR_FILE")"
 INLINE_COMMENTS="$(printf '%s' "$INLINE_RAW" | jq -s '.')" \
   || fail "could not combine the inline comment pages for PR #${PR_NUM}"
 
-HEAD_SHA="$(gh pr view "$PR_NUM" --repo "$REPO" --json headRefOid --jq .headRefOid 2>/tmp/fetch-pr-findings.err)" \
-  || fail "gh pr view (headRefOid) failed for PR #${PR_NUM}: $(cat /tmp/fetch-pr-findings.err)"
+HEAD_SHA="$(gh pr view "$PR_NUM" --repo "$REPO" --json headRefOid --jq .headRefOid 2>"$ERR_FILE")" \
+  || fail "gh pr view (headRefOid) failed for PR #${PR_NUM}: $(cat "$ERR_FILE")"
 
-CHECK_RUNS="$(gh api "repos/${REPO}/commits/${HEAD_SHA}/check-runs" \
-  --jq '[.check_runs[] | select(.conclusion != "success" and .conclusion != "neutral" and .conclusion != "skipped") | {name, conclusion, id, output_summary: .output.summary}]' \
-  2>/tmp/fetch-pr-findings.err)" \
-  || fail "gh api check-runs failed for PR #${PR_NUM}: $(cat /tmp/fetch-pr-findings.err)"
+# One object per line, so every page can be read line by line below.
+CHECK_RUNS="$(gh api --paginate "repos/${REPO}/commits/${HEAD_SHA}/check-runs" \
+  --jq '.check_runs[] | select(.conclusion != "success" and .conclusion != "neutral" and .conclusion != "skipped") | {name, conclusion, id, output_summary: .output.summary}' \
+  2>"$ERR_FILE")" \
+  || fail "gh api check-runs failed for PR #${PR_NUM}: $(cat "$ERR_FILE")"
 
 FAILED_CHECKS="[]"
 while IFS= read -r run; do
   [ -z "$run" ] && continue
   RUN_ID="$(printf '%s' "$run" | jq -r '.id')"
-  ANNOTATIONS="$(gh api "repos/${REPO}/check-runs/${RUN_ID}/annotations" \
-    --jq '[.[] | {path, start_line, message, annotation_level}]' 2>/tmp/fetch-pr-findings.err)" \
-    || fail "gh api annotations failed for check run ${RUN_ID}: $(cat /tmp/fetch-pr-findings.err)"
-  ENRICHED="$(printf '%s' "$run" | jq --argjson ann "$ANNOTATIONS" '. + {annotations: $ann}')"
-  FAILED_CHECKS="$(printf '%s' "$FAILED_CHECKS" | jq --argjson item "$ENRICHED" '. + [$item]')"
-done < <(printf '%s' "$CHECK_RUNS" | jq -c '.[]')
-
-rm -f /tmp/fetch-pr-findings.err
+  ANNOTATIONS_RAW="$(gh api --paginate "repos/${REPO}/check-runs/${RUN_ID}/annotations" \
+    --jq '.[] | {path, start_line, message, annotation_level}' 2>"$ERR_FILE")" \
+    || fail "gh api annotations failed for check run ${RUN_ID}: $(cat "$ERR_FILE")"
+  ANNOTATIONS="$(printf '%s' "$ANNOTATIONS_RAW" | jq -s '.')" \
+    || fail "could not combine the annotation pages for check run ${RUN_ID}"
+  ENRICHED="$(printf '%s' "$run" | jq --argjson ann "$ANNOTATIONS" '. + {annotations: $ann}')" \
+    || fail "could not add the annotations of check run ${RUN_ID}"
+  FAILED_CHECKS="$(printf '%s' "$FAILED_CHECKS" | jq --argjson item "$ENRICHED" '. + [$item]')" \
+    || fail "could not add check run ${RUN_ID} to the result"
+done < <(printf '%s' "$CHECK_RUNS" | jq -c '.')
 
 jq -n \
   --argjson reviews_and_comments "$REVIEWS_COMMENTS" \

@@ -24,7 +24,7 @@ REVIEW_AGENTS = {
 MILESTONE = {'plan-milestone', 'start-milestone', 'finish-milestone', 'review-milestone',
              'release-milestone', 'groom-backlog'}
 ISSUE = {'start-issue', 'execute-plan', 'finish-issue', 'review-pr', 'commit-push-pr',
-         'address-pr-comments', 'new-issue', 'found'}
+         'address-pr-comments', 'ship-issue', 'new-issue', 'found'}
 VAULT_COMMANDS = ('wrap', 'pickup', 'tidy')
 TYPES = ('issue', 'milestone', 'dependabot', 'vault', 'other')
 MIN_CALLS = 10
