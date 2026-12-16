@@ -14,8 +14,16 @@
 #     AskUserQuestion or says `as plain text`. A list item is a paragraph.
 #     Code fences do not count. A negation ("do not ask") does not count.
 #   - no command has an old plain-text approval phrase.
+#   - one question, not two (#244): start-issue.md Step 9 has the option
+#     `Approve and run /flow:execute-plan`, and Step 10 asks nothing.
+#     finish-issue.md Step 4.7 asks nothing, and Step 4.8 has the options
+#     `Merge`, `I reviewed the diff. Merge`, and `Stop`.
 #   - docs/command-conventions.md has a "## Questions" section that names
 #     AskUserQuestion.
+#   - the list rule (#244): the "## Questions" sections of
+#     docs/command-conventions.md and the flow:workflow SKILL.md say that
+#     question text with more than one item is a numbered list, with a
+#     blank line between items.
 #
 # The checks are phrase checks on the command text. They cannot check what
 # a model does at run time.
@@ -35,6 +43,7 @@ set -u
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 COMMANDS_DIR="${COMMANDS_DIR:-$REAL_REPO/plugins/flow/commands}"
 CONVENTIONS_FILE="${CONVENTIONS_FILE:-$REAL_REPO/docs/command-conventions.md}"
+SKILL_FILE="${SKILL_FILE:-$REAL_REPO/plugins/flow/skills/workflow/SKILL.md}"
 # A command moves a rare branch to a <command>-branches.md file here. The
 # scan reads those files too, so a moved ask keeps its check.
 REFERENCES_DIR="${REFERENCES_DIR:-$REAL_REPO/plugins/flow/skills/workflow/references}"
@@ -56,6 +65,7 @@ finish-milestone.md|### Step 1: Verify the milestone branch exists
 finish-milestone.md|### Step 3.6: Check for leftover plan files
 finish-issue.md|### Step 1: Determine the issue number and PR
 finish-issue.md|### Step 3: Monitor CI checks
+finish-issue.md|### Step 4.8: Ask for the merge confirmation
 review-milestone.md|### Step 3: Create the PR targeting main, or reuse the open one
 release-milestone.md|### Step 2: Verify preconditions
 execute-plan.md|### Step 1: Locate the Plan File
@@ -148,6 +158,46 @@ bad_plan_gate() {
     fi
 }
 
+# bad_one_ask <dir>
+# Prints one line for each place that asks two questions where one does
+# (#244): the plan approval holds the hand-off, and the merge question
+# holds the risk-flag diff review.
+bad_one_ask() {
+    local text
+    text=$(section "$1/start-issue.md" '### Step 9: Write the Plan File and Present for Approval')
+    has "$text" '- `Approve and run /flow:execute-plan` (Recommended)' ||
+        echo "start-issue.md Step 9: no \`Approve and run /flow:execute-plan\` option"
+    has "$text" '- `Approve` —' || echo "start-issue.md Step 9: no \`Approve\` option bullet"
+    text=$(section "$1/start-issue.md" '### Step 10: Hand Off to /flow:execute-plan')
+    if [ -z "$text" ]; then
+        echo "start-issue.md: no Step 10 section"
+    elif has "$text" 'AskUserQuestion' || has "$text" 'What next'; then
+        echo "start-issue.md Step 10: asks a hand-off question"
+    elif ! printf '%s\n' "$text" | tr '\n' ' ' |
+        grep -qE '`Approve and run /flow:execute-plan`\*\* — start `/flow:execute-plan` with +the Skill tool'; then
+        echo "start-issue.md Step 10: the run answer does not start /flow:execute-plan"
+    fi
+    text=$(section "$1/finish-issue.md" '### Step 4.7: Check the risk flag')
+    if [ -z "$text" ]; then
+        echo "finish-issue.md: no Step 4.7 section"
+    elif has "$text" 'AskUserQuestion'; then
+        echo "finish-issue.md Step 4.7: asks a separate risk-flag question"
+    elif ! printf '%s\n' "$text" | tr '\n' ' ' | grep -q 'Record "diff review *needed" for Step 4.8'; then
+        echo "finish-issue.md Step 4.7: does not record the diff review"
+    fi
+    text=$(section "$1/finish-issue.md" '### Step 5: Squash-merge the PR' | tr '\n' ' ')
+    has "$text" 'only `I reviewed the diff. Merge` allows the merge' ||
+        echo "finish-issue.md Step 5: a plain Merge can pass the diff review"
+    text=$(section "$1/finish-issue.md" '### Step 4.8: Ask for the merge confirmation')
+    printf '%s\n' "$text" | tr '\n' ' ' |
+        grep -qE 'When Step 4.7 recorded "diff review needed".*the first option is `I reviewed the diff. Merge` in place of `Merge`' ||
+        echo "finish-issue.md Step 4.8: no diff-review rule for the risk flag"
+    has "$text" '`I reviewed the diff. Merge`' ||
+        echo "finish-issue.md Step 4.8: no \`I reviewed the diff. Merge\` option"
+    has "$text" '`Merge`' || echo "finish-issue.md Step 4.8: no \`Merge\` option"
+    has "$text" '`Stop`' || echo "finish-issue.md Step 4.8: no \`Stop\` option"
+}
+
 # bad_gates <dir>
 # Prints one line for each gate section that does not name AskUserQuestion.
 bad_gates() {
@@ -189,6 +239,7 @@ bad_branches() {
 # bad_commands <dir>
 bad_commands() {
     bad_plan_gate "$1"
+    bad_one_ask "$1"
     bad_gates "$1"
     bad_phrases "$1"/*.md
     bad_scan "$1"/*.md
@@ -203,6 +254,20 @@ bad_conventions() {
     elif ! has "$text" 'AskUserQuestion'; then
         echo 'Questions: no AskUserQuestion'
     fi
+}
+
+# bad_list_rule <file>
+# Prints one line for each part of the list rule that the "## Questions"
+# section of <file> does not state.
+bad_list_rule() {
+    local text
+    text=$(section "$1" '## Questions')
+    if [ -z "$text" ]; then
+        echo "$1: no \"## Questions\" section"
+        return
+    fi
+    has "$text" 'numbered list' || echo "$1 Questions: no 'numbered list'"
+    has "$text" 'blank line between' || echo "$1 Questions: no 'blank line between'"
 }
 
 # --- The real files ---
@@ -287,6 +352,38 @@ expect_fail "start-issue.md with the old plain-text question fails" 'plain-text 
 dir=$(mutate hc1 start-issue.md 's/^> AskUserQuestion\.$/> "Should I proceed?"/; s/^> for approval\. Ask for approval with AskUserQuestion (Step 9)\. Do not mark$/> for approval. Do not mark/')
 expect_fail "start-issue.md Hard Constraint 1 with no AskUserQuestion fails" 'Hard Constraint 1: does not ask again' "$dir"
 
+# One fixture for each one-question check (#244).
+dir=$(mutate no-run start-issue.md '/^### Step 9/,/^### Step 10/s/`Approve and run \/flow:execute-plan`/`Approve`/g')
+expect_fail "start-issue.md Step 9 with no run option fails" 'Step 9: no .Approve and run' "$dir"
+
+dir=$(mutate old-menu start-issue.md '/^### Step 10/a\
+Then ask via AskUserQuestion — "Plan approved. What next?"
+')
+expect_fail "start-issue.md Step 10 with the old hand-off menu fails" 'Step 10: asks a hand-off question' "$dir"
+
+dir=$(mutate old-risk finish-issue.md '/^### Step 4.7/a\
+The user must review the diff. Ask with AskUserQuestion: `I reviewed the diff` or `Stop`.
+')
+expect_fail "finish-issue.md Step 4.7 with a separate risk-flag question fails" 'Step 4.7: asks a separate' "$dir"
+
+dir=$(mutate no-reviewed finish-issue.md '/^### Step 4.8/,/^### Step 5/s/`I reviewed the diff\. Merge`/`Merge`/g')
+expect_fail "finish-issue.md Step 4.8 with no diff-review option fails" 'Step 4.8: no .I reviewed the diff' "$dir"
+
+dir=$(mutate no-approve-bullet start-issue.md '/^   - `Approve` —/d')
+expect_fail "start-issue.md Step 9 with no \`Approve\` bullet fails" 'Step 9: no .Approve. option bullet' "$dir"
+
+dir=$(mutate no-run-branch start-issue.md '/^### Step 10/,/^## Critical Rules/s/the Skill tool/a menu/')
+expect_fail "start-issue.md Step 10 with no run branch fails" 'Step 10: the run answer does not start' "$dir"
+
+dir=$(mutate no-record finish-issue.md '/^### Step 4.7/,/^### Step 4.8/s/Record "diff review/Note "diff review/')
+expect_fail "finish-issue.md Step 4.7 with no diff-review record fails" 'Step 4.7: does not record' "$dir"
+
+dir=$(mutate no-rule finish-issue.md '/^When Step 4.7 recorded "diff review needed", add/,/^question is the diff review/d')
+expect_fail "finish-issue.md Step 4.8 with no diff-review rule fails" 'Step 4.8: no diff-review rule' "$dir"
+
+dir=$(mutate plain-merge finish-issue.md '/^### Step 5/,$s/allows the merge/is usual/')
+expect_fail "finish-issue.md Step 5 that accepts a plain Merge fails" 'Step 5: a plain Merge can pass' "$dir"
+
 dir=$(mutate gate review-milestone.md 's/^  AskUserQuestion\. Put each PR in an option\. Use at most 4 options\. The user$/  me. Use at most 4 options. The user/')
 expect_fail "review-milestone.md Step 3 with no AskUserQuestion fails" "review-milestone.md .*no AskUserQuestion" "$dir"
 
@@ -349,6 +446,23 @@ if bad_branches "$refs" | grep -q 'plain-text ask: found-branches\.md'; then
     pass "a plain-text ask in a branch reference fails"
 else
     fail "a plain-text ask in a branch reference fails"
+fi
+
+for f in "$CONVENTIONS_FILE" "$SKILL_FILE"; do
+    out=$(bad_list_rule "$f")
+    if [ -z "$out" ]; then
+        pass "$(basename "$f") states the list rule for question text"
+    else
+        fail "$(basename "$f") states the list rule for question text" "$out"
+    fi
+done
+
+skill="$TMPROOT/SKILL.md"
+sed 's/blank line between items/space between items/' "$SKILL_FILE" > "$skill"
+if bad_list_rule "$skill" | grep -q "no 'blank line between'"; then
+    pass "SKILL.md with no blank-line rule fails"
+else
+    fail "SKILL.md with no blank-line rule fails"
 fi
 
 conv="$TMPROOT/conventions.md"

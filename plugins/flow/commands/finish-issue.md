@@ -176,7 +176,7 @@ checks the names in the `required_checks` key.
 
 Do Steps 4 to 5 in order: 4, 4.1, 4.5, 4.6, 4.7, 4.8, 5. Each step ends with
 "Go to Step N" or "Stop". Never skip a step. Step 5 (the merge) runs only
-after Step 4.8 records the user's `Merge` answer.
+after Step 4.8 records the user's merge answer.
 
 **If all checks pass** — record the commit that the checks passed on. Then
 go to Step 4.1.
@@ -287,7 +287,8 @@ Step 4.7.
 
 `/flow:commit-push-pr` copies the plan's `**Risk flag:**` line into the PR
 body, or writes `**Risk flag:** unknown (no plan)`. Read the flag from the PR
-body, not from the plan file. Only `no` skips the diff-review question. Run
+body, not from the plan file. This step asks no question. Step 4.8 puts the
+flag into the merge question. Run
 `mktemp` and use the printed path as `<body-file>`. Then run:
 
 ```bash
@@ -300,10 +301,8 @@ grep -qE '^\*\*Risk flag:\*\* no([^[:alnum:]]|$)' <body-file>
 - **`grep` exit `1`** — the flag is `yes` or `unknown`, or the PR body has
   no `**Risk flag:**` line. `yes` means the change touches auth, sessions or
   permissions, a database migration, an API endpoint contract, or payments.
-  The user must review the diff before the merge. Ask with AskUserQuestion:
-  `I reviewed the diff` or `Stop`.
-  - `I reviewed the diff` → go to Step 4.8.
-  - `Stop` → stop. Tell the user to review the diff of PR `#<pr-number>`.
+  The user must review the diff before the merge. Record "diff review
+  needed" for Step 4.8. Go to Step 4.8.
 - **Any other `grep` exit** — stop. Show the stderr.
 
 ### Step 4.8: Ask for the merge confirmation
@@ -313,13 +312,24 @@ AskUserQuestion: "All CI checks passed. Squash-merge PR #`<pr-number>` into
 `<base-branch>` and close issue #`<issue-number>`?" Options: `Merge` or
 `Stop`.
 
-- `Merge` → go to Step 5.
-- `Stop` → stop. Do not merge. Tell the user to rerun when ready.
+When Step 4.7 recorded "diff review needed", add these items to the question
+text, as a numbered list with a blank line between items: the question above,
+and "The risk flag is not `no`. Review the diff first:" with the PR URL. Then
+the first option is `I reviewed the diff. Merge` in place of `Merge`. This one
+question is the diff review and the merge approval.
+
+- `Merge`, only when Step 4.7 found the flag `no` → go to Step 5.
+- `I reviewed the diff. Merge` → go to Step 5.
+- `Stop`, or any other answer → stop. Do not merge. Tell the user to rerun
+  when ready. When the flag is not `no`, tell the user to review the diff of
+  PR `#<pr-number>`. A plain `Merge` is not a diff review.
 
 ### Step 5: Squash-merge the PR
 
-Do this step only when the user answered `Merge` in Step 4.8 of this run.
-If Step 4.8 did not run, or the answer was not `Merge`, stop. Do not merge.
+Do this step only when the user answered `Merge` or
+`I reviewed the diff. Merge` in Step 4.8 of this run. When Step 4.7 recorded
+"diff review needed", only `I reviewed the diff. Merge` allows the merge. If
+Step 4.8 did not run, or the answer was another one, stop. Do not merge.
 Tell the user to rerun.
 
 ```bash

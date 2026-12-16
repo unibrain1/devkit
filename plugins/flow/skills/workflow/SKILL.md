@@ -78,6 +78,11 @@ A command's `model:` frontmatter applies only when the user types the command. A
 - At an issue or milestone boundary, recommend `/clear` first. Earlier work raises the cost of every turn.
 - Between commands of one issue, do not recommend `/clear`. Each `/clear` repeats Step 0, the project facts, and the skill loads.
 
+## Questions
+
+- Ask each decision with AskUserQuestion.
+- When the question text has more than one item (a summary, facts, or a list of choices), write it as a numbered list. Put a blank line between items. Do not write a wall of text.
+
 ## The plan gate
 
 - `/flow:start-issue <N>` writes the plan. The user approves it or sends it back.
@@ -93,7 +98,7 @@ Each file holds the sections that its headings name.
 
 | File | Holds |
 | --- | --- |
-| This file | Project facts, Principles, Branch model, Command order, Hand-offs between commands, The plan gate |
+| This file | Project facts, Principles, Branch model, Command order, Hand-offs between commands, Questions, The plan gate |
 | `references/capture.md` | `1. Capture`: signal labels, what an issue records, the occasional contributor |
 | `references/plan.md` | `2. Plan`: theme, candidate gate, edge-case test, seal, planning agents, issue order, milestone limit |
 | `references/build.md` | `3. Build`: plan rules, execute, deviation, merge, discoveries, test tiers, definition of done |
