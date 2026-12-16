@@ -64,7 +64,7 @@ hotfix               see references/interrupts.md and the `hotfix` skill
 
 - `/flow:review-pr` commits uncommitted files on an issue branch before it reviews. It uses the `commit-commands:commit` skill.
 - `/flow:ship-issue <N>` pushes, opens the draft PR, fixes Blocking findings, asks for the merge approval, merges, and closes the issue. A rerun continues from the state of the PR.
-- A PR with no issue starts with `/flow:new-issue`. If the commits exist already, rename their branch to `issue/<N>-<slug>` after the issue exists.
+- A PR with no issue starts with `/flow:new-issue`.
 - `/flow:groom-backlog` runs on demand during planning.
 - `/flow:deps` runs on demand. It triages the Dependabot PRs and alerts of all repos in one table.
 - `/flow:finish-milestone` reviews the milestone diff. Do not run `/flow:review-pr` at the milestone boundary.

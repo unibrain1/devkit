@@ -5,7 +5,7 @@
 #   - Batched: a list of items with a recommended action asks one batched
 #     question ("Accept all recommended, except ...?"). Checked by
 #     bad_batched on review-pr Step 6, ship-issue Steps 5 and 6,
-#     groom-backlog Step 4, start-issue Step 5.5, finish-milestone
+#     deps Step 4, groom-backlog Step 4, start-issue Step 5.5, finish-milestone
 #     Steps 2 and 3.6, execute-plan Steps 3, 6.6 and 8, and the
 #     release-milestone Step 2 section of references/milestone-branches.md.
 #   - Real choice: each decision gets its own question. Checked by bad_step

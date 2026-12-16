@@ -256,6 +256,10 @@ Do not trust a completed review run with no posted comment.
    Keep the output as `<reviewed-sha>`. Step 7 merges only this commit. If it
    is not the output of `git rev-parse HEAD`, another push moved the PR.
    Stop. Tell the user that a rerun checks the new commit.
+5. If the `issue_checks` key exists, and this run did not run its command on
+   the code of `<reviewed-sha>`, run it now, as in Step 2, items 2 and 3. A
+   rerun with nothing to push skips Step 2, and the commit can come from a
+   push by hand.
 
 ## Step 5: Sort the findings and fix the Blocking items
 
@@ -355,9 +359,14 @@ gh pr view <pr-number> --repo <repo> --json body --jq .body > <body-file>
 grep -qE '^\*\*Risk flag:\*\* no([^[:alnum:]]|$)' <body-file>
 ```
 
-If `gh` fails, or `grep` exits with a code other than `0` or `1`, stop. Exit
-`0` means that the flag is `no`. Exit `1` means `yes`, `unknown`, or no line:
-the user must review the diff before the merge.
+```bash
+grep -cE '^\*\*Risk flag:\*\*' <body-file>
+```
+
+If `gh` fails, or a `grep` exits with a code other than `0` or `1`, stop. The
+flag is `no` only when the first `grep` exits `0` and the second prints `1`.
+Anything else means `yes`, `unknown`, no line, or more than one line: the user
+must review the diff before the merge.
 
 Then ask with one AskUserQuestion call. It has one or two questions.
 
@@ -489,14 +498,16 @@ command, and show its stderr. A rerun continues at this step.
    If the pull fails, stop. Tell the user that the PR merged, and to make the
    local branch match `origin`. Do not merge or rebase.
 4. **Delete the local issue branch.** A squash merge leaves it unmerged for
-   git, so use `-D`, but only after GitHub confirms the merge:
+   git, so use `-D`, but only after GitHub confirms the merge, and only when
+   the branch has no commit after the merged head:
 
    ```bash
    if git show-ref --verify --quiet "refs/heads/<issue-branch>"; then
-     if [ "$(gh pr view <pr-number> --repo <repo> --json state --jq .state)" = "MERGED" ]; then
+     merged="$(gh pr view <pr-number> --repo <repo> --json state,headRefOid --jq 'select(.state == "MERGED") | .headRefOid')"
+     if [ -n "$merged" ] && [ "$(git rev-parse "refs/heads/<issue-branch>")" = "$merged" ]; then
        git branch -D <issue-branch>
      else
-       echo "PR #<pr-number> is not MERGED. Keep local branch <issue-branch>."
+       echo "PR #<pr-number> is not MERGED, or <issue-branch> is not at its head. Keep local branch <issue-branch>."
      fi
    fi
    ```
@@ -607,7 +618,8 @@ gh pr edit <pr-number> --repo <repo> --body-file <body-file>
 ```
 
 If a command fails, show its stderr. Tell the user what to add by hand. Then
-go on.
+go on. One exception: if the edit that changes the risk flag to `yes` fails,
+stop. Step 6 would read the old `no`.
 
 **Review decision.** Add one line under the `## Review decisions` heading. If
 the heading is not there, add it at the end of the body:
