@@ -14,7 +14,8 @@
 #       outcome, distinct from exit 2 below
 #   2 = could not verify — flow-check-review-posted itself failed (gh
 #       auth/network/rate-limit) MAX_FAILURES times in a row, or the last
-#       query before the timeout failed, or the arguments were invalid.
+#       query before the timeout failed, or it printed a value that is not a
+#       number, or the arguments were invalid.
 #       Never treat this the same as exit 1: it means the poll did not get a
 #       real answer, not that it got a negative one.
 

@@ -120,7 +120,7 @@ rule_failures() {
     need fallback-full "$exec_flat" 'exits non-zero, treat the diff as `full`'
     need fallback-full "$review_flat" 'exits non-zero, treat the diff as `full`'
     need fallback-full "$refs_flat" 'If the script fails, treat the diff as `full`'
-    need docs-only-small "$refs_flat" 'A diff of tests or docs only is always `small`'
+    need docs-only-small "$refs_flat" 'A diff of tests or Markdown docs only is always `small`'
     need no-second-spec "$review_flat" \
         'the diff is `full` or `$ARGUMENTS` names `spec`' \
         'Do not run it on a small diff' \
@@ -265,7 +265,7 @@ expect_rule_fails "no fallback to a full review fails (execute-plan)" fallback-f
 expect_rule_fails "no fallback to a full review fails (review-pr)" fallback-full \
     "$REVIEW" 'treat the diff as `full`' 'go on'
 expect_rule_fails "a docs-only diff that is not small fails" docs-only-small \
-    "$REFS" 'A diff of tests or docs only is always `small`.' ''
+    "$REFS" 'A diff of tests or Markdown docs only is always `small`.' ''
 expect_rule_fails "a spec lane on a small diff fails" no-second-spec \
     "$REVIEW" 'Do not run it on a small diff' 'Run it on a small diff'
 expect_rule_fails "a text-only edit that drops an unclean lane fails" text-only-case \

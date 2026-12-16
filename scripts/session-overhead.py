@@ -23,6 +23,7 @@ REVIEW_AGENTS = {
 }
 MILESTONE = {'plan-milestone', 'start-milestone', 'finish-milestone', 'review-milestone',
              'release-milestone', 'groom-backlog'}
+# Keep the names of removed commands: older transcripts use them.
 ISSUE = {'start-issue', 'execute-plan', 'finish-issue', 'review-pr', 'commit-push-pr',
          'address-pr-comments', 'ship-issue', 'new-issue', 'found'}
 VAULT_COMMANDS = ('wrap', 'pickup', 'tidy')

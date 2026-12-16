@@ -558,7 +558,7 @@ jobs:
   <li>You run <code>/flow:start-issue 42</code>. The command reads the test and lint commands from TeamCroc's <code>.claude/project.md</code>.</li>
   <li>The same file has a <code>vault</code> key, so <code>/flow:start-issue</code> searches the vault for decisions and notes about the issue. It shows you the matches in the plan.</li>
   <li>You run <code>/flow:ship-issue 42</code>. It opens the PR. The PR starts TeamCroc's callers. GitHub runs <code>node-site.yml</code> and <code>claude-review.yml</code> from devkit <code>main</code>. The callers match <code>main</code>, so the review runs. The review in CI does not load <code>flow</code>, so it has no vault steps.</li>
-  <li>You approve the merge. <code>/flow:ship-issue</code> merges the PR and appends each decision that the issue made to the TeamCroc hub note.</li>
+  <li>You approve the merge. <code>/flow:ship-issue</code> merges the PR.</li>
   <li>An idea for later comes up. You run <code>/brain:capture</code>, and the idea goes to <code>Inbox/</code> in the vault, not into the repo.</li>
 </ol>
 
@@ -707,7 +707,6 @@ jobs:
   <tr><th>Command</th><th>Vault step</th></tr>
   <tr><td><code>/flow:start-milestone</code></td><td>Read the hub note. Write the milestone goal to it.</td></tr>
   <tr><td><code>/flow:start-issue</code></td><td>Search the vault for related decisions and notes.</td></tr>
-  <tr><td><code>/flow:ship-issue</code></td><td>Append each decision the issue made to the hub.</td></tr>
   <tr><td><code>/flow:release-milestone</code></td><td>Write a review note in <code>Reviews/</code>. Update the hub status.</td></tr>
 </table>
 </div>

@@ -6,9 +6,9 @@ Review runs once, on a finished artifact, before the push. The review fingerprin
 
 ## One review round
 
-The size of the diff sets the round. `flow-review-fingerprint --size` prints `review: small` or `review: full`, and `security: yes` or `security: no`. The script holds the size limit and counts the lines. Test files and text files do not count. The script header defines both. Command and rule files in Markdown are text files too. A diff of tests or docs only is always `small`. If the script fails, treat the diff as `full`.
+The size of the diff sets the round. `flow-review-fingerprint --size` prints `review: small` or `review: full`, and `security: yes` or `security: no`. The script holds the size limit and counts the lines. Test files and text files do not count. The script header defines both. Command and rule files in Markdown are text files too. A diff of tests or Markdown docs only is always `small`. If the script fails, treat the diff as `full`.
 
-- The round runs in parallel, against the same commit, before the push. It runs in `/flow:execute-plan` or in `/flow:review-pr`, not in both.
+- The round runs in parallel, against the same code, before the push. It runs in `/flow:execute-plan` or in `/flow:review-pr`, not in both.
 - `small`: at most 3 lanes, in this order, and only lanes that apply. First `flow:code-reviewer`. Then `flow:security-reviewer`, by the security rule. Then `flow:silent-failure-hunter`, `flow:pr-test-analyzer`, and `flow:comment-analyzer`, to fill the places that are left. The code reviewer also gets the acceptance criteria of every issue. It reports each criterion that is missing or partly done. No separate `spec` lane runs.
 - `full`: every applicable reviewer in one pass: code review, test analysis, silent-failure, comment, type-design, UX, architecture, and security.
 - The security rule holds at both sizes. Run `flow:security-reviewer` when `security: yes`, when the plan's Database & Security Considerations section names a real concern, or when the diff changes forms, queries, or auth. `security: no` never stops the reviewer.
