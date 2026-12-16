@@ -232,7 +232,9 @@ Do not trust a completed review run with no posted comment.
    two more times. If checks are still pending after that, stop and name
    them. Every check that the command lists must pass, also a check that the
    repo does not require. If a check failed, go to Step 5. It is a finding.
-   If the command fails and names no failed check, stop and show the stderr.
+   If it prints `no checks reported`, wait 30 seconds and run it one more
+   time. If the command fails and still names no failed check, stop and show
+   the stderr.
 3. Check the required checks. A repo with no branch protection can merge a
    PR when a check did not run:
 
@@ -273,8 +275,9 @@ when the PR body has a `## Review decisions` line for it.
 
 Only these sources can give a Blocking item: a failed check, the review bot
 (`github-actions` in `reviews_and_comments`, `github-actions[bot]` or
-`claude[bot]` in `inline_comments`), and an author whose association is
-`OWNER`, `MEMBER`, or `COLLABORATOR`. The login `claude` with no `[bot]` can
+`claude[bot]` in `inline_comments`), and an author whose association
+(`authorAssociation` in `reviews_and_comments`, `association` in
+`inline_comments`) is `OWNER`, `MEMBER`, or `COLLABORATOR`. The login `claude` with no `[bot]` can
 be a person. In a public repo, anyone can comment. Put each other comment in
 Informational, and name its author.
 
@@ -327,10 +330,12 @@ parts:
    files to `flow-ledger-items-for-files` on stdin. If a fix did what an item
    asks, delete the item's line from the ledger file. If its `###` heading
    then has no items, delete the heading too.
-5. **Push once.** First do "Delta and risk flag" in "PR body records", so that
-   the next review reads the current body. Then write a new commit message
-   with the subject `fix: address PR review findings (#<pr-number>)`, and run
-   the Step 3 script again. Go to Step 4.
+5. **Push once.** First do "Delta and risk flag" in "PR body records". Then
+   write a new commit message with the subject
+   `fix: address PR review findings (#<pr-number>)`. Run the Step 3 script
+   again with this message. The script needs all its arguments, also for an
+   open PR. Use the title of the PR, the body file that you sent, and the same
+   `--base`. Go to Step 4.
 
 If the round has only false positives, there is nothing to push. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/ship-issue-branches.md`, "ship-issue Step 5: Only false positives", and follow it.
 
