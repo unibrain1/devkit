@@ -29,6 +29,7 @@ uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d1
 
 No repo uses `@main`. A push to devkit `main` must not change CI code that
 runs with the secrets of each repo. Each change arrives as a PR in that repo.
+`devkit-sandbox` is the exception: it keeps `@main` to test changes.
 
 Dependabot opens the bump PR at the next weekly run after a devkit release.
 The `github-actions` cooldown in the template `dependabot.yml` has
@@ -931,6 +932,11 @@ registry login and the image push, and `fetch-metadata` runs in the job that
 has the write token. A caller that sets its own `exclude` replaces the
 default, so it must list these patterns too. The list stops a merge. It
 does not stop the job from running the code of the action.
+
+Before you add the caller to a repo, read each release job of that repo. Find
+each action that the default `exclude` list does not name and that gets a
+secret, for example a registry token. Remove that step, or add the action to
+the `exclude` input.
 
 The job takes the required check names from the `required_checks` key of
 `.claude/project.md` on the base branch. A PR cannot change its own gate.
