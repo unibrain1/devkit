@@ -34,7 +34,7 @@ If the issue is in a combine group, `/flow:start-issue` asks whether to plan the
 
 ### Execute the plan
 
-After approval, `/flow:execute-plan` checks the checklist, implements it, writes tests, runs `issue_checks`, updates the draft release notes (not for a hotfix), runs the `/simplify` pass, runs one review round, and sets the plan status to `Implemented — pending commit/PR`. Its steps are in the command file. Tests follow "Prove each test can fail" in the `senior-test-engineer` agent.
+After approval, `/flow:execute-plan` checks the checklist, implements it, writes tests, runs `issue_checks`, updates the draft release notes (not for a hotfix), runs one review round, and sets the plan status to `Implemented — pending commit/PR`. Its steps are in the command file. Tests follow "Prove each test can fail" in the `senior-test-engineer` agent.
 
 `/flow:execute-plan` never commits, pushes, or opens a PR. It tells the user to type `/commit`, then `/flow:review-pr`. `/flow:review-pr` refuses uncommitted changes.
 

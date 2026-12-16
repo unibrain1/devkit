@@ -20,7 +20,7 @@ The section list is in `plan-file.md`, "Template". Other files write three parts
 
 - `## Deviation` and `## Approved deviation`: see `build.md`, "Deviation".
 - `## Review decisions`: declined review findings. See `review.md`.
-- The review fingerprint line: written by `flow-review-fingerprint`. It names the clean review lanes.
+- The review fingerprint line and the code fingerprint line: written from `flow-review-fingerprint --size`. The first names the clean review lanes. The second hashes the diff without text files.
 
 ## Cleanup ledger
 

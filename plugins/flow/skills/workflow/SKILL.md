@@ -66,7 +66,7 @@ hotfix               see references/interrupts.md and the `hotfix` skill
 - `/flow:groom-backlog` runs on demand during planning.
 - `/flow:deps` runs on demand. It triages the Dependabot PRs and alerts of all repos in one table.
 - `/flow:finish-milestone` reviews the milestone diff. Do not run `/flow:review-pr` at the milestone boundary.
-- `/flow:execute-plan` runs the `/simplify` pass itself.
+- The `/simplify` pass runs only when the user asks for it. `/flow:review-pr simplify` runs it.
 
 ## Hand-offs between commands
 
