@@ -54,11 +54,11 @@ check "no project.md exits 2" 2 "is missing. Create it."
 project_md_write "$REPO" 'test: `make test`' 'lint: `make lint`'
 check "only necessary keys exits 0" 0 ""
 
-project_md_write "$REPO" 'test: `t`' 'test_quick: `q`' 'lint: `l`' 'format: `f`' 'verify: `v`' \
+project_md_write "$REPO" 'test: `t`' 'test_quick: `q`' 'lint: `l`' 'verify: `v`' \
     'deploy: see docs/DEPLOY.md' 'standards: `a b`' 'plans: `p`' \
     'release_notes: `r/{version}.md`' 'ledger: `l.md`' 'private_paths: `p x`' \
     'milestone_setup: `s`' 'issue_checks: `i`' 'milestone_checks: `m`' \
-    'release_checks: `r`' 'required_checks: `a, b / c`' 'release: `publish`' 'vault: `Projects/X/X.md`' \
+    'release_checks: `r`' 'required_checks: `a, b / c`' 'release: `publish`' 'family: `web-app`' \
     'deploy_on: `merge`'
 check "every known key exits 0" 0 ""
 
