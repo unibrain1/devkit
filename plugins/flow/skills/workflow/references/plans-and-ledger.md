@@ -8,7 +8,7 @@ The `plans` key names the plans folder. The folder must be git-ignored.
 - Remove a plan file with `rm`. Do not use `git rm`.
 - `issues/` holds one plan per issue: `issues/issue-<NNN>-<slug>.md`.
 - `releases/` holds the release files: `<version>-retro.md` and the review marker `<version>-review.done`.
-- The `private_paths` key lists paths that must never enter a commit. A guard hook and `/flow:commit-push-pr` block them.
+- The `private_paths` key lists paths that must never enter a commit. A guard hook and `/flow:ship-issue` block them.
 
 ### Plan header
 
@@ -20,7 +20,7 @@ The section list is in `plan-file.md`, "Template". Other files write three parts
 
 - `## Deviation` and `## Approved deviation`: see `build.md`, "Deviation".
 - `## Review decisions`: declined review findings. See `review.md`.
-- The review fingerprint line: written by `flow-review-fingerprint`. It names the clean review lanes.
+- The review fingerprint line and the code fingerprint line: written from `flow-review-fingerprint --size`. The first names the clean review lanes. The second hashes the diff without text files.
 
 ## Cleanup ledger
 
@@ -42,9 +42,7 @@ Each command uses the ledger at one step:
 | `/flow:start-issue` | Copies the items for each file the plan edits into `## Ledger items`. The plan gate approves them. Skipped for a hotfix. |
 | `/flow:execute-plan` | Removes the line of each item it fixes, and ticks it in the plan. Checks the edited files for items the plan does not list. It asks about all of them in one batched question (`review.md`, "Decision rounds"), with the options fix now, add to the plan and fix, or leave. Checks that no ticked item remains in the file. Skipped for a hotfix. |
 | `/flow:review-pr` | Reports each open item for a changed file as a Recommendation. It asks about all items in one batched question (`review.md`, "Decision rounds"). Fix now removes the line. Keep in ledger records `Deferred: ledger` and changes nothing. Other findings go to a new issue (defect) or to the ledger (cleanup). |
-| `/flow:commit-push-pr` | Information only. Lists the open items for the touched files in its final summary. |
-| `/flow:address-pr-comments` | Removes the line of an item that one of its fixes completes. Commits the ledger edit with the fixes. A deferred Advisory item goes to a new issue (defect) or the ledger (cleanup). |
-| `/flow:finish-issue` | Information only. Reports the open items that remain in the files the PR edited. |
+| `/flow:ship-issue` | Removes the line of an item that one of its Blocking fixes completes, and commits the edit with the fixes. A deferred Advisory item goes to a new issue (defect) or the ledger (cleanup). Writes each `Deferred: ledger` line after the merge. Reports the open items that remain in the files of the PR. Makes no ledger edit for a hotfix. |
 
 ## Release notes
 
@@ -52,6 +50,6 @@ The `release_notes` key gives the path pattern. `{version}` is the milestone ver
 
 - `/flow:start-milestone` writes the draft release notes. Each issue has a `WIP:` prefix under "Issues Resolved". The order of the entries is the approved issue order.
 - `/flow:execute-plan` fills in each issue's real changes.
-- `/flow:finish-issue` removes that issue's `WIP:` prefix when its PR merges.
+- `/flow:ship-issue` removes that issue's `WIP:` prefix when its PR merges.
 - `flow-check-wip-markers` finds any `WIP:` prefix left in the release notes. `/flow:review-milestone` stops when a `WIP:` entry remains.
 - `flow-check-milestone-scope-drift` compares the release notes with the milestone's current issues.

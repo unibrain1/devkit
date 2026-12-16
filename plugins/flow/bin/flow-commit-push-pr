@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Commits, pushes, and opens (or updates) a draft PR — the mechanical part
-# of /commit-push-pr. The model writes the commit message and PR title/body
-# ahead of time and passes them in as files; this script does everything
-# else: branch-safety checks, staging, commit, push, and PR create/reuse.
+# of /flow:ship-issue, which calls it. The model writes the commit message
+# and the PR title and body first, and passes them in. This script does
+# everything else: branch-safety checks, staging, commit, push, and PR
+# create/reuse.
 #
 # Usage:
 #   flow-commit-push-pr [--dry-run] --message-file <f> --title <t> \
@@ -189,7 +190,7 @@ is_forbidden_path() {
 # for renames and for paths with spaces. In -z mode a rename or copy entry is
 # "XY new" followed by a separate "old" field. Print both paths, so a move
 # into a forbidden directory is caught and the old path's removal is staged.
-# Pure (stdin only) so tests/hooks/test-commit-push-pr.sh can feed it input.
+# Pure (stdin only) so tests/bin/test-flow-commit-push-pr.sh can feed it input.
 parse_porcelain_z() {
     local entry status orig
     while IFS= read -r -d '' entry; do
@@ -247,8 +248,8 @@ fi
 
 # --- Commit ----------------------------------------------------------------
 
-# A clean tree with commits already made is normal (the user ran /commit
-# first). Skip the commit and push what exists.
+# A clean tree with commits already made is normal (/flow:review-pr made the
+# commit). Skip the commit and push what exists.
 if [ "${#TO_STAGE[@]}" -eq 0 ]; then
     echo "Nothing to commit; pushing existing commits." >&2
 elif ! run git commit -F "$MESSAGE_FILE"; then

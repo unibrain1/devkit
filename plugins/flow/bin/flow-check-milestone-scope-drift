@@ -38,7 +38,7 @@
 # later in the same bullet ("deferred to Registry #1895") is not an entry for that
 # issue, so it must not count as one. A WIP entry counts as an entry, so a
 # closed issue that still has its WIP prefix is not reported as missing.
-# The script reports it on its own line instead, because /finish-issue
+# The script reports it on its own line instead, because /ship-issue
 # strips the prefix when the issue closes.
 #
 # Number comparison is done on LC_ALL=C-sorted, lexically-ordered input to

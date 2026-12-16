@@ -44,7 +44,7 @@ agree.
 - Do not change the production database by hand.
 - Do not push to `main` directly. Use a PR.
 
-<!-- flow:begin rev 3 -->
+<!-- flow:begin rev 4 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each
@@ -53,8 +53,7 @@ issue, to the milestone branch. A hotfix branches from `main` (the
 
 ```text
 /flow:plan-milestone → /flow:start-milestone
-  per issue: /flow:start-issue → /flow:execute-plan → /commit → /flow:review-pr
-             → /flow:commit-push-pr → /flow:address-pr-comments → /flow:finish-issue
+  per issue: /flow:start-issue → /flow:execute-plan → /flow:review-pr → /flow:ship-issue
 /flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
 ```
 

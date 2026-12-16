@@ -59,7 +59,7 @@ closes() {
 # rules:
 #   1. A close has a reason: --reason "completed", --reason "not planned",
 #      --reason "duplicate", or --duplicate-of <N>.
-#   2. Only finish-issue.md closes shipped work as "completed".
+#   2. Only ship-issue.md closes shipped work as "completed".
 #   3. Each other close is a cull. Its milestone step is the line before it:
 #      a "gh issue edit" with --remove-milestone for the same issue, or a
 #      "# No milestone to remove:" comment that says why the issue has no
@@ -85,8 +85,8 @@ check_closes() {
             cull = cmd ~ /--reason "(not planned|duplicate)"/ || cmd ~ /--duplicate-of [^ ]/
             if (!completed && !cull)
                 print file ":" $1 " no valid --reason or --duplicate-of"
-            if (completed && file != "finish-issue.md")
-                print file ":" $1 " completed close outside finish-issue.md"
+            if (completed && file != "ship-issue.md")
+                print file ":" $1 " completed close outside ship-issue.md"
             if (!completed &&
                 !(prev ~ /gh issue edit/ && prev ~ /--remove-milestone/ && target(prev) == target(cmd)) &&
                 prev !~ /^[ \t]*# No milestone to remove:/)
@@ -151,7 +151,7 @@ for path in "$COMMANDS_DIR"/*.md; do
 done
 
 # The commands have 6 closes today: 1 in plan-milestone, 2 in
-# start-milestone, 2 in groom-backlog, and 1 in finish-issue. A new close
+# start-milestone, 2 in groom-backlog, and 1 in ship-issue. A new close
 # changes this count, so the person who adds it reads this test.
 if [ "$total" -eq 6 ]; then
     pass "6 gh issue close commands in total"
@@ -159,10 +159,10 @@ else
     fail "6 gh issue close commands in total" "found $total"
 fi
 
-if closes "$COMMANDS_DIR/finish-issue.md" | grep -q -- '--reason "completed"'; then
-    pass "finish-issue.md closes shipped work as completed"
+if closes "$COMMANDS_DIR/ship-issue.md" | grep -q -- '--reason "completed"'; then
+    pass "ship-issue.md closes shipped work as completed"
 else
-    fail "finish-issue.md closes shipped work as completed"
+    fail "ship-issue.md closes shipped work as completed"
 fi
 
 if ! bad="$(bad_skill "$SKILL_FILE")"; then
@@ -248,37 +248,37 @@ else
     fail "the no-milestone note passes as a milestone step" "$(bad_closes "$TMPROOT/note/command.md")"
 fi
 
-# A completed close in finish-issue.md keeps its milestone, so it needs no
+# A completed close in ship-issue.md keeps its milestone, so it needs no
 # milestone step.
-fixture completed 'gh issue close 1 --reason "completed" --comment "Resolved via PR #2."' finish-issue.md
-if accepted "$TMPROOT/completed/finish-issue.md"; then
-    pass "a completed close in finish-issue.md needs no milestone step"
+fixture completed 'gh issue close 1 --reason "completed" --comment "Resolved via PR #2."' ship-issue.md
+if accepted "$TMPROOT/completed/ship-issue.md"; then
+    pass "a completed close in ship-issue.md needs no milestone step"
 else
-    fail "a completed close in finish-issue.md needs no milestone step" "$(bad_closes "$TMPROOT/completed/finish-issue.md")"
+    fail "a completed close in ship-issue.md needs no milestone step" "$(bad_closes "$TMPROOT/completed/ship-issue.md")"
 fi
 
 # A completed close in another file is a cull that GitHub records as
 # shipped, so it must fail the check.
 fixture completed-cull 'gh issue edit 1 --remove-milestone
 gh issue close 1 --reason "completed"'
-if bad_closes "$TMPROOT/completed-cull/command.md" | grep -q 'completed close outside finish-issue.md'; then
-    pass "a completed close outside finish-issue.md fails the check"
+if bad_closes "$TMPROOT/completed-cull/command.md" | grep -q 'completed close outside ship-issue.md'; then
+    pass "a completed close outside ship-issue.md fails the check"
 else
-    fail "a completed close outside finish-issue.md fails the check"
+    fail "a completed close outside ship-issue.md fails the check"
 fi
 
-# A completed close in finish-issue.md must not follow a step that removes
+# A completed close in ship-issue.md must not follow a step that removes
 # the milestone of the same issue, in either form of the flag.
 fixture completed-removes-milestone 'gh issue edit 1 --remove-milestone
-gh issue close 1 --reason "completed"' finish-issue.md
-if bad_closes "$TMPROOT/completed-removes-milestone/finish-issue.md" | grep -q 'completed close removes the milestone'; then
+gh issue close 1 --reason "completed"' ship-issue.md
+if bad_closes "$TMPROOT/completed-removes-milestone/ship-issue.md" | grep -q 'completed close removes the milestone'; then
     pass "a completed close after --remove-milestone fails the check"
 else
     fail "a completed close after --remove-milestone fails the check"
 fi
 fixture completed-empty-milestone 'gh issue edit 1 --milestone ""
-gh issue close 1 --reason "completed"' finish-issue.md
-if bad_closes "$TMPROOT/completed-empty-milestone/finish-issue.md" | grep -q 'completed close removes the milestone'; then
+gh issue close 1 --reason "completed"' ship-issue.md
+if bad_closes "$TMPROOT/completed-empty-milestone/ship-issue.md" | grep -q 'completed close removes the milestone'; then
     pass "a completed close after --milestone \"\" fails the check"
 else
     fail "a completed close after --milestone \"\" fails the check"
@@ -286,11 +286,11 @@ fi
 
 # A milestone edit for a different issue does not break the completed rule.
 fixture completed-other-edit 'gh issue edit 999 --remove-milestone
-gh issue close 1 --reason "completed"' finish-issue.md
-if accepted "$TMPROOT/completed-other-edit/finish-issue.md"; then
+gh issue close 1 --reason "completed"' ship-issue.md
+if accepted "$TMPROOT/completed-other-edit/ship-issue.md"; then
     pass "a milestone removal for a different issue does not fail a completed close"
 else
-    fail "a milestone removal for a different issue does not fail a completed close" "$(bad_closes "$TMPROOT/completed-other-edit/finish-issue.md")"
+    fail "a milestone removal for a different issue does not fail a completed close" "$(bad_closes "$TMPROOT/completed-other-edit/ship-issue.md")"
 fi
 
 # A reason flag in the comment text is not a reason. A double-quoted
@@ -331,12 +331,12 @@ else
     fail "a close with no reason in a ~~~ fence fails the check"
 fi
 
-# The finish-issue.md check reads the closes output. With no
-# --reason "completed" in finish-issue.md, that output has no completed reason.
-sed 's/ --reason "completed"//' "$COMMANDS_DIR/finish-issue.md" > "$TMPROOT/finish-issue.md"
-if [ ! -s "$TMPROOT/finish-issue.md" ]; then
-    fail "closes finds no completed reason after the sed edit" "cannot read $COMMANDS_DIR/finish-issue.md"
-elif closes "$TMPROOT/finish-issue.md" | grep -q -- '--reason "completed"'; then
+# The ship-issue.md check reads the closes output. With no
+# --reason "completed" in ship-issue.md, that output has no completed reason.
+sed 's/ --reason "completed"//' "$COMMANDS_DIR/ship-issue.md" > "$TMPROOT/ship-issue.md"
+if [ ! -s "$TMPROOT/ship-issue.md" ]; then
+    fail "closes finds no completed reason after the sed edit" "cannot read $COMMANDS_DIR/ship-issue.md"
+elif closes "$TMPROOT/ship-issue.md" | grep -q -- '--reason "completed"'; then
     fail "closes finds no completed reason after the sed edit"
 else
     pass "closes finds no completed reason after the sed edit"

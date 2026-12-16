@@ -27,7 +27,7 @@ Read `.claude/project.md` before any step. Read one value with `flow-project-fac
 | `ledger` | Cleanup ledger file. |
 | `private_paths` | Paths that never enter a commit. |
 | `issue_checks`, `milestone_checks`, `release_checks`, `milestone_setup` | Project commands at fixed steps. A non-zero exit stops the command. In `milestone_checks` and `release_checks`, `{version}` is the milestone version. |
-| `required_checks` | CI check names, separated by commas. Each must pass before `finish-issue` and `release-milestone` merge. |
+| `required_checks` | CI check names, separated by commas. Each must pass before `ship-issue` and `release-milestone` merge. |
 
 ## Principles
 
@@ -56,17 +56,19 @@ main ← milestone/vX.Y.Z ← issue/NNN-slug
 setup (per repo)     /flow:setup, or /flow:new-project for a new repo (before the first milestone)
 capture (any time)   /flow:new-issue          /flow:found (finds during an issue)
 plan (per milestone) /flow:plan-milestone → /flow:start-milestone
-build (per issue)    /flow:start-issue → /flow:execute-plan → /commit → /flow:review-pr
-                     → /flow:commit-push-pr → /flow:address-pr-comments → /flow:finish-issue
+build (per issue)    /flow:start-issue → /flow:execute-plan → /flow:review-pr
+                     → /flow:ship-issue
 ship (per milestone) /flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
 hotfix               see references/interrupts.md and the `hotfix` skill
 ```
 
-- `/commit` is the `commit-commands:commit` skill.
+- `/flow:review-pr` commits uncommitted files on an issue branch before it reviews. It uses the `commit-commands:commit` skill.
+- `/flow:ship-issue <N>` pushes, opens the draft PR, fixes Blocking findings, asks for the merge approval, merges, and closes the issue. A rerun continues from the state of the PR.
+- A PR with no issue starts with `/flow:new-issue`.
 - `/flow:groom-backlog` runs on demand during planning.
 - `/flow:deps` runs on demand. It triages the Dependabot PRs and alerts of all repos in one table.
 - `/flow:finish-milestone` reviews the milestone diff. Do not run `/flow:review-pr` at the milestone boundary.
-- `/flow:execute-plan` runs the `/simplify` pass itself.
+- The `/simplify` pass runs only when the user asks for it. `/flow:review-pr simplify` runs it.
 
 ## Hand-offs between commands
 
@@ -76,6 +78,11 @@ A command's `model:` frontmatter applies only when the user types the command. A
 - Otherwise, tell the user to type the next command.
 - At an issue or milestone boundary, recommend `/clear` first. Earlier work raises the cost of every turn.
 - Between commands of one issue, do not recommend `/clear`. Each `/clear` repeats Step 0, the project facts, and the skill loads.
+
+## Questions
+
+- Ask each decision with AskUserQuestion.
+- When the question text has more than one item (a summary, facts, or a list of choices), write it as a numbered list. Put a blank line between items. Do not write a wall of text.
 
 ## The plan gate
 
@@ -92,7 +99,7 @@ Each file holds the sections that its headings name.
 
 | File | Holds |
 | --- | --- |
-| This file | Project facts, Principles, Branch model, Command order, Hand-offs between commands, The plan gate |
+| This file | Project facts, Principles, Branch model, Command order, Hand-offs between commands, Questions, The plan gate |
 | `references/capture.md` | `1. Capture`: signal labels, what an issue records, the occasional contributor |
 | `references/plan.md` | `2. Plan`: theme, candidate gate, edge-case test, seal, planning agents, issue order, milestone limit |
 | `references/build.md` | `3. Build`: plan rules, execute, deviation, merge, discoveries, test tiers, definition of done |

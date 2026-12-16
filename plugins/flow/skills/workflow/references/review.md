@@ -6,24 +6,29 @@ Review runs once, on a finished artifact, before the push. The review fingerprin
 
 ## One review round
 
-- `/flow:execute-plan` runs the `/simplify` pass first.
-- It then runs every applicable reviewer in parallel, against the same commit, before the push.
-- Reviewers include: code review, test analysis, silent-failure, comment, type-design, UX, architecture, and security.
+The size of the diff sets the round. `flow-review-fingerprint --size` prints `review: small` or `review: full`, and `security: yes` or `security: no`. The script holds the size limit and counts the lines. Test files and text files do not count. The script header defines both. Command and rule files in Markdown are text files too. A diff of tests or Markdown docs only is always `small`. If the script fails, treat the diff as `full`.
+
+- The round runs in parallel, against the same code, before the push. It runs in `/flow:execute-plan` or in `/flow:review-pr`, not in both.
+- `small`: at most 3 lanes, in this order, and only lanes that apply. First `flow:code-reviewer`. Then `flow:security-reviewer`, by the security rule. Then `flow:silent-failure-hunter`, `flow:pr-test-analyzer`, and `flow:comment-analyzer`, to fill the places that are left. The code reviewer also gets the acceptance criteria of every issue. It reports each criterion that is missing or partly done. No separate `spec` lane runs.
+- `full`: every applicable reviewer in one pass: code review, test analysis, silent-failure, comment, type-design, UX, architecture, and security.
+- The security rule holds at both sizes. Run `flow:security-reviewer` when `security: yes`, when the plan's Database & Security Considerations section names a real concern, or when the diff changes forms, queries, or auth. `security: no` never stops the reviewer.
 - Collect every finding into one list. Triage it once. Fix it in one commit. Then push.
 - Give reviewers the plan's claims as claims to check. Do not give them as facts.
+- The `/simplify` pass runs only when the user asks for it. `/flow:review-pr simplify` runs the `simplify` lane. `all` leaves it out.
 
-When the round is clean, `flow-review-fingerprint` records a fingerprint of the branch in the plan file. The fingerprint names the lanes that reported no Blocking finding: `code-reviewer`, `silent-failure-hunter`, `comment-analyzer`, and `pr-test-analyzer`.
+When the round is clean, the plan file gets two lines. The `Review fingerprint:` line holds the hash of the branch, and names the lanes that reported no Blocking finding: `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, `comment-analyzer`, and `pr-test-analyzer`. The `Code fingerprint:` line holds the hash of the diff without text files.
 
-`/flow:review-pr` runs the same agents on the full branch diff.
+`/flow:review-pr` runs the same agents on the full branch diff. It runs no lane again on the same diff.
 
-- It refuses uncommitted changes. Run `/commit` first.
-- It skips each lane that the fingerprint names, when the branch has the same fingerprint.
-- The `spec` lane, the `simplify` aspect, and the verification suite always run.
-- When the review is clean and no fix changed a file, it writes a new fingerprint.
+- On an issue branch, it commits uncommitted changes with the `/commit` skill first. On another branch, it refuses them.
+- Same fingerprint and `small`: it runs no agent, if the stamp names `code-reviewer`. One exception: `flow:security-reviewer` runs when the security rule applies and the stamp does not name it. This is also true after a text-only edit. Same fingerprint and `full`: it runs only the applicable lanes that the stamp does not name.
+- Same code fingerprint only (a text-only edit): it runs `flow:code-reviewer`. On a `full` diff, it also runs each applicable lane that the stamp does not name. The other clean lanes stay skipped. A plan with no `Code fingerprint:` line never counts as a text-only edit.
+- The `spec` lane runs only on a `full` diff, and the stamp may name it. The verification suite always runs. The `simplify` aspect runs only when the user names it.
+- When the review is clean and no fix changed the code, it writes a new fingerprint. A run with named aspects never writes one.
 
 ## Two-round ceiling
 
-- After a fix commit, check only the fix. Use its own diff and only the reviewers whose findings it addressed. That is round two.
+- After a fix commit, check only the fix. Use its own diff and only the reviewers whose findings it addressed. That is round two. One addition: if the security rule applies and `flow:security-reviewer` did not see the final diff, run it on the full branch diff.
 - A fresh agent, not the author's session, triages round two.
 - A third round means the plan was wrong. Stop patching.
 - Return to the plan gate and re-scope. `/flow:execute-plan` asks the user to choose one:
@@ -51,15 +56,15 @@ Record each declined finding under `## Review decisions` in the plan. Use one of
 
 - `/flow:review-pr` asks all Recommendation decisions in one batched question (see "Decision rounds"). It writes a line for each deferred or skipped item. It also writes a line for each Blocking item the user rules a false positive.
 - When a PR exists, `/flow:review-pr` also writes the line to the PR body.
-- `/flow:commit-push-pr` writes a count line and each `Deferred:` line into a new PR body. The plan file keeps the full section.
-- `/flow:address-pr-comments` writes the same lines to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips.
+- `/flow:ship-issue` writes a count line and each `Deferred:` line into a new PR body. The plan file keeps the full section.
+- `/flow:ship-issue` also writes a line to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips.
 
 ## Decision rounds
 
 These steps ask all the items of a list in one batched question:
 
 - `/flow:review-pr` Step 6: the Blocking false positives and the Recommendation items.
-- `/flow:address-pr-comments` Step 5 (Blocking false positives), Step 5.5 (local review items) and Step 7 (Advisory items).
+- `/flow:ship-issue` Step 5 (Blocking false positives) and Step 6 (Advisory items, in the same call as the merge approval).
 - `/flow:execute-plan` Step 3 (contradicted items), Step 6.6 (new cleanup-ledger items) and Step 8 (unchecked items).
 - `/flow:groom-backlog` Step 4: the sections of the table.
 - `/flow:deps` Step 4: the needs-decision PRs.

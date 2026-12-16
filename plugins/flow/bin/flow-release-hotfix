@@ -3,7 +3,7 @@
 # release. A hotfix gets the tag vX.Y.(Z+1), where vX.Y.Z is the newest
 # release tag on main. In a container repo, the vX.Y.Z tag moves the image
 # tag `latest`. The flow:hotfix skill runs this script after
-# /flow:finish-issue merges the hotfix PR into main.
+# /flow:ship-issue merges the hotfix PR into main.
 #
 # Usage: flow-release-hotfix [--dry-run] <pr-number>
 #

@@ -9,13 +9,14 @@ Design: [docs/design.html](docs/design.html).
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `devkit` marketplace: `flow`, and `asd-ste100` from upstream |
-| `plugins/flow/commands/` | The 17 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
+| `plugins/flow/commands/` | The 15 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
 | `plugins/flow/agents/`, `skills/` | 13 generic agents (stack rules stay in each project). Skills `workflow` and `hotfix` |
 | `plugins/flow/bin/`, `hooks/` | The `flow-*` scripts (on the command path in a session) and the hooks |
 | `plugins/flow/templates/` | `/flow:setup` files, `baseline/` ([docs/baseline.md](docs/baseline.md)), and the family templates ([docs/families.md](docs/families.md)) |
 | `plugins/brain/` | The `brain` plugin (user scope): `/brain:wrap`, `/brain:pickup`, `/brain:tidy` in `commands/`. `skills/` holds the skills for the Claude apps too. `baalda-vault/references/` is the one copy of the wrap, pick up, tidy, lock, header, and doc ID rules. The commands read them from the plugin folder |
 | `.github/workflows/` | Reusable CI and devkit's own CI: [docs/ci-workflows.md](docs/ci-workflows.md) |
 | `templates/` | `settings.json` for a project repo |
+| `scripts/` | Owner tools that do not ship: [docs/session-overhead.md](docs/session-overhead.md) |
 | `tests/` | Hermetic bash tests. `commands/` tests command text, `workflows/` tests workflows |
 
 ## Session start
@@ -26,7 +27,8 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
 
 ## Tests and lint
 
-- Tests: `bash tests/run.sh`. Needs `jq` and Ruby with `yaml` and `json`.
+- Tests: `bash tests/run.sh`. Needs `jq`, Python 3, and Ruby with
+  `yaml` and `json`.
   The runner runs test files in parallel. `TESTS_JOBS=N` sets the job count
   (default: CPU count, at most 8). Use `TESTS_JOBS=1` to run the files one at
   a time when you debug a failure.
@@ -76,7 +78,7 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
 - **Docs:** update docs in the same PR as the change. Write docs, comments,
   and command text in ASD-STE100 style.
 
-<!-- flow:begin rev 3 -->
+<!-- flow:begin rev 4 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each
@@ -85,8 +87,7 @@ issue, to the milestone branch. A hotfix branches from `main` (the
 
 ```text
 /flow:plan-milestone → /flow:start-milestone
-  per issue: /flow:start-issue → /flow:execute-plan → /commit → /flow:review-pr
-             → /flow:commit-push-pr → /flow:address-pr-comments → /flow:finish-issue
+  per issue: /flow:start-issue → /flow:execute-plan → /flow:review-pr → /flow:ship-issue
 /flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
 ```
 

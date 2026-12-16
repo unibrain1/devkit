@@ -14,8 +14,19 @@
 #     AskUserQuestion or says `as plain text`. A list item is a paragraph.
 #     Code fences do not count. A negation ("do not ask") does not count.
 #   - no command has an old plain-text approval phrase.
+#   - one question, not two (#244): start-issue.md Step 9 has the option
+#     `Approve and run /flow:execute-plan`, and Step 10 asks nothing.
+#     ship-issue.md Step 6 has the options `Merge` and `Stop`, and
+#     `I reviewed the diff. Merge` in place of `Merge` when the risk flag is
+#     not `no`. A plain `Merge` goes to Step 7 only when the flag is `no`,
+#     and Step 7 says the same. The facts of the merge question are a
+#     numbered list.
 #   - docs/command-conventions.md has a "## Questions" section that names
 #     AskUserQuestion.
+#   - the list rule (#244): the "## Questions" sections of
+#     docs/command-conventions.md and the flow:workflow SKILL.md say that
+#     question text with more than one item is a numbered list, with a
+#     blank line between items.
 #
 # The checks are phrase checks on the command text. They cannot check what
 # a model does at run time.
@@ -35,6 +46,7 @@ set -u
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 COMMANDS_DIR="${COMMANDS_DIR:-$REAL_REPO/plugins/flow/commands}"
 CONVENTIONS_FILE="${CONVENTIONS_FILE:-$REAL_REPO/docs/command-conventions.md}"
+SKILL_FILE="${SKILL_FILE:-$REAL_REPO/plugins/flow/skills/workflow/SKILL.md}"
 # A command moves a rare branch to a <command>-branches.md file here. The
 # scan reads those files too, so a moved ask keeps its check.
 REFERENCES_DIR="${REFERENCES_DIR:-$REAL_REPO/plugins/flow/skills/workflow/references}"
@@ -48,19 +60,19 @@ start-issue.md|### Step 5.5: Triage Pre-Existing Issues Found During Exploration
 found.md|### Step 2: Classify — Containment
 found.md|### Step 3: Classify — Necessity (in scope) or Emergency (out of scope)
 found.md|### Step 3b: Classify — Defect or cleanup (defer paths only)
-address-pr-comments.md|## Step 5.5: Local review on full branch diff (before committing) — gated
 groom-backlog.md|## Step 4: Present and confirm once
 deps.md|## Step 4: Decide the needs-decision PRs
 plan-milestone.md|## Step 1: Read the signals
 finish-milestone.md|### Step 1: Verify the milestone branch exists
 finish-milestone.md|### Step 3.6: Check for leftover plan files
-finish-issue.md|### Step 1: Determine the issue number and PR
-finish-issue.md|### Step 3: Monitor CI checks
 review-milestone.md|### Step 3: Create the PR targeting main, or reuse the open one
 release-milestone.md|### Step 2: Verify preconditions
 execute-plan.md|### Step 1: Locate the Plan File
 execute-plan.md|### Step 6.4: Resolve the Base Ref
-commit-push-pr.md|## Your task
+ship-issue.md|## Step 1: Find the issue, the PR, and where to continue
+ship-issue.md|## Step 2: Check the branch before the push
+ship-issue.md|## Step 5: Sort the findings and fix the Blocking items
+ship-issue.md|## Step 6: Ask for the merge approval
 review-pr.md|## Step 1: Run the verification suite
 new-project.md|## Hard constraints
 setup.md|## Hard constraints'
@@ -144,6 +156,51 @@ bad_plan_gate() {
     fi
 }
 
+# bad_one_ask <dir>
+# Prints one line for each place that asks two questions where one does
+# (#244): the plan approval holds the hand-off, and the merge question
+# holds the risk-flag diff review.
+bad_one_ask() {
+    local text
+    text=$(section "$1/start-issue.md" '### Step 9: Write the Plan File and Present for Approval')
+    has "$text" '- `Approve and run /flow:execute-plan` (Recommended)' ||
+        echo "start-issue.md Step 9: no \`Approve and run /flow:execute-plan\` option"
+    has "$text" '- `Approve` —' || echo "start-issue.md Step 9: no \`Approve\` option bullet"
+    text=$(section "$1/start-issue.md" '### Step 10: Hand Off to /flow:execute-plan')
+    if [ -z "$text" ]; then
+        echo "start-issue.md: no Step 10 section"
+    elif has "$text" 'AskUserQuestion' || has "$text" 'What next'; then
+        echo "start-issue.md Step 10: asks a hand-off question"
+    elif ! printf '%s\n' "$text" | tr '\n' ' ' |
+        grep -qE '`Approve and run /flow:execute-plan`\*\* — start `/flow:execute-plan` with +the Skill tool'; then
+        echo "start-issue.md Step 10: the run answer does not start /flow:execute-plan"
+    fi
+    text=$(section "$1/ship-issue.md" '## Step 6: Ask for the merge approval' | tr '\n' ' ' | tr -s ' ')
+    if [ -z "$text" ]; then
+        echo "ship-issue.md: no Step 6 section"
+    else
+        has "$text" 'This one question is the diff review and the merge approval.' ||
+            echo "ship-issue.md Step 6: the diff review is not part of the merge question"
+        has "$text" 'When the risk flag is not `no`, the first option is `I reviewed the diff. Merge` in place of `Merge`' ||
+            echo "ship-issue.md Step 6: no diff-review rule for the risk flag"
+        has "$text" 'The options are `Merge` and' || echo "ship-issue.md Step 6: no \`Merge\` option"
+        has "$text" 'and `Stop`. When the risk flag' || echo "ship-issue.md Step 6: no \`Stop\` option"
+        has "$text" '**`Merge`, only when the risk flag is `no`** — go to Step 7.' ||
+            echo "ship-issue.md Step 6: a plain Merge is not limited to risk flag no"
+        has "$text" '**`I reviewed the diff. Merge`** — go to Step 7.' ||
+            echo "ship-issue.md Step 6: the diff-review answer does not go to Step 7"
+        has "$text" 'Put these facts in the question text, as a numbered list with a blank line between items' ||
+            echo "ship-issue.md Step 6: the merge question facts are not a numbered list"
+        has "$text" 'If no CI review posted, say so first, with the cause.' ||
+            echo "ship-issue.md Step 6: a missing CI review is not stated first"
+        has "$text" '**`Stop`, or any other answer** — stop. Nothing merged.' ||
+            echo "ship-issue.md Step 6: another answer does not stop"
+    fi
+    text=$(section "$1/ship-issue.md" '## Step 7: Merge' | tr '\n' ' ' | tr -s ' ')
+    has "$text" 'When the risk flag is not `no`, only `I reviewed the diff. Merge` allows the merge' ||
+        echo "ship-issue.md Step 7: a plain Merge can pass the diff review"
+}
+
 # bad_gates <dir>
 # Prints one line for each gate section that does not name AskUserQuestion.
 bad_gates() {
@@ -185,6 +242,7 @@ bad_branches() {
 # bad_commands <dir>
 bad_commands() {
     bad_plan_gate "$1"
+    bad_one_ask "$1"
     bad_gates "$1"
     bad_phrases "$1"/*.md
     bad_scan "$1"/*.md
@@ -199,6 +257,20 @@ bad_conventions() {
     elif ! has "$text" 'AskUserQuestion'; then
         echo 'Questions: no AskUserQuestion'
     fi
+}
+
+# bad_list_rule <file>
+# Prints one line for each part of the list rule that the "## Questions"
+# section of <file> does not state.
+bad_list_rule() {
+    local text
+    text=$(section "$1" '## Questions')
+    if [ -z "$text" ]; then
+        echo "$1: no \"## Questions\" section"
+        return
+    fi
+    has "$text" 'numbered list' || echo "$1 Questions: no 'numbered list'"
+    has "$text" 'blank line between' || echo "$1 Questions: no 'blank line between'"
 }
 
 # --- The real files ---
@@ -283,6 +355,54 @@ expect_fail "start-issue.md with the old plain-text question fails" 'plain-text 
 dir=$(mutate hc1 start-issue.md 's/^> AskUserQuestion\.$/> "Should I proceed?"/; s/^> for approval\. Ask for approval with AskUserQuestion (Step 9)\. Do not mark$/> for approval. Do not mark/')
 expect_fail "start-issue.md Hard Constraint 1 with no AskUserQuestion fails" 'Hard Constraint 1: does not ask again' "$dir"
 
+# One fixture for each one-question check (#244).
+dir=$(mutate no-run start-issue.md '/^### Step 9/,/^### Step 10/s/`Approve and run \/flow:execute-plan`/`Approve`/g')
+expect_fail "start-issue.md Step 9 with no run option fails" 'Step 9: no .Approve and run' "$dir"
+
+dir=$(mutate old-menu start-issue.md '/^### Step 10/a\
+Then ask via AskUserQuestion — "Plan approved. What next?"
+')
+expect_fail "start-issue.md Step 10 with the old hand-off menu fails" 'Step 10: asks a hand-off question' "$dir"
+
+dir=$(mutate no-reviewed ship-issue.md 's/first$/last/')
+expect_fail "ship-issue.md Step 6 with no diff-review option rule fails" 'Step 6: no diff-review rule' "$dir"
+
+dir=$(mutate no-merge-option ship-issue.md 's/^The options are `Merge` and `Stop`/The options are `Go` and `Stop`/')
+expect_fail "ship-issue.md Step 6 with no \`Merge\` option fails" 'Step 6: no .Merge. option' "$dir"
+
+dir=$(mutate no-stop-option ship-issue.md 's/^The options are `Merge` and `Stop`/The options are `Merge` and `Wait`/')
+expect_fail "ship-issue.md Step 6 with no \`Stop\` option fails" 'Step 6: no .Stop. option' "$dir"
+
+dir=$(mutate no-approve-bullet start-issue.md '/^   - `Approve` —/d')
+expect_fail "start-issue.md Step 9 with no \`Approve\` bullet fails" 'Step 9: no .Approve. option bullet' "$dir"
+
+dir=$(mutate no-run-branch start-issue.md '/^### Step 10/,/^## Critical Rules/s/the Skill tool/a menu/')
+expect_fail "start-issue.md Step 10 with no run branch fails" 'Step 10: the run answer does not start' "$dir"
+
+dir=$(mutate two-asks ship-issue.md 's/This one question$/A second question/')
+expect_fail "ship-issue.md Step 6 with a separate diff-review question fails" 'Step 6: the diff review is not part' "$dir"
+
+dir=$(mutate open-merge ship-issue.md 's/^3\. \*\*`Merge`, only when the risk flag is `no`\*\*/3. **`Merge`**/')
+expect_fail "ship-issue.md Step 6 where a plain Merge ignores the risk flag fails" 'Step 6: a plain Merge is not limited' "$dir"
+
+dir=$(mutate no-reviewed-answer ship-issue.md '/^4\. \*\*`I reviewed the diff\. Merge`\*\*/d')
+expect_fail "ship-issue.md Step 6 with no diff-review answer fails" 'Step 6: the diff-review answer does not go' "$dir"
+
+dir=$(mutate no-list ship-issue.md '/^## Step 6/,/^## Step 7/s/a numbered list with a blank line between items/one paragraph/;/^a numbered list with a blank line between items:$/s/.*/one paragraph:/')
+expect_fail "ship-issue.md Step 6 with merge facts not in a list fails" 'Step 6: the merge question facts are not' "$dir"
+
+dir=$(mutate plain-merge ship-issue.md '/^## Step 7: Merge$/,/^## Step 8/s/allows the merge/is usual/')
+expect_fail "ship-issue.md Step 7 that accepts a plain Merge fails" 'Step 7: a plain Merge can pass' "$dir"
+
+dir=$(mutate narrow-flag ship-issue.md '/^## Step 7: Merge$/,/^## Step 8/s/the risk flag is not `no`/the risk flag is `yes`/')
+expect_fail "ship-issue.md Step 7 that gates only on flag yes fails" 'Step 7: a plain Merge can pass' "$dir"
+
+dir=$(mutate other-answer ship-issue.md 's/^5\. \*\*`Stop`, or any other answer\*\*/5. **`Stop`**/')
+expect_fail "ship-issue.md Step 6 where another answer does not stop fails" 'Step 6: another answer does not stop' "$dir"
+
+dir=$(mutate silent-no-review ship-issue.md '/^## Step 6/,/^## Step 7/s/If no CI review posted, say so/If no CI review posted, go on/')
+expect_fail "ship-issue.md Step 6 with no missing-review notice fails" 'Step 6: a missing CI review is not stated first' "$dir"
+
 dir=$(mutate gate review-milestone.md 's/^  AskUserQuestion\. Put each PR in an option\. Use at most 4 options\. The user$/  me. Use at most 4 options. The user/')
 expect_fail "review-milestone.md Step 3 with no AskUserQuestion fails" "review-milestone.md .*no AskUserQuestion" "$dir"
 
@@ -345,6 +465,23 @@ if bad_branches "$refs" | grep -q 'plain-text ask: found-branches\.md'; then
     pass "a plain-text ask in a branch reference fails"
 else
     fail "a plain-text ask in a branch reference fails"
+fi
+
+for f in "$CONVENTIONS_FILE" "$SKILL_FILE"; do
+    out=$(bad_list_rule "$f")
+    if [ -z "$out" ]; then
+        pass "$(basename "$f") states the list rule for question text"
+    else
+        fail "$(basename "$f") states the list rule for question text" "$out"
+    fi
+done
+
+skill="$TMPROOT/SKILL.md"
+sed 's/blank line between items/space between items/' "$SKILL_FILE" > "$skill"
+if bad_list_rule "$skill" | grep -q "no 'blank line between'"; then
+    pass "SKILL.md with no blank-line rule fails"
+else
+    fail "SKILL.md with no blank-line rule fails"
 fi
 
 conv="$TMPROOT/conventions.md"

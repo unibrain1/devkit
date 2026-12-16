@@ -6,34 +6,109 @@
 # /review-pr skips a lane that is clean at the same fingerprint, so an
 # unchanged diff is not reviewed twice.
 #
-# Usage: flow-review-fingerprint [base-ref]
+# Usage: flow-review-fingerprint [--size] [base-ref]
+#   --size    Optional. Print the size facts of the diff (see below) and not
+#             only the fingerprint.
 #   base-ref  Optional. The ref to diff against. Defaults to the output of
 #             flow-resolve-base-branch.
 #
 # WHY THE WORKING TREE, NOT HEAD. /execute-plan reviews changes before they
-# are committed, and /review-pr reviews them after /commit. A HEAD-only
+# are committed, and /review-pr reviews them after it commits them. A HEAD-only
 # fingerprint would differ between the two for the same content. This script
 # stages the working tree into a temporary index, so the real index is not
 # changed, and hashes `git diff --cached <merge-base>`. The same content gives
 # the same fingerprint, committed or not. Files that .gitignore excludes
 # (for example, private plan files) are not part of it.
 #
-# On stdout: the 64-character hex fingerprint.
+# On stdout, with no flag: the 64-character hex fingerprint.
+#
+# On stdout, with --size: six lines, in this order.
+#   fingerprint: <hash>       The same hash as with no flag.
+#   code-fingerprint: <hash>  The hash of the same diff without text files.
+#                             Test files stay in it. An edit to a text file
+#                             does not change it, so /review-pr can keep the
+#                             clean lanes after a text-only edit.
+#   code-lines: <n>           Added plus deleted lines of the code files.
+#   limit: <n>                SIZE_LIMIT, the one place that sets the limit.
+#   review: small|full        small when code-lines is less than the limit.
+#   security: yes|no          yes when a code file matches SECURITY_PATTERN.
+#
+# FILE CLASSES. These rules decide what counts. Git applies them as pathspecs,
+# so a rename between a text name and a code name shows as a plain add or
+# delete of the code file, and the code file is never hidden.
+#   Text file:  the extension is .md, .markdown, or .rst, in any case. A .txt
+#               file is code, because requirements.txt and CMakeLists.txt are.
+#   Test file:  a folder named test, tests, __tests__, spec, or e2e is in the
+#               path, or the file name has the form *.test.*, *.spec.*,
+#               test_*, *_test.*, *Test.*, or *Tests.*.
+#   Code file:  every other file. Only code files count for code-lines and
+#               security.
+# A file that git treats as binary counts as 0 lines, but the security check
+# reads its lines. A mode-only change counts as 0 lines. A rename between two
+# code names that git detects counts only its changed lines. An edit of a
+# comment counts as a code edit.
+#
+# SECURITY. The script looks at the paths and at the added and removed lines
+# of the code files. It does not look at context lines or diff header lines.
+# A `no` never stops a reviewer: a person or an agent can still decide to run
+# flow:security-reviewer. A false `yes` only adds a review, so the patterns
+# are wide. They are a cue and not a full list. They can miss a case, for
+# example an SQL statement that spans lines.
 #
 # Exit codes:
-#   0  Fingerprint printed.
+#   0  Output printed.
 #   1  Usage error, or the base ref or merge base could not be found.
+#   Other  A git, awk, or grep command failed. The script stops and does
+#          not print `security: no`.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-if [ "$#" -gt 1 ]; then
-    echo "Usage: $(basename "$0") [base-ref]" >&2
-    exit 1
-fi
+# The review is small when code-lines is less than this number.
+SIZE_LIMIT=50
 
-base="${1:-}"
+# POSIX ERE, matched without regard to case. Some parts avoid a common word
+# on purpose: `author`, `information`, `logInfo`, and `log_output` do not
+# match. `loginForm` and `logoutPage` must match, so the exclusions are narrow.
+SECURITY_PATTERN='log[-_]?out([^p]|p[^u]|$)|log[-_]?in([^f]|f[^o]|for|$)'
+SECURITY_PATTERN+='|(^|[^a-z])auth([^a-z]|$)|authenticat|authoris|authoriz|oauth'
+SECURITY_PATTERN+='|session|cookie|passw(or)?d|[cx]srf|permission'
+SECURITY_PATTERN+='|(has|is|check|require|user|get|set|assign|current)[-_]?role'
+SECURITY_PATTERN+='|role[-_]?(check|id|name|based)|is[-_]?admin|rbac'
+SECURITY_PATTERN+='|auth(user|token|controller|service|guard|middleware|manager|provider|state)'
+SECURITY_PATTERN+='|(use|check|require|is|has)_?auth|logged[-_]?in'
+SECURITY_PATTERN+='|jwt|bearer|secret|api[-_]?key|bcrypt|[edn]crypt|keychain|secitem|credential'
+SECURITY_PATTERN+='|(->|\.)(query|execute|raw|get_results)[(]|db::'
+SECURITY_PATTERN+='|->(prepare|insert|update|delete)[(]|_query[(]|(^|[^a-z])eval[(]'
+SECURITY_PATTERN+='|innerhtml|unserialize|move_uploaded_file|shell_exec|os\.system|shell=true'
+SECURITY_PATTERN+='|<(form|input)([[:space:]/>]|$)'
+SECURITY_PATTERN+='|[$]_(get|post|request|cookie|server|session|files)([^a-z]|$)'
+SECURITY_PATTERN+='|select[[:space:]]+([^;]*[[:space:]])?from[[:space:]]+[^[:space:]]'
+SECURITY_PATTERN+='|insert[[:space:]]+into[[:space:]]'
+SECURITY_PATTERN+='|update[[:space:]]+[^[:space:]]+[[:space:]]+set([[:space:]]|$)'
+SECURITY_PATTERN+='|delete[[:space:]]+from[[:space:]]'
+
+usage() {
+    echo "Usage: $(basename "$0") [--size] [base-ref]" >&2
+    exit 1
+}
+
+size_mode=0
+base=""
+have_base=0
+for arg in "$@"; do
+    case "$arg" in
+        --size) size_mode=1 ;;
+        -*) usage ;;
+        *)
+            [ "$have_base" -eq 0 ] || usage
+            base="$arg"
+            have_base=1
+            ;;
+    esac
+done
+
 if [ -z "$base" ]; then
     if ! base="$("${SCRIPT_DIR}/flow-resolve-base-branch")"; then
         echo "flow-review-fingerprint: could not resolve a base ref." >&2
@@ -52,5 +127,124 @@ trap 'rm -rf "$tmp_dir"' EXIT
 export GIT_INDEX_FILE="${tmp_dir}/index"
 git read-tree HEAD
 git add -A
-git diff --cached --binary --no-color --no-ext-diff "$merge_base" \
-    | shasum -a 256 | cut -d' ' -f1
+
+# A git setting of the user must not hide a change. diff.relative would hide
+# files outside the current folder, diff.ignoreSubmodules would hide a
+# submodule change, and a textconv would hide changed lines. With
+# diff.renames=false, a pure rename would count as new lines. Other settings,
+# such as diff.noprefix, can change the hash. That only causes one more review.
+diff_flags=(--no-color --no-ext-diff --no-textconv --no-relative --find-renames
+    --ignore-submodules=none)
+
+# diff_hash [pathspec ...]: the hash of the diff, limited to the pathspecs.
+diff_hash() {
+    local -a limit=()
+    if [ "$#" -gt 0 ]; then
+        limit=(-- "$@")
+    fi
+    git diff --cached --binary "${diff_flags[@]}" "$merge_base" \
+        ${limit[@]+"${limit[@]}"} | shasum -a 256 | cut -d' ' -f1
+}
+
+if [ "$size_mode" -eq 0 ]; then
+    diff_hash
+    exit 0
+fi
+
+# Pathspecs. `top` makes them work from a subfolder. `glob` makes `**/` match
+# a folder at any depth, also at the top. `icase` is for the text extensions.
+text_specs=(
+    ':(exclude,top,glob,icase)**/*.md'
+    ':(exclude,top,glob,icase)**/*.markdown'
+    ':(exclude,top,glob,icase)**/*.rst'
+)
+code_specs=(
+    ':(top)'
+    "${text_specs[@]}"
+    ':(exclude,top,glob)**/test/**'
+    ':(exclude,top,glob)**/tests/**'
+    ':(exclude,top,glob)**/__tests__/**'
+    ':(exclude,top,glob)**/spec/**'
+    ':(exclude,top,glob)**/e2e/**'
+    ':(exclude,top,glob)**/*.test.*'
+    ':(exclude,top,glob)**/*.spec.*'
+    ':(exclude,top,glob)**/test_*'
+    ':(exclude,top,glob)**/*_test.*'
+    ':(exclude,top,glob)**/*Test.*'
+    ':(exclude,top,glob)**/*Tests.*'
+)
+
+fingerprint="$(diff_hash)"
+code_fingerprint="$(diff_hash ':(top)' "${text_specs[@]}")"
+
+# C locale, so that a byte that is not valid text cannot hide a match.
+export LC_ALL=C
+
+# Count the lines. A file is a NUL-ended record. A rename has an empty path in
+# the first record and then two more records: the old path and the new path.
+git diff --cached --numstat -z "${diff_flags[@]}" "$merge_base" -- "${code_specs[@]}" \
+    > "${tmp_dir}/numstat"
+
+code_lines=0
+security=no
+shopt -s nocasematch
+while IFS= read -r -d '' record; do
+    added="${record%%$'\t'*}"
+    rest="${record#*$'\t'}"
+    deleted="${rest%%$'\t'*}"
+    paths=("${rest#*$'\t'}")
+    if [ -z "${paths[0]}" ]; then
+        IFS= read -r -d '' old_path
+        IFS= read -r -d '' new_path
+        paths=("$old_path" "$new_path")
+    fi
+    # A binary file shows `-` and counts as 0.
+    if [ "$added" != "-" ]; then
+        code_lines=$((code_lines + added + deleted))
+    fi
+    for path in "${paths[@]}"; do
+        if [[ "$path" =~ $SECURITY_PATTERN ]]; then
+            security=yes
+        fi
+    done
+done < "${tmp_dir}/numstat"
+shopt -u nocasematch
+
+# Look at the lines only when the paths gave no hit. The awk step drops the
+# diff header lines and the context lines, and the `+` or `-` sign. The
+# header of a file ends at its first `@@` line. grep reads a file and not a
+# pipe, so an early exit cannot cause SIGPIPE. --text shows the lines of a file
+# that git treats as binary. awk can end a line at a NUL byte, so tr removes
+# these bytes first.
+if [ "$security" = no ]; then
+    git diff --cached -U0 --text "${diff_flags[@]}" "$merge_base" \
+        -- "${code_specs[@]}" | tr -d '\000' > "${tmp_dir}/code.diff"
+    awk '
+        /^diff --git / { header = 1; next }
+        header && /^@@/ { header = 0; next }
+        !header && /^[+-]/ { print substr($0, 2) }
+    ' "${tmp_dir}/code.diff" > "${tmp_dir}/changed-lines"
+    grep_status=0
+    grep -a -E -i -q -e "$SECURITY_PATTERN" "${tmp_dir}/changed-lines" \
+        || grep_status=$?
+    case "$grep_status" in
+        0) security=yes ;;
+        1) ;;
+        *)
+            echo "flow-review-fingerprint: grep failed (exit ${grep_status})." >&2
+            exit "$grep_status"
+            ;;
+    esac
+fi
+
+review=full
+if [ "$code_lines" -lt "$SIZE_LIMIT" ]; then
+    review=small
+fi
+
+echo "fingerprint: ${fingerprint}"
+echo "code-fingerprint: ${code_fingerprint}"
+echo "code-lines: ${code_lines}"
+echo "limit: ${SIZE_LIMIT}"
+echo "review: ${review}"
+echo "security: ${security}"

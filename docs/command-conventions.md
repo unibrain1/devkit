@@ -124,6 +124,10 @@ or a classification.
 
 - When one option is better, put it first, with `(Recommended)` in its
   label.
+- When the question text has more than one item (a summary, facts, or a
+  list of choices), write it as a numbered list. Put a blank line between
+  items. Do not write a wall of text. The `flow:workflow` skill, `SKILL.md`,
+  "Questions", gives the same rule at run time.
 - For a pick-one-from-a-list gate, put each match in an option.
   AskUserQuestion holds at most 4 options. The user types another one in
   `Other`.

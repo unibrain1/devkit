@@ -1,7 +1,7 @@
 ---
 description: Full-branch PR review that matches CI scope — diff + complete file content, with user confirmation on recommendations
 model: opus
-argument-hint: "[aspects: code|errors|comments|tests|spec|simplify|all]"
+argument-hint: "[aspects: code|errors|comments|tests|security|spec|simplify|all]"
 ---
 
 # PR Review (Full Branch)
@@ -13,7 +13,8 @@ This finds cross-commit issues (dead code, broken call interactions,
 unreachable paths) that per-file reviews miss. Run it before you push.
 
 **Review aspects (optional):** `$ARGUMENTS`  
-Available: `code` | `errors` | `comments` | `tests` | `spec` | `simplify` | `all` (default)
+Available: `code` | `errors` | `comments` | `tests` | `security` | `spec` | `simplify` | `all`
+(default: every aspect except `simplify`)
 
 ---
 
@@ -29,18 +30,27 @@ Available: `code` | `errors` | `comments` | `tests` | `spec` | `simplify` | `all
 
 ---
 
-## Step 0.5: Refuse uncommitted changes
+## Step 0.5: Commit uncommitted changes
 
 ```bash
 git status --porcelain
+git branch --show-current
 ```
 
-If this prints anything other than the file that the `ledger` key names,
-stop: "N uncommitted files are not in this review. Commit them (`/commit`),
-then run `/flow:review-pr` again." The review reads only committed history
-(Step 2), and the fingerprint (Step 3, Step 6) hashes the working tree.
-An uncommitted ledger edit is allowed: an earlier run of Step 6 may have
-deferred an item to the ledger.
+The review reads only committed history (Step 2), and the fingerprint
+(Step 3, Step 6) hashes the working tree. So commit the work first.
+
+- **No output from `git status`, or only the file that the `ledger` key
+  names** — go to Step 1. An uncommitted ledger edit is allowed: an earlier
+  run of Step 6 may have deferred an item to the ledger.
+- **Other files, on an `issue/`, `bug/`, or `feature/` branch** — run the
+  `commit-commands:commit` skill through the Skill tool. It is the `/commit`
+  command. Then run `git status --porcelain` again. If it still prints
+  another file, or the skill is not available, stop as below.
+- **Other files, on any other branch** — stop: "N uncommitted files are not
+  in this review. Commit them, then run `/flow:review-pr` again."
+
+Name the new commit in the report.
 
 ---
 
@@ -122,7 +132,9 @@ Read the **full content** of every changed file, not only the diff lines.
 
 ## Step 3: Determine applicable review agents
 
-Use `$ARGUMENTS`. The default is all applicable aspects:
+Use `$ARGUMENTS`. The default `all` is every applicable aspect except
+`simplify`. Only the argument `simplify` runs that lane. When it is the only
+argument, run only that lane, after Step 1.
 
 | Aspect | Agent | When to run |
 | --- | --- | --- |
@@ -130,12 +142,15 @@ Use `$ARGUMENTS`. The default is all applicable aspects:
 | `errors` | `flow:silent-failure-hunter` | If catch blocks, fallbacks, or error paths changed |
 | `comments` | `flow:comment-analyzer` + independent fact-check (Step 4.5) | If doc blocks, inline comments, or docstrings changed |
 | `tests` | `flow:pr-test-analyzer` | If test files changed or new features added |
-| `simplify` | `flow:code-simplifier` | After all other agents pass; final polish only |
-| `spec` | fresh `general-purpose` agent (Step 4.6) | Always, when the branch maps to an issue |
+| `security` | `flow:security-reviewer` | By the security rule in the `flow:workflow` skill, `references/review.md`, "One review round" |
+| `simplify` | `flow:code-simplifier` | Only when `$ARGUMENTS` names it. After all other agents pass. Final polish only |
+| `spec` | fresh `general-purpose` agent (Step 4.6) | When the branch maps to an issue, and the diff is `full` or `$ARGUMENTS` names `spec` |
 
-**Skip lanes that ran clean on this diff.** Run the base block
-(Step 2) and then `flow-review-fingerprint "origin/$BASE"` in one Bash call.
-It prints the fingerprint.
+**Size the diff and skip lanes that ran clean.** Run the base block
+(Step 2) and then `flow-review-fingerprint --size "origin/$BASE"` in one Bash
+call. Read the `fingerprint:`, `code-fingerprint:`, `review:` and
+`security:` lines. If the script exits non-zero, treat the diff as `full`,
+with no stamp and with `security: yes`.
 
 Then read the plan file. `flow-check-plan-state` gives its path on the
 `path:` line. Its exit codes `1` (no plan), `2` (plan not approved), `3` (no
@@ -143,23 +158,33 @@ issue number) and `10` (no `plans` key) are normal results, not errors, in
 every call in this command. For exit `10`, add "plan file: no `plans` key in
 .claude/project.md" to the skipped list. If there is no `path:` line, or it
 is `(none)`, there is no plan. If the line lists more than one file, use the
-first one. If the plan file has a `Review fingerprint:` line with the same
-hash, skip each lane that the line names:
+first one. Read its `Review fingerprint:` line and its `Code fingerprint:`
+line. The first hash of the `Review fingerprint:` line is the stamp. The
+names after it are the clean lanes:
 
 | Name in the line | Aspect |
 | --- | --- |
 | `code-reviewer` | `code` |
+| `security-reviewer` | `security` |
 | `silent-failure-hunter` | `errors` |
 | `pr-test-analyzer` | `tests` |
 | `comment-analyzer` | `comments` |
+| `spec` | `spec` |
 
-A skipped `comments` lane skips `flow:comment-analyzer` and the Step 4.5
-fact-check. The Step 4.5 fact-check runs only when the `comments` lane runs.
-Ignore any other name in the line. Do not skip a lane in these cases:
+Ignore any other name in the line. Pick the case that fits:
 
-- The hashes differ, or the plan file has no `Review fingerprint:` line.
-- `$ARGUMENTS` names the aspect.
-- The lane is `spec` or `simplify`. These always run.
+| Case | Review agents |
+| --- | --- |
+| `fingerprint` is the same as the stamp, `review: small`, and the stamp names `code-reviewer` | None, because the round ran already. One exception: run `flow:security-reviewer` when the security rule applies and the stamp does not name it |
+| `fingerprint` is the same as the stamp, `review: full` | Each applicable lane that the stamp does not name. `spec` runs here when the stamp does not name it |
+| Only `code-fingerprint` is the same as the `Code fingerprint:` line (a text-only edit), and the stamp names `code-reviewer` | `flow:code-reviewer` on the full branch diff. When the diff is `full`, also each applicable lane that the stamp does not name, `spec` included. When the diff is `small`, also `flow:security-reviewer`, if the security rule applies and the stamp does not name it |
+| Any other case, `review: small` | The small round: at most 3 lanes, in the order of the `flow:workflow` skill, `references/review.md`, "One review round" |
+| Any other case, `review: full` | Each applicable lane, with `security` by its rule |
+
+A plan with no `Code fingerprint:` line (an older plan) never counts as a
+text-only edit. An aspect that `$ARGUMENTS` names always runs. A skipped
+`comments` lane skips `flow:comment-analyzer` and the Step 4.5 fact-check.
+The Step 4.5 fact-check runs only when the `comments` lane runs.
 
 In the Step 5 triage output, list each skipped lane as "skipped — clean at
 fingerprint `<first 12 characters>`".
@@ -202,7 +227,13 @@ Give **each agent**:
 > only caller', 'this query returns Z'), re-derive it from the code, the DB,
 > or the framework. If you relied on the assertion instead, say so."
 
-Run all applicable agents **in parallel**. `simplify` runs last.
+On a small diff, add the acceptance criteria of every issue of the branch to
+the `flow:code-reviewer` prompt. Get them as Step 4.6, item 1, says. Tell the
+agent to report each criterion that is missing or partly done. If no issue
+maps to the branch, add none.
+
+Run all applicable agents **in parallel**. `simplify` runs last, and only when
+`$ARGUMENTS` names it.
 
 ---
 
@@ -218,7 +249,11 @@ check it with a fresh agent that has no context on this branch. Read
 ## Step 4.6: Spec check (if `spec` applies)
 
 This lane checks that the diff does what the issue asked for. Its findings
-stay separate.
+stay separate. Do not run it on a small diff, because `flow:code-reviewer`
+checks the criteria there (Step 4). Do not run it when the stamp names
+`spec`. Run it in either case when `$ARGUMENTS` names `spec`. If no issue
+maps to the branch, write "Spec: no issue found" in Step 5, also on a small
+diff.
 
 1. Find the spec. Run `flow-check-plan-state`. It derives the issue number
    from the branch and finds the plan file. Then read the issue with
@@ -305,7 +340,9 @@ State actual counts, never "passed" alone. If a suite did not run, say why.
 ### Spec (Step 4.6 — reported separately, not merged into the tiers below)
 
 <missing or partial requirements, unrequested changes, wrong implementations,
-each with the quoted issue/plan line — or "Spec: no issue found">
+each with the quoted issue/plan line — or "Spec: no issue found", or
+"Spec: checked by code-reviewer (small diff)", or "Spec: skipped — clean at
+fingerprint `<first 12 characters>`">
 
 ### Ledger
 
@@ -419,7 +456,19 @@ After the call, act on each answer in item order:
   is the user's note, or the con from the question.
 
 After the last fix, run the `flow:code-reviewer` agent one more time on the
-full branch diff and changed files to check that they are clean.
+full branch diff and changed files to check that they are clean. The fix is
+not committed, so give the agent `git diff $MERGE_BASE` (with the working
+tree), not the Step 2 diff.
+
+If a fix changed a code file, run the base block (Step 2) and
+`flow-review-fingerprint --size "origin/$BASE"` again, in one Bash call. If
+the security rule applies, or the script exits non-zero, also run
+`flow:security-reviewer` on the same diff as `flow:code-reviewer`. Do this
+before you tell the user to proceed. A Blocking finding from it is a new
+Blocking item. Fix it, then do these two reruns again.
+
+**If `simplify` edited a file:** run `flow-run-key test` again. Do not write the
+stamp. Tell the user to commit, then run `/flow:review-pr` again.
 
 **Record each decision.** Write one line for each Blocking false positive and
 each Deferred or Skipped Recommendation:
@@ -432,13 +481,13 @@ each Deferred or Skipped Recommendation:
 
 - If a plan file exists (`flow-check-plan-state` gives its path), add
   the line under a `## Review decisions` heading at the end of the plan.
-  Create the heading if it is not there. `/flow:commit-push-pr` copies this
-  section into the PR body.
+  Create the heading if it is not there. `/flow:ship-issue` writes a count
+  line for this section into the PR body, and copies each `Deferred:` line.
 - If a PR for this branch exists, also add the line to the PR body under the
   same heading. Save the body with `gh pr view --json body --jq .body`, add
   the line (create the heading at the end if it is not there), and send it
-  back with `gh pr edit --body-file <file>`. `/flow:commit-push-pr` copies
-  the plan section only into a new PR.
+  back with `gh pr edit --body-file <file>`. `/flow:ship-issue` takes the
+  decisions from the plan only for a new PR.
 - If neither exists, say in the summary below that it is the only record.
 
 Once every item is resolved, report one summary line per item before you
@@ -454,7 +503,7 @@ tell the user to proceed:
 Blocking false positive in this table too. `Where` is the commit (Fixed),
 the ledger file or the new issue number (Deferred), or the record (Skipped
 and False positive: plan, PR body, or "summary only"). Then report the Suites
-executed table and tell the user to type `/flow:commit-push-pr`, as in the
+executed table and tell the user to type `/flow:ship-issue <N>`, as in the
 clean-review branch below.
 
 **If the review is clean:**
@@ -469,38 +518,47 @@ stamp changes the fingerprint, so a later run would run every lane again.
 Re-stamp only when all of these are true:
 
 - A plan file exists (`flow-check-plan-state` gives its path).
-- No file changed after the review lanes ran in this run. A `Fix now` or a
-  Blocking fix re-runs only `flow:code-reviewer`, so the other lanes did not
-  see the final diff. If any fix was made, do not re-stamp. A `Cleanup
-  ledger` edit changes only the ledger file. It does not block the
-  re-stamp. Compute the fingerprint after the last such edit.
+- `$ARGUMENTS` is empty or `all`. A run with named aspects never writes the
+  stamp, because it does not run each necessary lane.
+- The `--size` call in Step 3 did not fail, and the call below does not fail.
+- Every lane ran clean or was skipped as clean.
+- Either no file changed after the review lanes ran in this run, or
+  `code-fingerprint` did not change and `flow:code-reviewer` saw the final
+  diff. A fix that changes a code file changes `code-fingerprint`, so it gives
+  no stamp. A `Cleanup ledger` edit changes only the ledger file. It does not block the
+  re-stamp. Compute the fingerprints after the last such edit.
 
-Then run the base block (Step 2) and `flow-review-fingerprint "origin/$BASE"`
-in one Bash call. Write or replace the plan file's `Review fingerprint:`
-line with that hash and each lane that ran or was skipped as clean in this
-run:
+Then run the base block (Step 2) and `flow-review-fingerprint --size
+"origin/$BASE"` in one Bash call. Write or replace both lines in the plan
+file. Use the `fingerprint:` hash and each lane that ran or was skipped as
+clean in this run, and the `code-fingerprint:` hash. If this run started no
+agent, do not change the two lines:
 
 ```text
-Review fingerprint: <hash> — clean lanes: code-reviewer, silent-failure-hunter, pr-test-analyzer, comment-analyzer
+Review fingerprint: <hash> — clean lanes: code-reviewer, security-reviewer, silent-failure-hunter, pr-test-analyzer, comment-analyzer, spec
+Code fingerprint: <code-fingerprint hash>
 ```
 
 Name only the agents in the Step 3 lane table (`code-reviewer`,
-`silent-failure-hunter`, `pr-test-analyzer`, `comment-analyzer`), without the
-`flow:` prefix. Step 3 ignores any other name.
+`security-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`,
+`comment-analyzer`, `spec`), without the `flow:` prefix. Step 3 ignores any
+other name.
 
 - Report: "Local review clean — no blocking issues, no open recommendations."
-  Include the Suites executed table so the claim has real counts.
+  Include the Suites executed table so the claim has real counts. If the
+  review ran no agent, add: "The review round ran already on this diff."
 
 ---
 
 ## Notes
 
-- The `simplify` aspect runs only after all other aspects pass. Do not use
-  it to hide unfixed issues.
+- The `simplify` aspect runs only when `$ARGUMENTS` names it, after all other
+  aspects pass. Do not use it to hide unfixed issues.
 - **The `comments` fact-check (Step 4.5) must run as a fresh agent, not a
   fork.** Keep the Step 4 instruction to verify the diff's rationale in the
   shared reviewer prompt.
-- `$ARGUMENTS` selects which review *agents* run. It never skips Step 1.
+- `$ARGUMENTS` selects which review *agents* run. It never skips Step 1. An
+  aspect that it names runs also when the stamp names that aspect.
 
 ---
 
@@ -515,8 +573,8 @@ Skipped steps:
 
 Write "Skipped steps: none" when no step skipped.
 
-Next command: `/flow:commit-push-pr`. Tell the user as plain text. Do not
+Next command: `/flow:ship-issue <N>`, where `<N>` is the issue number. Tell the user as plain text. Do not
 recommend `/clear`, because the next command works on the same issue. Do
-not start `/flow:commit-push-pr` through the Skill tool, because its
+not start `/flow:ship-issue` through the Skill tool, because its
 `model:` differs. The hand-off rule is in the `flow:workflow` skill,
 `SKILL.md`, `Hand-offs between commands`.

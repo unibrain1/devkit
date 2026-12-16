@@ -26,7 +26,7 @@ no `fix:` prefix. If the project's CLAUDE.md or its `.claude/rules/` name
 other title rules, follow them.
 
 The hotfix pauses `CURRENT_ISSUE`. The `Paused for hotfix:` line records
-it. `/flow:finish-issue` reads that line after the hotfix merges. Keep the
+it. `/flow:ship-issue` reads that line after the hotfix merges. Keep the
 line at the start of its own line. Use `--body-file` with a quoted
 heredoc, so the shell does not change the text:
 
@@ -100,15 +100,15 @@ Then give the user the hotfix sequence as plain text. Tell them to run
 
 1. `/flow:start-issue NNN --hotfix` — branches from `origin/main` and writes
    the plan. The plan gate applies.
-2. `/flow:execute-plan` → `/commit` → `/flow:review-pr` →
-   `/flow:commit-push-pr` → `/flow:address-pr-comments`. The PR opens
-   against `main`, from the plan's PR base line.
-3. `/flow:finish-issue NNN` — merges into `main` and skips the
-   milestone-only steps.
+2. `/flow:execute-plan` → `/flow:review-pr`. `/flow:review-pr` commits
+   the work.
+3. `/flow:ship-issue NNN` — opens the PR against `main`, from the plan's
+   PR base line. After your approval, it merges into `main`. It skips
+   the milestone-only steps.
 4. The patch release: the `flow:hotfix` skill. It tags the merge commit
    with `flow-release-hotfix <PR>`, deploys, and ends with a merge of
    `main` into the open milestone branch.
-5. Resume the paused issue. `/flow:finish-issue` (hotfix end) names
-   the command: `/flow:address-pr-comments` if the paused issue already has
+5. Resume the paused issue. `/flow:ship-issue` (hotfix end) names
+   the command: `/flow:ship-issue <paused-issue>` if the paused issue has
    an open PR, otherwise `/flow:start-issue CURRENT_ISSUE`. Run `/clear`
    first.
