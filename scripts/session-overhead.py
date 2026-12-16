@@ -208,7 +208,7 @@ def load_sessions(root, since):
                 continue
             sessions.append(session)
     if not scanned:
-        print('session-overhead: no transcript in the folder changed on or after the date.',
+        print('session-overhead: found no transcript to read for this date.',
               file=sys.stderr)
     for kind, count in problems.items():
         print(f'session-overhead: could not read {count} {kind}.', file=sys.stderr)

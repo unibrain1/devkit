@@ -38,8 +38,8 @@ the milestone, because Claude Code deletes old transcripts.
   Dependabot or a bump), `vault` (a vault command, or more than 60% vault
   calls), `other`.
 - A wrap starts at the command. It ends at the next typed message, the next
-  command, or the end of the session. A task notice, an interrupt line, or a
-  compaction summary does not end it.
+  command, or the end of the session. A task notice, an interrupt line, the
+  output of a local command, or a compaction summary does not end it.
 
 ## Differences from the 2026-12-11 baseline
 
@@ -57,12 +57,15 @@ first script was a local file.
    not in the typed count.
 5. The line `sessions that ran /wrap` is now `sessions with a typed wrap`.
 6. The script skips a file or a line that it cannot read, and prints the
-   number of them to stderr. It also warns when it finds no transcripts.
+   number of them to stderr. It also warns when it finds no transcript to
+   read for the date.
 7. The file with one row for each session is gone, and so is the default
    date.
 
 ## Known limits
 
+- The typed column also counts lines that the user did not type, such as task
+  notices and interrupt lines. The baseline counts them too.
 - A wrap in a session with fewer than 10 tool calls does not count.
 - A wrap that ran through the `baalda-vault` skill does not count as a wrap.
   That skill also does other vault work.

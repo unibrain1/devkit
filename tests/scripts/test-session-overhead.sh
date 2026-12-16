@@ -59,7 +59,7 @@ fi
 mkdir -p "$TMPROOT/empty"
 out="$(run "$TMPROOT/empty")"; rc=$?
 if [ "$rc" -eq 0 ]; then pass "no transcripts: exit 0"; else fail "no transcripts: exit 0" "exit: $rc" "output: [$out]"; fi
-has "no transcripts: a warning" "$out" '^session-overhead: no transcript in the folder changed'
+has "no transcripts: a warning" "$out" '^session-overhead: found no transcript to read'
 for args in "" "June" "2026-06-01 --root $TMPROOT/absent"; do
     # shellcheck disable=SC2086 # the words are separate arguments
     python3 -I "$SCRIPT" $args >/dev/null 2>&1; rc=$?
@@ -110,17 +110,19 @@ has "malformed fields: the month comes from a real date" "$out" '^  2026-06 +1 s
   work 10 | jq -c 'del(.timestamp)'; } | session "$TMPROOT/no-date" p/a
 has "a free-text timestamp is not printed" "$(run "$TMPROOT/no-date")" '^  no date +1 sessions'
 
-# 4. Type rules: another plugin's prefix stays, and work comes before vault.
+# 4. Type rules: another plugin's prefix stays, the issue type comes before
+# the vault type, and only the first message can give the type dependabot.
 r="$TMPROOT/types"
 { cmd commit-commands:commit-push-pr; work 10; } | session "$r" p/other
 { cmd flow:start-issue; work 10; cmd brain:wrap; vault 2; } | session "$r" p/issue
 { cmd flow:plan-milestone; cmd flow:start-issue; work 10; } | session "$r" p/milestone
 { user "Review the dependabot PR"; work 10; } | session "$r" p/dependabot
 { user "bump the pins"; work 10; } | session "$r" p/bump
+{ user "hello"; user "see the dependabot PR"; work 10; } | session "$r" p/later-message
 { user "hello"; work 39; vault 61; } | session "$r" p/vault
 { user "hello"; work 4; vault 6; } | session "$r" p/vault-60-percent
 out="$(run "$r")"
-for want in "issue 1" "milestone 1" "dependabot 2" "vault 1" "other 2"; do
+for want in "issue 1" "milestone 1" "dependabot 2" "vault 1" "other 3"; do
     has "type and sessions: $want" "$out" "^${want/ / +} "
 done
 
@@ -143,24 +145,30 @@ result() { jq -nc '{type: "user", message: {content: [{type: "tool_result"}, {ty
 r="$TMPROOT/notices"
 { cmd wrap; work 10
   meta x; vault 1
+  user x | jq -c '.isSidechain = true'; vault 1
   result; vault 1
   user "[Request interrupted by user]"; vault 1
   user "This session is being continued from another one"; vault 1
   user "<local-command-stdout>x</local-command-stdout>"; vault 1; } | session "$r" p/a
-has "a notice, a meta line, or a tool result does not end a wrap" "$(run "$r")" \
-    '^  typed +1 wraps; vault calls: median 5, '
+has "a notice, a meta or subagent line, or a tool result does not end a wrap" "$(run "$r")" \
+    '^  typed +1 wraps; vault calls: median 6, '
 r="$TMPROOT/p75"
 { work 10; for n in 1 2 3 4 5; do cmd wrap; vault "$n"; done; } | session "$r" p/a
 has "p75 of 1 to 5 is 4" "$(run "$r")" '^  typed +5 wraps; vault calls: median 3, p75 4, max 5;'
 
-# The shares: 10 work, 4 agent, 3 flow script, 2 review agent and 1 question
-# of 20 calls.
+{ work 10; cmd wrap; vault 8; } | session "$TMPROOT/limit" p/a
+has "a wrap with 8 vault calls is not over the limit" "$(run "$TMPROOT/limit")" 'max 8; over 8 calls: 0$'
+
+# The shares of 20 calls: 7 work, 4 agent, 3 flow script, 2 review agent, and
+# 1 each of question, task, tool search and plan mode. Task is the old name of
+# the Agent tool.
 r="$TMPROOT/shares"
-{ user a; work 10; tool 4 Agent '{"subagent_type": "Explore"}'; tool 3 Bash '{"command": "flow-repo"}'
-  tool 2 Agent '{"subagent_type": "flow:code-reviewer"}'; tool 1 AskUserQuestion; } | session "$r" p/a
+{ user a; work 7; tool 4 Agent '{"subagent_type": "Explore"}'; tool 3 Bash '{"command": "flow-repo"}'
+  for name in Agent Task; do tool 1 "$name" '{"subagent_type": "flow:code-reviewer"}'; done
+  for name in AskUserQuestion TaskCreate ToolSearch EnterPlanMode; do tool 1 "$name"; done; } | session "$r" p/a
 out="$(run "$r")"
-has "narrow% is 15 and wide% is 30" "$out" '^other +1 +20(\.0)? +1(\.0)? +15\.0 +30\.0 +15\.0 '
-has "the month line has the narrow share" "$out" '^  2026-06 +1 sessions  15\.0%$'
+has "narrow% is 30 and wide% is 45" "$out" '^other +1 +20(\.0)? +1(\.0)? +30\.0 +45\.0 +30\.0 '
+has "the month line has the narrow share" "$out" '^  2026-06 +1 sessions  30\.0%$'
 
 # 6. Skill tool wraps have their own line and do not change the type.
 r="$TMPROOT/skill"
