@@ -21,14 +21,14 @@ When the round is clean, the plan file gets two lines. The `Review fingerprint:`
 `/flow:review-pr` runs the same agents on the full branch diff. It runs no lane again on the same diff.
 
 - It refuses uncommitted changes. Run `/commit` first.
-- Same fingerprint and `small`: it runs no agent, if the stamp names `code-reviewer`. Same fingerprint and `full`: it runs only the applicable lanes that the stamp does not name.
+- Same fingerprint and `small`: it runs no agent, if the stamp names `code-reviewer`. One exception: `flow:security-reviewer` runs when the security rule applies and the stamp does not name it. This is also true after a text-only edit. Same fingerprint and `full`: it runs only the applicable lanes that the stamp does not name.
 - Same code fingerprint only (a text-only edit): it runs `flow:code-reviewer`. On a `full` diff, it also runs each applicable lane that the stamp does not name. The other clean lanes stay skipped. A plan with no `Code fingerprint:` line never counts as a text-only edit.
 - The `spec` lane runs only on a `full` diff, and the stamp may name it. The verification suite always runs. The `simplify` aspect runs only when the user names it.
 - When the review is clean and no fix changed the code, it writes a new fingerprint. A run with named aspects never writes one.
 
 ## Two-round ceiling
 
-- After a fix commit, check only the fix. Use its own diff and only the reviewers whose findings it addressed. That is round two.
+- After a fix commit, check only the fix. Use its own diff and only the reviewers whose findings it addressed. That is round two. One addition: if the security rule applies and `flow:security-reviewer` did not see the final diff, run it on the full branch diff.
 - A fresh agent, not the author's session, triages round two.
 - A third round means the plan was wrong. Stop patching.
 - Return to the plan gate and re-scope. `/flow:execute-plan` asks the user to choose one:

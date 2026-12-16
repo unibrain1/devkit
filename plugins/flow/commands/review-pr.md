@@ -139,8 +139,9 @@ argument, run only that lane, after Step 1.
 
 **Size the diff and skip lanes that ran clean.** Run the base block
 (Step 2) and then `flow-review-fingerprint --size "origin/$BASE"` in one Bash
-call. Read the `fingerprint:`, `code-fingerprint:` and `review:` lines. If
-the script exits non-zero, treat the diff as `full`, with no stamp.
+call. Read the `fingerprint:`, `code-fingerprint:`, `review:` and
+`security:` lines. If the script exits non-zero, treat the diff as `full`,
+with no stamp and with `security: yes`.
 
 Then read the plan file. `flow-check-plan-state` gives its path on the
 `path:` line. Its exit codes `1` (no plan), `2` (plan not approved), `3` (no
@@ -165,9 +166,9 @@ Ignore any other name in the line. Pick the case that fits:
 
 | Case | Review agents |
 | --- | --- |
-| `fingerprint` is the same as the stamp, `review: small`, and the stamp names `code-reviewer` | None. The round ran already |
+| `fingerprint` is the same as the stamp, `review: small`, and the stamp names `code-reviewer` | None, because the round ran already. One exception: run `flow:security-reviewer` when the security rule applies and the stamp does not name it |
 | `fingerprint` is the same as the stamp, `review: full` | Each applicable lane that the stamp does not name. `spec` runs here when the stamp does not name it |
-| Only `code-fingerprint` is the same as the `Code fingerprint:` line (a text-only edit), and the stamp names `code-reviewer` | `flow:code-reviewer` on the full branch diff. When the diff is `full`, also each applicable lane that the stamp does not name, `spec` included |
+| Only `code-fingerprint` is the same as the `Code fingerprint:` line (a text-only edit), and the stamp names `code-reviewer` | `flow:code-reviewer` on the full branch diff. When the diff is `full`, also each applicable lane that the stamp does not name, `spec` included. When the diff is `small`, also `flow:security-reviewer`, if the security rule applies and the stamp does not name it |
 | Any other case, `review: small` | The small round: at most 3 lanes, in the order of the `flow:workflow` skill, `references/review.md`, "One review round" |
 | Any other case, `review: full` | Each applicable lane, with `security` by its rule |
 
@@ -450,6 +451,13 @@ full branch diff and changed files to check that they are clean. The fix is
 not committed, so give the agent `git diff $MERGE_BASE` (with the working
 tree), not the Step 2 diff.
 
+If a fix changed a code file, run the base block (Step 2) and
+`flow-review-fingerprint --size "origin/$BASE"` again, in one Bash call. If
+the security rule applies, or the script exits non-zero, also run
+`flow:security-reviewer` on the same diff as `flow:code-reviewer`. Do this
+before you tell the user to proceed. A Blocking finding from it is a new
+Blocking item. Fix it, then do these two reruns again.
+
 **If `simplify` edited a file:** run `flow-run-key test` again. Do not write the
 stamp. Tell the user to commit, then run `/flow:review-pr` again.
 
@@ -507,8 +515,8 @@ Re-stamp only when all of these are true:
 - Every lane ran clean or was skipped as clean.
 - Either no file changed after the review lanes ran in this run, or
   `code-fingerprint` did not change and `flow:code-reviewer` saw the final
-  diff. A `Fix now` or a Blocking fix re-runs only `flow:code-reviewer`. A
-  `Cleanup ledger` edit changes only the ledger file. It does not block the
+  diff. A fix that changes a code file changes `code-fingerprint`, so it gives
+  no stamp. A `Cleanup ledger` edit changes only the ledger file. It does not block the
   re-stamp. Compute the fingerprints after the last such edit.
 
 Then run the base block (Step 2) and `flow-review-fingerprint --size

@@ -102,7 +102,16 @@ rule_failures() {
     need security-both-sizes "$review_flat" '`security` | `flow:security-reviewer`'
 
     need same-fingerprint-small "$review_flat" \
-        '`review: small`, and the stamp names `code-reviewer` | None.'
+        '`review: small`, and the stamp names `code-reviewer` | None, because'
+    need security-after-fix "$exec_flat" \
+        'If the security rule applies after a fix, and `flow:security-reviewer` did not see the final diff, run it before you record the fingerprint'
+    need security-after-fix "$review_flat" \
+        '`review:` and `security:` lines' \
+        'If the security rule applies, or the script exits non-zero, also run `flow:security-reviewer` on the same diff as `flow:code-reviewer`' \
+        'One exception: run `flow:security-reviewer` when the security rule applies and the stamp does not name it' \
+        'When the diff is `small`, also `flow:security-reviewer`, if the security rule applies and the stamp does not name it'
+    need security-after-fix "$refs_flat" \
+        'One exception: `flow:security-reviewer` runs when the security rule applies and the stamp does not name it'
     need same-fingerprint-full "$review_flat" \
         '`review: full` | Each applicable lane that the stamp does not name'
     need same-fingerprint-full "$refs_flat" \
@@ -141,7 +150,7 @@ rule_failures() {
         'The script holds the size limit and counts the lines'
 
     need simplify-on-request "$step68" \
-        'Run this step only when the user asked for the simplify pass in this conversation' \
+        'Run this step only when the user asked for the simplify pass for this issue in this conversation' \
         'Otherwise go to Step 7' \
         'Do not list this step as skipped'
     need simplify-on-request "$exec_flat" 'Add a task for the simplify pass only when the user asked for it'
@@ -221,7 +230,7 @@ expect_rule_fails "a security rule with no auth case fails (review.md)" security
 expect_rule_fails "no security aspect in review-pr fails" security-both-sizes \
     "$REVIEW" '| `security` | `flow:security-reviewer` |' '| `security` | `flow:other` |'
 expect_rule_fails "agents on a same-fingerprint small diff fail" same-fingerprint-small \
-    "$REVIEW" 'None. The round ran already' 'All lanes'
+    "$REVIEW" 'None, because the round ran already.' 'All lanes.'
 expect_rule_fails "an old plan that counts as a text-only edit fails" text-only-case \
     "$REVIEW" 'never counts as a text-only edit' 'counts as a text-only edit'
 expect_rule_fails "a code reviewer with no criteria fails" criteria-for-code-reviewer \
@@ -231,7 +240,7 @@ expect_rule_fails "a stamp that is deleted after a text-only edit fails" two-lin
 expect_rule_fails "a review.md with no size rule fails" size-rule-described \
     "$REFS" 'The script holds the size limit and counts the lines.' ''
 expect_rule_fails "a Step 6.8 that always runs fails" simplify-on-request \
-    "$EXEC" 'Run this step only when the user asked for the simplify pass in this conversation.' 'Run this step.'
+    "$EXEC" 'Run this step only when the user asked for the simplify pass for this issue in this conversation.' 'Run this step.'
 expect_rule_fails "an all aspect that includes simplify fails" simplify-on-request \
     "$REVIEW" 'every applicable aspect except `simplify`' 'every applicable aspect'
 expect_rule_fails "a skill that says simplify always runs fails" no-simplify-always \
@@ -239,6 +248,14 @@ expect_rule_fails "a skill that says simplify always runs fails" no-simplify-alw
 
 ## Hand-offs between commands'
 
+expect_rule_fails "a fix with no security review fails (execute-plan)" security-after-fix \
+    "$EXEC" 'If the security rule applies after a fix,' 'If you want,'
+expect_rule_fails "a stamp with no security review fails (review-pr)" security-after-fix \
+    "$REVIEW" 'One exception: run `flow:security-reviewer` when the security rule applies and the stamp does not name it' ''
+expect_rule_fails "a Step 6 fix with no security review fails (review-pr)" security-after-fix \
+    "$REVIEW" 'If the security rule applies, or the script exits non-zero, also run' 'If you want, also run'
+expect_rule_fails "a text-only edit with no security review fails" security-after-fix \
+    "$REVIEW" 'When the diff is `small`, also `flow:security-reviewer`' 'When the diff is `small`, only `flow:code-reviewer`'
 expect_rule_fails "a same-fingerprint full diff that runs all lanes fails" same-fingerprint-full \
     "$REVIEW" '`review: full` | Each applicable lane that the stamp does not name' '`review: full` | Each applicable lane'
 expect_rule_fails "a round in both commands fails" not-in-both \

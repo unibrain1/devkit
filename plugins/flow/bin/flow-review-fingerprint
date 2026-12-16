@@ -26,7 +26,8 @@
 #   fingerprint: <hash>       The same hash as with no flag.
 #   code-fingerprint: <hash>  The hash of the same diff without text files.
 #                             Test files stay in it. An edit to a text file
-#                             does not change it.
+#                             does not change it, so /review-pr can keep the
+#                             clean lanes after a text-only edit.
 #   code-lines: <n>           Added plus deleted lines of the code files.
 #   limit: <n>                SIZE_LIMIT, the one place that sets the limit.
 #   review: small|full        small when code-lines is less than the limit.
@@ -42,15 +43,16 @@
 #               test_*, *_test.*, *Test.*, or *Tests.*.
 #   Code file:  every other file. Only code files count for code-lines and
 #               security.
-# A file that git treats as binary counts as 0 lines, and the security check
-# sees only its path. A mode-only change counts as 0 lines. A rename between two
-# code names that git detects counts only its changed lines. An edit of a comment counts as a code edit.
+# A file that git treats as binary counts as 0 lines, but the security check
+# reads its lines. A mode-only change counts as 0 lines. A rename between two
+# code names that git detects counts only its changed lines. An edit of a
+# comment counts as a code edit.
 #
 # SECURITY. The script looks at the paths and at the added and removed lines
 # of the code files. It does not look at context lines or diff header lines.
 # A `no` never stops a reviewer: a person or an agent can still decide to run
-# flow:security-reviewer. A false `yes` only adds a review, so the
-# patterns are wide. They are a cue and not a full list. They can miss a case, for
+# flow:security-reviewer. A false `yes` only adds a review, so the patterns
+# are wide. They are a cue and not a full list. They can miss a case, for
 # example an SQL statement that spans lines.
 #
 # Exit codes:
@@ -66,7 +68,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The review is small when code-lines is less than this number.
 SIZE_LIMIT=50
 
-# POSIX ERE, matched without regard to case. Each part avoids a common word
+# POSIX ERE, matched without regard to case. Some parts avoid a common word
 # on purpose: `author`, `information`, `logInfo`, and `log_output` do not
 # match. `loginForm` and `logoutPage` must match, so the exclusions are narrow.
 SECURITY_PATTERN='log[-_]?out([^p]|p[^u]|$)|log[-_]?in([^f]|f[^o]|for|$)'
@@ -78,6 +80,7 @@ SECURITY_PATTERN+='|auth(user|token|controller|service|guard|middleware|manager|
 SECURITY_PATTERN+='|(use|check|require|is|has)_?auth|logged[-_]?in'
 SECURITY_PATTERN+='|jwt|bearer|secret|api[-_]?key|bcrypt|[edn]crypt|keychain|secitem|credential'
 SECURITY_PATTERN+='|(->|\.)(query|execute|raw|get_results)[(]|db::'
+SECURITY_PATTERN+='|->(prepare|insert|update|delete)[(]|_query[(]|(^|[^a-z])eval[(]'
 SECURITY_PATTERN+='|innerhtml|unserialize|move_uploaded_file|shell_exec|os\.system|shell=true'
 SECURITY_PATTERN+='|<(form|input)([[:space:]/>]|$)'
 SECURITY_PATTERN+='|[$]_(get|post|request|cookie|server|session|files)([^a-z]|$)'
@@ -125,10 +128,13 @@ export GIT_INDEX_FILE="${tmp_dir}/index"
 git read-tree HEAD
 git add -A
 
-# The user's git settings must not change the result. diff.relative would hide
-# files outside the current folder, a textconv would hide changed lines, and
-# diff.renames=false would count a pure rename as new lines.
-diff_flags=(--no-color --no-ext-diff --no-textconv --no-relative --find-renames)
+# A git setting of the user must not hide a change. diff.relative would hide
+# files outside the current folder, diff.ignoreSubmodules would hide a
+# submodule change, and a textconv would hide changed lines. With
+# diff.renames=false, a pure rename would count as new lines. Other settings,
+# such as diff.noprefix, can change the hash. That only causes one more review.
+diff_flags=(--no-color --no-ext-diff --no-textconv --no-relative --find-renames
+    --ignore-submodules=none)
 
 # diff_hash [pathspec ...]: the hash of the diff, limited to the pathspecs.
 diff_hash() {
@@ -207,10 +213,12 @@ shopt -u nocasematch
 # Look at the lines only when the paths gave no hit. The awk step drops the
 # diff header lines and the context lines, and the `+` or `-` sign. The
 # header of a file ends at its first `@@` line. grep reads a file and not a
-# pipe, so an early exit cannot cause SIGPIPE.
+# pipe, so an early exit cannot cause SIGPIPE. --text shows the lines of a file
+# that git treats as binary. awk can end a line at a NUL byte, so tr removes
+# these bytes first.
 if [ "$security" = no ]; then
-    git diff --cached -U0 "${diff_flags[@]}" "$merge_base" \
-        -- "${code_specs[@]}" > "${tmp_dir}/code.diff"
+    git diff --cached -U0 --text "${diff_flags[@]}" "$merge_base" \
+        -- "${code_specs[@]}" | tr -d '\000' > "${tmp_dir}/code.diff"
     awk '
         /^diff --git / { header = 1; next }
         header && /^@@/ { header = 0; next }

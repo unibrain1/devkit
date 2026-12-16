@@ -260,6 +260,10 @@ encrypt|encrypt(data)
 query call|$db->query($q)
 execute call|cursor.execute(q)
 inner html|el.innerHTML = x
+mysqli query|mysqli_query($c, $q)
+prepare call|$pdo->prepare($q)
+delete call|$db->delete($t, $id)
+eval call|eval($x)
 authenticate|authenticate($u)
 authorize|$this->authorize($u)
 oauth|new OAuthClient()
@@ -407,6 +411,29 @@ mkdir sub && cd sub || exit 1
 run_size
 expect "diff.relative does not hide a file outside the folder" security yes
 cd .. || exit 1
+
+# The security check reads a code file that git treats as binary.
+new_repo s-nul
+printf 'a\000password = 1\n' > src/nul.php
+run_size
+expect "a NUL byte does not hide a security line" security yes
+new_repo s-nodiff
+echo '*.php -diff' > .gitattributes
+echo 'password = 1' > src/nodiff.php
+run_size
+expect "a -diff attribute does not hide a security line" security yes
+
+# A submodule change is in the hash, also with diff.ignoreSubmodules=all.
+new_repo s-sub
+git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),mod"
+git commit -q -m mod
+git branch -f base
+git init -q mod
+git -C mod -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false \
+    commit -q --allow-empty -m other
+git config diff.ignoreSubmodules all
+run_size
+expect "a submodule change counts with diff.ignoreSubmodules=all" code-lines 2
 
 # 27. Fingerprints: a docs edit changes only fingerprint. A code edit and a
 # test edit change both.

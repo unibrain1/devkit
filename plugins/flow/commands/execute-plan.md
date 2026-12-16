@@ -369,8 +369,8 @@ sentence of at most 20 words. A change with no visible effect gets none.
 
 ### Step 6.8: Simplify Pass (on request only)
 
-Run this step only when the user asked for the simplify pass in this
-conversation. Otherwise go to Step 7. Do not list this step as skipped.
+Run this step only when the user asked for the simplify pass for this issue in
+this conversation. Otherwise go to Step 7. Do not list this step as skipped.
 
 Invoke the `simplify` skill through the Skill tool. It edits the changed
 code for reuse, simplification, and efficiency. Run it before Step 7, so the
@@ -389,7 +389,8 @@ run them in sequence, and do not spread them across the push.
 
 **Size the round.** Run `flow-review-fingerprint --size <base-ref>` (the base
 ref from Step 6.4). Read the `review:` and `security:` lines. If the script
-exits non-zero, treat the diff as `full` and tell the user why. The script
+exits non-zero, treat the diff as `full`, with `security: yes`, and tell the
+user why. The script
 holds the size limit and counts the lines. The rule is in the `flow:workflow`
 skill, `references/review.md`, "One review round".
 
@@ -482,7 +483,10 @@ heading if it is not there. Use the line forms of `/flow:review-pr`
 
 Fix all Blocking findings in **one** batch of edits. Then check **only the
 diff of that batch**, with only the reviewers whose findings it addressed.
-That is round two. It catches a regression that the batch caused.
+That is round two. It catches a regression that the batch caused. One
+addition: `flow:security-reviewer` also runs, on the full branch diff, when the
+stamp rule below needs it, even when it had no finding. That run is part of
+round two.
 
 Round two runs only to check a Blocking fix batch. If round one has no
 Blocking finding, there is no round two. A fresh agent, not this session,
@@ -519,7 +523,9 @@ Name a lane only when its last review saw the diff at this fingerprint and
 reported no Blocking finding. A lane that ran only in round one does not
 qualify when round two changed files. Do not name a lane that did not run.
 If a fix made a small diff `full`, run the `full` lanes that did not run, as
-part of round two, before you record the fingerprint. Name no other agent. Only
+part of round two, before you record the fingerprint. If the security rule
+applies after a fix, and `flow:security-reviewer` did not see the final diff,
+run it before you record the fingerprint. Name no other agent. Only
 `/flow:review-pr` stamps `spec`. `/flow:review-pr` skips the named lanes when
 the branch still has the same fingerprint.
 
@@ -567,12 +573,12 @@ leave its line in the ledger file.
 
 **Stale fingerprint.** If this step changed any tracked file (the work from
 `Do the work now`, a test that the red-first check fixed, or a ledger line
-deleted), run `flow-review-fingerprint --size <base-ref>` again. If
-`code-fingerprint:` differs from the plan file's `Code fingerprint:` line,
-delete that line and the `Review fingerprint:` line. The Step 7 lanes did not
-see that change. After a text-only change, keep both lines, because the code
-fingerprint still matches. A change to the plan file alone does not count, because the plan
-file is git-ignored.
+deleted), run `flow-review-fingerprint --size <base-ref>` again. If the
+script exits non-zero, or if `code-fingerprint:` differs from the plan file's
+`Code fingerprint:` line, delete that line and the `Review fingerprint:` line.
+The Step 7 lanes did not see that change. After a text-only change, keep both
+lines, because the code fingerprint still matches. A change to the plan file
+alone does not count, because the plan file is git-ignored.
 
 Set the plan file's status line to `**Status:** Implemented — pending
 commit/PR`. This is the last edit before hand-off (Step 2 resumes from it).
