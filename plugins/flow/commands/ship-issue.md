@@ -501,18 +501,6 @@ command, and show its stderr. A rerun continues at this step.
 
    If the pull fails, stop. Tell the user that the PR merged, and to make the
    local branch match `origin`. Do not merge or rebase.
-
-   The pull also succeeds when the local branch is ahead, and part 5 would
-   then push commits that no review saw. List them:
-
-   ```bash
-   git log --format=%s origin/<base-branch>..<base-branch>
-   ```
-
-   If the command fails, or a line is not
-   `docs: mark issue #<issue-number> as resolved in release notes`, stop.
-   Tell the user that the PR merged, and that the local branch has commits
-   that are not on `origin`.
 4. **Delete the local issue branch.** A squash merge leaves it unmerged for
    git, so use `-D`, but only after GitHub confirms the merge, and only when
    the branch has no commit after the merged head:
@@ -548,6 +536,22 @@ command, and show its stderr. A rerun continues at this step.
    ```bash
    git add <changed-files>
    git commit -m "docs: mark issue #<issue-number> as resolved in release notes"
+   ```
+
+   Before each push, also on a rerun, list the commits that the push sends.
+   A pull succeeds when the local branch is ahead, so the branch can hold
+   commits that no review saw:
+
+   ```bash
+   git log --format=%s origin/<base-branch>..<base-branch>
+   ```
+
+   If the command fails, or a line is not
+   `docs: mark issue #<issue-number> as resolved in release notes`, do not
+   push. Stop. Tell the user that the PR merged, and that the local branch
+   has commits that are not on `origin`. Otherwise run:
+
+   ```bash
    git push origin <base-branch>
    ```
 
@@ -649,9 +653,8 @@ the heading is not there, add it at the end of the body:
 - `<file:line>` — <suggestion> — Deferred: ledger | issue #<n>
 ```
 
-**Delta and risk flag.** If there is no plan, do not change the body. Otherwise,
-list the changed files as in Step 2 and replace the bullets under
-`## Delta from plan` by the Step 3 rule. Set the risk flag again over every
-changed file, by the "Risk flag" rule in the `flow:workflow` skill,
+**Delta and risk flag.** List the changed files as in Step 2. If there is a
+plan, replace the bullets under `## Delta from plan` by the Step 3 rule. With
+or without a plan, set the risk flag again over every changed file, by the "Risk flag" rule in the `flow:workflow` skill,
 `references/build.md`, `Plan rules`. If the flag is `yes`, keep it. Change
 `no` to `yes` when the rule says so.

@@ -133,8 +133,15 @@ bad_stops() {
     need "$text" 'on the code of `<reviewed-sha>`, do it now. A push by hand' \
         "Step 4 can reach the merge with a stale risk flag"
     text=$(section "$1" '## Step 8:')
-    need "$text" 'git log --format=%s origin/<base-branch>..<base-branch>' \
+    # The check must be next to the push: a rerun can skip the earlier parts.
+    need "$text" 'Before each push, also on a rerun, list the commits that the push sends.' \
         "Step 8 can push a local commit that no review saw"
+    [ "$(line_of "$1" '^ *git log --format=%s origin/<base-branch>')" -lt \
+        "$(line_of "$1" '^ *git push origin <base-branch>')" ] 2>/dev/null ||
+        echo "Step 8 does not list the commits before the push"
+    text=$(section "$1" '## PR body records')
+    need "$text" 'With or without a plan, set the risk flag again' \
+        "a PR with no plan keeps a stale risk flag"
     text=$(section "$1" '## Step 5:')
     need "$text" 'stop. Name the check and the cause.' "Step 5 does not name a failed check"
     need "$text" 'If a Blocking item is still open after the second round, stop. Name each open item.' \
@@ -243,7 +250,8 @@ expect_fail "a rerun with no issue checks fails" bad_stops "$SHIP" 's/run it now
 expect_fail "a Blocking item from any author fails" bad_stops "$SHIP" 's/is `OWNER`, `MEMBER`, or `COLLABORATOR`\./is anyone./' 'trusted authors'
 expect_fail "another author as Blocking fails" bad_stops "$SHIP" 's/Put each other comment in/Put each comment in/' 'another author Informational'
 expect_fail "a stale risk flag fails" bad_stops "$SHIP" 's/do it now\. A push by hand/go on. A push by hand/' 'stale risk flag'
-expect_fail "a push of a local commit fails" bad_stops "$SHIP" '/git log --format=%s origin/d' 'no review saw'
+expect_fail "a push of a local commit fails" bad_stops "$SHIP" '/git log --format=%s origin/d' 'does not list the commits before the push'
+expect_fail "a risk flag that needs a plan fails" bad_stops "$SHIP" 's/^or without a plan, set the risk flag/or else set the risk flag/; s/plan, replace the bullets under `## Delta from plan` by the Step 3 rule. With$/plan, replace the bullets. Only/' 'no plan keeps a stale risk flag'
 expect_fail "an unsafe base branch fails" bad_resume "$SHIP" 's/stop unless it is `main`/go on if it is `main`/' 'not safe in a shell'
 expect_fail "a PR from a fork fails" bad_resume "$SHIP" 's/select\(\.isCrossRepository \| not\) \| //' 'PR from a fork'
 expect_fail "a missing PR state fails" bad_resume "$SHIP" '/^   \| Merged PR \|/d' 'no row: | Merged PR'
