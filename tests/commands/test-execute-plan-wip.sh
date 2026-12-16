@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # shellcheck disable=SC2016 # the backticks are literal Markdown text
 #
 # Tests that /flow:execute-plan keeps the `WIP:` prefix of its issue in the
