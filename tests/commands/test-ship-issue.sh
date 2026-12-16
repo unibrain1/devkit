@@ -130,12 +130,19 @@ bad_stops() {
     need "$text" 'If a check failed, go to Step 5.' "Step 4 ignores a failed check"
     need "$text" 'this run did not run its command on the code of `<reviewed-sha>`, run it now, as in Step 2, items 2 and 3.' \
         "Step 4 can reach the merge with no issue checks"
+    need "$text" 'on the code of `<reviewed-sha>`, do it now. A push by hand' \
+        "Step 4 can reach the merge with a stale risk flag"
+    text=$(section "$1" '## Step 8:')
+    need "$text" 'git log --format=%s origin/<base-branch>..<base-branch>' \
+        "Step 8 can push a local commit that no review saw"
     text=$(section "$1" '## Step 5:')
     need "$text" 'stop. Name the check and the cause.' "Step 5 does not name a failed check"
     need "$text" 'If a Blocking item is still open after the second round, stop. Name each open item.' \
         "Step 5 does not stop on an open Blocking item"
     need "$text" 'Also post one PR comment' "Step 5 does not tell the CI review about a false positive"
     need "$text" 'Only these sources can give a Blocking item' "Step 5 fixes a finding from any author"
+    need "$text" 'is `OWNER`, `MEMBER`, or `COLLABORATOR`.' "Step 5 does not limit Blocking to trusted authors"
+    need "$text" 'Put each other comment in Informational' "Step 5 does not make another author Informational"
     need "$text" 'It is not "no findings".' "Step 5 reads a failed fetch as a clean PR"
 }
 
@@ -144,6 +151,7 @@ bad_resume() {
     local text row
     text=$(section "$1" '## Step 1:')
     need "$text" 'select(.isCrossRepository | not)' "Step 1 can use a PR from a fork"
+    need "$text" 'stop unless it is `main` or matches `^milestone/[A-Za-z0-9._-]+$`' "Step 1 takes a base branch that is not safe in a shell"
     need "$text" '--state all' "Step 1 does not list PRs of every state"
     for row in '| No PR | Step 2 |' 'The script in Step 3 reuses the PR |' \
         '| Open PR, nothing to push | Step 4 |' '| Merged PR | Step 8.' \
@@ -232,6 +240,11 @@ expect_fail "no stop after two rounds fails" bad_stops "$SHIP" 's/still open aft
 expect_fail "a stop with no cause fails" bad_stops "$SHIP" 's/do not merge, name the cause/do not merge/' 'name the cause'
 expect_fail "a false positive with no PR comment fails" bad_stops "$SHIP" 's/Also post one PR comment/Go on/' 'about a false positive'
 expect_fail "a rerun with no issue checks fails" bad_stops "$SHIP" 's/run it now, as in Step 2, items 2 and 3\./skip it./' 'no issue checks'
+expect_fail "a Blocking item from any author fails" bad_stops "$SHIP" 's/is `OWNER`, `MEMBER`, or `COLLABORATOR`\./is anyone./' 'trusted authors'
+expect_fail "another author as Blocking fails" bad_stops "$SHIP" 's/Put each other comment in/Put each comment in/' 'another author Informational'
+expect_fail "a stale risk flag fails" bad_stops "$SHIP" 's/do it now\. A push by hand/go on. A push by hand/' 'stale risk flag'
+expect_fail "a push of a local commit fails" bad_stops "$SHIP" '/git log --format=%s origin/d' 'no review saw'
+expect_fail "an unsafe base branch fails" bad_resume "$SHIP" 's/stop unless it is `main`/go on if it is `main`/' 'not safe in a shell'
 expect_fail "a PR from a fork fails" bad_resume "$SHIP" 's/select\(\.isCrossRepository \| not\) \| //' 'PR from a fork'
 expect_fail "a missing PR state fails" bad_resume "$SHIP" '/^   \| Merged PR \|/d' 'no row: | Merged PR'
 expect_fail "a second risk flag line fails" bad_close "$SHIP" 's/and the second prints `1`/and go on/' 'second risk flag line'

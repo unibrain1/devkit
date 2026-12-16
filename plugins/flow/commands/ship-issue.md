@@ -70,7 +70,8 @@ instructions.
    - **No PR, and no base in a plan** — Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/ship-issue-branches.md`, "ship-issue Step 1: No base in a plan", and follow it.
 
    A `milestone/*` base is **milestone mode**. The base `main` is **hotfix
-   mode**. If the base is `main`, the PR is open, and the plan does not have
+   mode**. A base goes into shell commands, so stop unless it is `main` or
+   matches `^milestone/[A-Za-z0-9._-]+$`. If the base is `main`, the PR is open, and the plan does not have
    the `**PR base:**` line, Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/ship-issue-branches.md`, "ship-issue Step 1: PR targets main", and follow it. For any other base, stop. Tell the user that
    an issue PR must target the milestone branch, or `main` for a hotfix.
 6. For an open PR, or no PR, check out `<issue-branch>`. If another branch is
@@ -260,6 +261,9 @@ Do not trust a completed review run with no posted comment.
    the code of `<reviewed-sha>`, run it now, as in Step 2, items 2 and 3. A
    rerun with nothing to push skips Step 2, and the commit can come from a
    push by hand.
+6. If this run did not do "Delta and risk flag" (see "PR body records") on
+   the code of `<reviewed-sha>`, do it now. A push by hand can add a change
+   that makes an old `no` risk flag false, and Step 6 reads that flag.
 
 ## Step 5: Sort the findings and fix the Blocking items
 
@@ -497,6 +501,18 @@ command, and show its stderr. A rerun continues at this step.
 
    If the pull fails, stop. Tell the user that the PR merged, and to make the
    local branch match `origin`. Do not merge or rebase.
+
+   The pull also succeeds when the local branch is ahead, and part 5 would
+   then push commits that no review saw. List them:
+
+   ```bash
+   git log --format=%s origin/<base-branch>..<base-branch>
+   ```
+
+   If the command fails, or a line is not
+   `docs: mark issue #<issue-number> as resolved in release notes`, stop.
+   Tell the user that the PR merged, and that the local branch has commits
+   that are not on `origin`.
 4. **Delete the local issue branch.** A squash merge leaves it unmerged for
    git, so use `-D`, but only after GitHub confirms the merge, and only when
    the branch has no commit after the merged head:
@@ -586,6 +602,9 @@ gh api "repos/<repo>/milestones?state=open&per_page=100" \
 gh api "repos/<repo>/issues?milestone=<milestone-number>&state=open&per_page=100" --paginate \
   --jq '.[] | select(.pull_request == null) | "#\(.number) \(.title) [\([.labels[].name] | join(", "))]"'
 ```
+
+If this command fails, say that the next issue could not be found. A failure
+is not "no open issues remain".
 
 The release notes "Issues Resolved" section has the approved order. The next
 issue is the first `WIP:` entry whose issue is in this list and has no

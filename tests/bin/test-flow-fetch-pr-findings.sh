@@ -40,9 +40,8 @@ case "$args" in
   *"--json reviews,comments"*) echo '{"reviews":[],"comments":[]}' ;;
   "api --paginate repos/example-org/example-repo/pulls/9/comments --jq "*)
     [ "${STUB_GH_FAIL:-0}" = "1" ] && { echo "gh: simulated failure" >&2; exit 1; }
-    # Two pages: --jq prints one object per line for each page.
-    printf '%s\n' '{"path":"a.php","line":1,"body":"page one","user":"x"}'
-    printf '%s\n' '{"path":"b.php","line":2,"body":"page two","user":"y"}' ;;
+    pages '[{"path":"a.php","line":1,"body":"page one","user":{"login":"x"},"author_association":"OWNER"}]' \
+          '[{"path":"b.php","line":2,"body":"page two","user":{"login":"y"},"author_association":"NONE"}]' ;;
   *headRefOid*) echo abc123 ;;
   *"/commits/abc123/check-runs --jq "*)
     [ "${STUB_CHECKS:-0}" = "1" ] || exit 0
@@ -66,6 +65,14 @@ if [ "$STATUS1" -eq 0 ] && [ "$N1" = "2" ] && [ "$B1" = "page two" ]; then
     pass "Case 1: inline comments from both pages are combined"
 else
     fail "Case 1: inline comments from both pages are combined" "exit: $STATUS1" "output: [$OUT1]"
+fi
+
+# ship-issue decides from `association` which comments can be Blocking.
+A1="$(printf '%s' "$OUT1" | jq -r '[.inline_comments[] | .user + ":" + .association] | join(" ")' 2>/dev/null)"
+if [ "$A1" = "x:OWNER y:NONE" ]; then
+    pass "Case 1: each inline comment has the association of its author"
+else
+    fail "Case 1: each inline comment has the association of its author" "got: [$A1]" "output: [$OUT1]"
 fi
 
 # --- Case 2: the inline comment call fails -> exit 1 -----------------------
