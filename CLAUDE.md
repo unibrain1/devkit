@@ -9,7 +9,7 @@ Design: [docs/design.html](docs/design.html).
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `devkit` marketplace: `flow`, and `asd-ste100` from upstream |
-| `plugins/flow/commands/` | The 18 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
+| `plugins/flow/commands/` | The 15 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
 | `plugins/flow/agents/`, `skills/` | 13 generic agents (stack rules stay in each project). Skills `workflow` and `hotfix` |
 | `plugins/flow/bin/`, `hooks/` | The `flow-*` scripts (on the command path in a session) and the hooks |
 | `plugins/flow/templates/` | `/flow:setup` files, `baseline/` ([docs/baseline.md](docs/baseline.md)), and the family templates ([docs/families.md](docs/families.md)) |
@@ -78,7 +78,7 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
 - **Docs:** update docs in the same PR as the change. Write docs, comments,
   and command text in ASD-STE100 style.
 
-<!-- flow:begin rev 3 -->
+<!-- flow:begin rev 4 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each
@@ -87,8 +87,7 @@ issue, to the milestone branch. A hotfix branches from `main` (the
 
 ```text
 /flow:plan-milestone → /flow:start-milestone
-  per issue: /flow:start-issue → /flow:execute-plan → /commit → /flow:review-pr
-             → /flow:commit-push-pr → /flow:address-pr-comments → /flow:finish-issue
+  per issue: /flow:start-issue → /flow:execute-plan → /flow:review-pr → /flow:ship-issue
 /flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
 ```
 

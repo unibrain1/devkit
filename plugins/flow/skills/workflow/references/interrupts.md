@@ -40,16 +40,16 @@ Do not use `/flow:found` when no issue is in progress. It is for finds made duri
 - The command writes the acceptance criteria in the plan. It posts them to the issue on approval.
 - A hotfix takes no cleanup ledger edits. `/flow:start-issue`, `/flow:execute-plan`, and `/flow:review-pr` skip the ledger.
 - A deferred finding on a hotfix PR has two outcomes: a new issue (defects only), or skip.
-- `/flow:commit-push-pr` reads the PR base line in the plan. It opens the PR against `main`.
-- `/flow:finish-issue` sees the `main` base and runs its hotfix mode. It merges into `main`. It skips the release-notes update.
-- If the PR base is wrong, `/flow:finish-issue` asks the user to retarget the PR or proceed as a hotfix.
+- `/flow:ship-issue` reads the PR base line in the plan. It opens the PR against `main`.
+- `/flow:ship-issue` sees the `main` base and runs its hotfix mode. It merges into `main`. It skips the release-notes update.
+- If the PR base is wrong, `/flow:ship-issue` asks the user to retarget the PR or proceed as a hotfix.
 
 ### After the hotfix merges
 
 1. Do steps 3 to 5 of the `hotfix` skill: tag with `flow-release-hotfix <PR>`, deploy, and merge `main` into the open milestone branch.
 2. Run `/clear`.
-3. Type the command that `/flow:finish-issue` names. The command depends on the paused issue, if the hotfix issue has a `Paused for hotfix:` line:
-   - The paused issue has an open PR: `/flow:address-pr-comments <paused-PR>`. The implementation finished. Do not run `/flow:start-issue` again.
+3. Type the command that `/flow:ship-issue` names. The command depends on the paused issue, if the hotfix issue has a `Paused for hotfix:` line:
+   - The paused issue has an open PR: `/flow:ship-issue <paused-issue>`. The implementation finished. Do not run `/flow:start-issue` again.
    - The paused issue has no open PR: `/flow:start-issue <paused-N>`. It resumes the plan at its approval step, or tells the user to run `/flow:execute-plan`.
    - No `Paused for hotfix:` line: `/flow:start-issue <next>`.
 

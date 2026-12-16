@@ -15,15 +15,11 @@ A command starts the next command only under `SKILL.md`, "Hand-offs between comm
 | `/flow:execute-plan` stopped on a deviation (plan back to `Draft`) | `/flow:start-issue <N>`, then `/flow:execute-plan <N>` | No |
 | Plan `Approved` | `/flow:execute-plan <N>` | No |
 | `/flow:execute-plan` stopped part way | `/flow:execute-plan <N>`. It re-checks the checklist against the repo. | No |
-| Plan `Implemented`, work uncommitted | `/commit` | No |
+| Plan `Implemented`, work uncommitted | `/flow:review-pr` (it commits first) | No |
 | Work committed, not reviewed | `/flow:review-pr` | No |
-| Review clean | `/flow:commit-push-pr` | No |
-| `/flow:commit-push-pr` stopped | `/flow:commit-push-pr`. Safe to run again. It reuses an open PR. | No |
-| PR open, CI and automated review running | `/flow:address-pr-comments` after they post | No |
-| `/flow:address-pr-comments` stopped (CI red, or checks still running) | Fix the cause, then `/flow:address-pr-comments` | No |
-| PR clean | `/flow:finish-issue <N>` (the issue number, not the PR number) | No |
-| `/flow:finish-issue` stopped (CI red, risk flag, failed step) | Fix the cause, then `/flow:finish-issue <N>`. If the PR already merged, it continues at the close step. | No |
-| User answered `Stop` at the merge confirmation | `/flow:finish-issue <N>` when ready to merge. Nothing merged. | No |
+| Review clean | `/flow:ship-issue <N>` | No |
+| `/flow:ship-issue` stopped (CI red, risk flag, failed step) | Fix the cause, then `/flow:ship-issue <N>`. A rerun continues from the state of the PR. If the PR merged, it continues at the close step. | No |
+| User answered `Stop` at the merge question | `/flow:ship-issue <N>` when ready to merge. Nothing merged. | No |
 | Hotfix merged | See `interrupts.md`, "After the hotfix merges". | Yes |
 | Issue merged, open issues remain | `/flow:start-issue <next>` | Yes |
 | Issue merged, every open issue blocked | Remove `status:blocked` from an issue whose blocker closed, then `/flow:start-issue <N>`. If the blocked issues can wait, `/flow:finish-milestone <version>`. | Yes |

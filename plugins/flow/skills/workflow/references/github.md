@@ -40,7 +40,7 @@ Each `gh issue close` in the flow commands gives a reason. With no reason, GitHu
 
 | Reason | Flag | Meaning | Milestone |
 | --- | --- | --- | --- |
-| `completed` | `--reason "completed"` | The work shipped. Only `/flow:finish-issue` runs `gh issue close` with it. | The issue keeps it. |
+| `completed` | `--reason "completed"` | The work shipped. Only `/flow:ship-issue` runs `gh issue close` with it. | The issue keeps it. |
 | `not planned` | `--reason "not planned"` | A cull: the issue fails the planning gate, the grooming sweep, or the age-out. | Remove it in the same step. |
 | `duplicate` | `--duplicate-of <N>` | A consolidation: issue `<N>` keeps the work. | Remove it in the same step. |
 
@@ -55,8 +55,8 @@ The flow commands read these comments. Write them in this exact form.
 | `Combine into one PR with #A, #B (planned in <version>).` | The issues land as one PR. `/flow:start-issue` asks whether to plan the combined scope. |
 | `Blocked by #X (planned in <version>).` | The issue waits on the named blocker. |
 | `Marked stale: <reason>` | The age-out warning. It does not count as a rescue. |
-| `Paused for hotfix: #<N>` (in the hotfix issue body) | Names the paused issue. `/flow:finish-issue` uses it to name the next command. |
+| `Paused for hotfix: #<N>` (in the hotfix issue body) | Names the paused issue. `/flow:ship-issue` uses it to name the next command. |
 
 ## Settings
 
-The project's `.claude/settings.json` denies the plugin skill `commit-commands:commit-push-pr`. Then `/flow:commit-push-pr` is the only PR command. The plugin skill does not write the PR body sections that `/flow:finish-issue` reads: risk flag, delta from plan, and review decisions.
+The project's `.claude/settings.json` denies the plugin skill `commit-commands:commit-push-pr`. Then `/flow:ship-issue` is the only command that opens an issue PR. The plugin skill does not write the PR body sections that `/flow:ship-issue` reads: risk flag, delta from plan, and review decisions.

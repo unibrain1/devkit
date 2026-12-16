@@ -8,6 +8,7 @@
 # Usage: bash tests/templates/test-settings-template.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
 
+# shellcheck disable=SC2016 # the backticks are Markdown text, not commands
 set -u
 
 # shellcheck source=/dev/null
@@ -115,6 +116,32 @@ for rule in "Skill(commit-commands:commit-push-pr)" "Skill(commit-commands:commi
         fail "deny has $rule"
     fi
 done
+
+# The doc tells the reader which command replaces the denied one. An old
+# name there sends the reader to a command that does not exist.
+# names_replacement <file>: true when the deny row of <file> names
+# /flow:ship-issue as the replacement.
+names_replacement() {
+    grep -F '| `permissions.deny` |' "$1" \
+        | grep -F 'Skill(commit-commands:commit-push-pr)' \
+        | grep -qF '`/flow:ship-issue` replaces it.'
+}
+DOC="$REAL_REPO/docs/settings-template.md"
+if names_replacement "$DOC"; then
+    pass "docs/settings-template.md: the deny row names /flow:ship-issue as the replacement"
+else
+    fail "docs/settings-template.md: the deny row names /flow:ship-issue as the replacement"
+fi
+CONTROL="$(mktemp)"
+sed 's|`/flow:ship-issue` replaces it\.|`/flow:other` replaces it.|' "$DOC" > "$CONTROL"
+if cmp -s "$DOC" "$CONTROL"; then
+    fail "control: a deny row with another replacement fails" "the sed script changed nothing"
+elif names_replacement "$CONTROL"; then
+    fail "control: a deny row with another replacement fails" "the check passed"
+else
+    pass "control: a deny row with another replacement fails"
+fi
+rm -f "$CONTROL"
 
 # The family "other" has no stack rules, so /flow:new-project gives it the
 # starter settings. The two files must stay the same.

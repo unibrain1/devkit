@@ -84,11 +84,11 @@ The command also writes these facts on GitHub:
 - A combine group: the comment `Combine into one PR with #A, #B`. `/flow:start-issue` reads it.
 - An order conflict: the `status:blocked` label, and the comment `Blocked by #X (planned in <version>).` on the issue that must wait.
 
-`/flow:finish-issue` picks the next issue. It picks the first `WIP:` entry whose issue is open and not `status:blocked`. If no entry matches, it picks the lowest-numbered open issue without that label.
+`/flow:ship-issue` picks the next issue. It picks the first `WIP:` entry whose issue is open and not `status:blocked`. If no entry matches, it picks the lowest-numbered open issue without that label.
 
 To change the order, move the entries in the release notes and commit.
 
-`/flow:finish-issue` reminds the user to remove `status:blocked` when a blocker closes. It never removes the label itself. The issue can have other blockers.
+`/flow:ship-issue` reminds the user to remove `status:blocked` when a blocker closes. It never removes the label itself. The issue can have other blockers.
 
 ### Milestone limit
 

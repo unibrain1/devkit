@@ -27,7 +27,7 @@ Read `.claude/project.md` before any step. Read one value with `flow-project-fac
 | `ledger` | Cleanup ledger file. |
 | `private_paths` | Paths that never enter a commit. |
 | `issue_checks`, `milestone_checks`, `release_checks`, `milestone_setup` | Project commands at fixed steps. A non-zero exit stops the command. In `milestone_checks` and `release_checks`, `{version}` is the milestone version. |
-| `required_checks` | CI check names, separated by commas. Each must pass before `ship-issue`, `finish-issue`, and `release-milestone` merge. |
+| `required_checks` | CI check names, separated by commas. Each must pass before `ship-issue` and `release-milestone` merge. |
 
 ## Principles
 
@@ -56,14 +56,15 @@ main ← milestone/vX.Y.Z ← issue/NNN-slug
 setup (per repo)     /flow:setup, or /flow:new-project for a new repo (before the first milestone)
 capture (any time)   /flow:new-issue          /flow:found (finds during an issue)
 plan (per milestone) /flow:plan-milestone → /flow:start-milestone
-build (per issue)    /flow:start-issue → /flow:execute-plan → /commit → /flow:review-pr
-                     → /flow:commit-push-pr → /flow:address-pr-comments → /flow:finish-issue
+build (per issue)    /flow:start-issue → /flow:execute-plan → /flow:review-pr
+                     → /flow:ship-issue
 ship (per milestone) /flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
 hotfix               see references/interrupts.md and the `hotfix` skill
 ```
 
-- `/commit` is the `commit-commands:commit` skill. `/flow:review-pr` runs it when an issue branch has uncommitted files.
-- `/flow:ship-issue <N>` does the work of `/flow:commit-push-pr`, `/flow:address-pr-comments`, and `/flow:finish-issue` in one command. It asks for the merge approval. Type it after `/flow:review-pr`.
+- `/flow:review-pr` commits uncommitted files on an issue branch before it reviews. It uses the `commit-commands:commit` skill.
+- `/flow:ship-issue <N>` pushes, opens the draft PR, fixes Blocking findings, asks for the merge approval, merges, and closes the issue. A rerun continues from the state of the PR.
+- A PR with no issue starts with `/flow:new-issue`. If the commits exist already, rename their branch to `issue/<N>-<slug>` after the issue exists.
 - `/flow:groom-backlog` runs on demand during planning.
 - `/flow:deps` runs on demand. It triages the Dependabot PRs and alerts of all repos in one table.
 - `/flow:finish-milestone` reviews the milestone diff. Do not run `/flow:review-pr` at the milestone boundary.

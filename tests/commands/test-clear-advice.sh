@@ -11,11 +11,12 @@
 #     the block. The test-family-*.sh and test-flow-claude-block.sh tests
 #     compare them with claude-block.md, so this test does not.
 #   - These places hold no /clear or /compact advice: start-issue Step 10,
-#     execute-plan Step 9, the review-pr report, the commit-push-pr
-#     hand-offs, and the two deviation re-approval texts.
+#     execute-plan Step 9, the review-pr report, and the two deviation
+#     re-approval texts. The review-pr report names ship-issue next.
 #   - The in-issue rows of next-step.md say No in the /clear column.
 #   - The boundary advice stays: SKILL.md, claude-block.md, the start-issue
-#     context check, finish-issue Step 9, and two next-step.md rows.
+#     context check, ship-issue Step 9, and two next-step.md rows. A fixture
+#     proves that the ship-issue Step 9 check can fail.
 #
 # ROOT points the test at a copy of the repo.
 #
@@ -99,21 +100,15 @@ no_clear_in_section "execute-plan deviation text has no /clear" \
     "$REF/execute-plan-branches.md" '## execute-plan Step 5: Deviation rule'
 no_clear_in_section "review-pr report has no /clear" \
     "$CMD/review-pr.md" '## Last step: Report'
-has "review-pr names commit-push-pr next" \
-    'Next command: `/flow:commit-push-pr`.' "$CMD/review-pr.md"
-no_clear_in_section "commit-push-pr has no /clear" \
-    "$CMD/commit-push-pr.md" '## Your task'
-has "commit-push-pr names address-pr-comments after CI" \
-    'to post, then type `/flow:address-pr-comments`.' "$CMD/commit-push-pr.md"
+has "review-pr names ship-issue next" \
+    'Next command: `/flow:ship-issue' "$CMD/review-pr.md"
 
 # The in-issue rows of next-step.md say No.
 for row in \
     '| Plan `Approved` | `/flow:execute-plan <N>` | No |' \
-    '| Plan `Implemented`, work uncommitted | `/commit` | No |' \
+    '| Plan `Implemented`, work uncommitted | `/flow:review-pr` (it commits first) | No |' \
     '| Work committed, not reviewed | `/flow:review-pr` | No |' \
-    '| Review clean | `/flow:commit-push-pr` | No |' \
-    '| PR open, CI and automated review running | `/flow:address-pr-comments` after they post | No |' \
-    '| PR clean | `/flow:finish-issue <N>` (the issue number, not the PR number) | No |'; do
+    '| Review clean | `/flow:ship-issue <N>` | No |'; do
     has "next-step row says No: ${row%% |*} |" "$row" "$NEXT"
 done
 
@@ -124,8 +119,27 @@ has "the template keeps /clear at a boundary" \
     'At an issue or milestone boundary, recommend `/clear` first.' "$BLOCK"
 has "start-issue context check keeps /clear" \
     '`/clear`, then type `/flow:start-issue $ARGUMENTS` again."' "$CMD/start-issue.md"
-has "finish-issue Step 9 keeps /clear" \
-    'run `/clear` first and then type the command:' "$CMD/finish-issue.md"
+# ship_keeps_clear <file>: true when Step 9 of <file> recommends /clear. The
+# sentence wraps, so the section is joined first.
+ship_keeps_clear() {
+    section "$1" '## Step 9: Report' | tr '\n' ' ' | tr -s ' ' \
+        | grep -qF 'run `/clear` first and then type the command:'
+}
+if ship_keeps_clear "$CMD/ship-issue.md"; then
+    pass "ship-issue Step 9 keeps /clear"
+else
+    fail "ship-issue Step 9 keeps /clear"
+fi
+# harness.sh removes $TMPROOT on exit.
+TMPROOT="$(mktemp -d)"
+sed 's/^`\/clear` first and then type the command:$/type the command:/' "$CMD/ship-issue.md" > "$TMPROOT/no-clear.md"
+if cmp -s "$CMD/ship-issue.md" "$TMPROOT/no-clear.md"; then
+    fail "fixture: ship-issue Step 9 with no /clear fails" "the sed script changed nothing"
+elif ship_keeps_clear "$TMPROOT/no-clear.md"; then
+    fail "fixture: ship-issue Step 9 with no /clear fails" "the check passed"
+else
+    pass "fixture: ship-issue Step 9 with no /clear fails"
+fi
 has "next-step keeps /clear at the next issue" \
     '| Issue merged, open issues remain | `/flow:start-issue <next>` | Yes |' "$NEXT"
 has "next-step keeps /clear at a new release" \

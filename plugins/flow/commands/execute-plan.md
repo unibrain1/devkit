@@ -36,8 +36,7 @@ Write terse status lines.
 > the one exception: a plan that a previous run marked `Implemented`.
 >
 > **2. NEVER commit, push, or create PRs.**
-> After implementation, stop. The user types `/commit`, then
-> `/flow:review-pr` (Step 9). Do not run `git add`, `git commit`, or
+> After implementation, stop. The user types `/flow:review-pr` (Step 9). Do not run `git add`, `git commit`, or
 > `git push`.
 
 ---
@@ -56,7 +55,7 @@ item off.
 ## Arguments
 
 - `$ARGUMENTS` — (optional) an issue number or a path to a plan file. If
-  omitted, infer it from the branch name, as `/flow:finish-issue` does (for
+  omitted, infer it from the branch name, as `/flow:ship-issue` does (for
   example `issue/423-car-data-export` →
   `<plans>/issues/issue-423-car-data-export.md`).
 
@@ -479,7 +478,8 @@ heading if it is not there. Use the line forms of `/flow:review-pr`
 - A finding that is not real (the code, a query, or a test result
   contradicts it) — write `False positive: <reason>`.
 
-`/flow:commit-push-pr` copies this section into the PR body.
+`/flow:ship-issue` writes a count line for this section into the PR body,
+and copies each `Deferred:` line.
 
 Fix all Blocking findings in **one** batch of edits. Then check **only the
 diff of that batch**, with only the reviewers whose findings it addressed.
@@ -559,7 +559,7 @@ this exact form:
 - [ ] <item> — N/A: <reason>
 ```
 
-`/flow:review-pr` and `/flow:commit-push-pr` find N/A items by this form.
+`/flow:review-pr` and `/flow:ship-issue` find N/A items by this form.
 Use no other form.
 
 Also check the plan's `## Ledger items` section. Each `- [x]` line must be
@@ -589,28 +589,22 @@ commit/PR`. This is the last edit before hand-off (Step 2 resumes from it).
 complete and that the plan file at `<plans>/issues/issue-<NUMBER>-<slug>.md`
 shows every item verified complete.
 
-Then tell the user, as plain text: "Type `/commit`, then
-`/flow:review-pr`." Do not recommend `/clear`, because the next commands
-work on the same issue. Do not offer a menu. Do not start `/commit` through
-the Skill tool: `/commit` is the plugin skill `commit-commands:commit`,
-which declares no `model:` (the `flow:workflow` skill, `SKILL.md`,
-"Hand-offs between commands"). The plugin `/commit` names no next step,
-so this text must name `/flow:review-pr`.
+Then tell the user, as plain text: "Type `/flow:review-pr`." Do not
+recommend `/clear`, because the next command works on the same issue. Do not
+offer a menu.
 
 `/flow:review-pr` reviews only committed history. On an issue branch, it
 commits uncommitted changes with the `/commit` skill before it reviews. It runs
 no lane again on the same diff. After a text-only edit, it runs
 `flow:code-reviewer` and skips the other clean lanes. It stamps the
 fingerprint again when its own run is clean. `/flow:review-pr` then hands off
-to `/flow:commit-push-pr` as plain text.
+to `/flow:ship-issue` as plain text.
 
 **For bug-fix plans** (the plan file has a Bug Escape Analysis section),
 remind the user to include the escape analysis in the PR description.
 
-**Delete the plan file** after the user confirms that the PR is merged and
-the issue is closed (during or after `/flow:finish-issue`). The `plans`
-folder is git-ignored, so the deletion is a plain `rm`. Do not delete it in
-this command.
+**Do not delete the plan file** in this command. `/flow:ship-issue` deletes
+it in its Step 8, after the PR is merged.
 
 ## Available Agents
 
@@ -645,5 +639,5 @@ Skipped steps:
 ```
 
 Write "Skipped steps: none" when no step skipped. Then state the next
-command (`/commit`, then `/flow:review-pr`) and the hand-off rule from the
+command (`/flow:review-pr`) and the hand-off rule from the
 `flow:workflow` skill, `SKILL.md`, "Hand-offs between commands".

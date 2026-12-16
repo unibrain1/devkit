@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Polls flow-check-review-posted until a review comment appears or the
 # timeout elapses. Wraps the same "the job's success status is not proof
-# a comment was posted" check that /address-pr-comments and
-# /review-milestone each poll for independently, at different intervals —
+# a comment was posted" check that /ship-issue and
+# /review-milestone each poll for (through flow-verify-ci-review) —
 # this is the shared loop so a caller only has to pick its own timeout
 # profile, not re-derive a bash polling loop.
 #

@@ -13,7 +13,7 @@
 #             flow-resolve-base-branch.
 #
 # WHY THE WORKING TREE, NOT HEAD. /execute-plan reviews changes before they
-# are committed, and /review-pr reviews them after /commit. A HEAD-only
+# are committed, and /review-pr reviews them after it commits them. A HEAD-only
 # fingerprint would differ between the two for the same content. This script
 # stages the working tree into a temporary index, so the real index is not
 # changed, and hashes `git diff --cached <merge-base>`. The same content gives

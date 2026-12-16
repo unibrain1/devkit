@@ -56,15 +56,14 @@ Record each declined finding under `## Review decisions` in the plan. Use one of
 
 - `/flow:review-pr` asks all Recommendation decisions in one batched question (see "Decision rounds"). It writes a line for each deferred or skipped item. It also writes a line for each Blocking item the user rules a false positive.
 - When a PR exists, `/flow:review-pr` also writes the line to the PR body.
-- `/flow:commit-push-pr` writes a count line and each `Deferred:` line into a new PR body. The plan file keeps the full section.
-- `/flow:address-pr-comments` writes the same lines to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips. `/flow:ship-issue` does the same.
+- `/flow:ship-issue` writes a count line and each `Deferred:` line into a new PR body. The plan file keeps the full section.
+- `/flow:ship-issue` also writes a line to the PR body for each Blocking false positive, and for each Advisory item the user defers or skips.
 
 ## Decision rounds
 
 These steps ask all the items of a list in one batched question:
 
 - `/flow:review-pr` Step 6: the Blocking false positives and the Recommendation items.
-- `/flow:address-pr-comments` Step 5 (Blocking false positives), Step 5.5 (local review items) and Step 7 (Advisory items).
 - `/flow:ship-issue` Step 5 (Blocking false positives) and Step 6 (Advisory items, in the same call as the merge approval).
 - `/flow:execute-plan` Step 3 (contradicted items), Step 6.6 (new cleanup-ledger items) and Step 8 (unchecked items).
 - `/flow:groom-backlog` Step 4: the sections of the table.

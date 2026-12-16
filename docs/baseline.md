@@ -97,7 +97,7 @@ The merge gate makes a merge stop when a needed check did not pass:
 - **Private repo:** list the needed checks in the `required_checks` key of
   `.claude/project.md`. See [project-md.md](project-md.md). Branch
   protection is not available for a private repo on GitHub Free, so
-  `ship-issue`, `finish-issue`, and `release-milestone` do the check.
+  `ship-issue` and `release-milestone` do the check.
 - **Public repo:** use branch protection on `main`, with the needed
   checks as required status checks.
 

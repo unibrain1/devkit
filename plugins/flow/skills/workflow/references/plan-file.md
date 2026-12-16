@@ -10,7 +10,7 @@
   **PR base:** `main`
   ```
 
-  Write this line only in hotfix mode. `/flow:execute-plan`, `/flow:commit-push-pr` and `/flow:finish-issue` treat a plan that has it as a hotfix plan.
+  Write this line only in hotfix mode. `/flow:execute-plan` and `/flow:ship-issue` treat a plan that has it as a hotfix plan.
 - `**Combine group:**` — write this line only when Step 2 found a `Combine into one PR with …` comment. Write `combined with #A, #B` or `declined — #ISSUE_NUMBER alone`.
 - `**Risk flag:**` — `yes` or `no`. The rule is in `build.md`, "Plan rules".
 

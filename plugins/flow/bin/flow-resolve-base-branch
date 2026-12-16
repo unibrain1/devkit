@@ -2,7 +2,7 @@
 #
 # Prints the review/diff base ref for a branch: the milestone branch it
 # forked from, or origin/main if none applies. Commands such as
-# review-pr.md and address-pr-comments.md call this script. Each caller gets
+# review-pr.md and ship-issue call this script. Each caller gets
 # the same logic from _pick_closest_base(), which a regression test covers
 # (tests/bin/test-flow-pick-closest-base.sh).
 #

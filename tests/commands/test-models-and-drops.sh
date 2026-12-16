@@ -14,7 +14,9 @@
 #     that the PR gets no CI review, and offers `Run the local deep review`.
 #   - execute-plan.md gives opus only to a Large plan that changes code
 #     logic, and tells implementation agents not to run the test command.
-#   - commit-push-pr.md writes one count line for the review decisions.
+#   - ship-issue.md Step 3 writes one count line for the review decisions, and
+#     copies the Deferred: lines and the Found in passing section. A fixture
+#     for each phrase proves that the check can fail.
 #   - plan-milestone.md recommends a split for a large issue.
 #
 # ROOT points the test at a copy of the repo.
@@ -97,12 +99,41 @@ check "execute-plan gives opus only to a Large plan that changes code logic" \
     "$CMDS/execute-plan.md" 'Pass `model: "opus"` only for a Large-tier plan that changes code logic.'
 check "execute-plan tells implementation agents not to run the test command" \
     "$CMDS/execute-plan.md" 'Do not run the `test` or `test_quick` command.'
-check "commit-push-pr writes one count line for the review decisions" \
-    "$CMDS/commit-push-pr.md" 'do not copy it. Write one count line'
-check "commit-push-pr copies the Deferred: lines" \
-    "$CMDS/commit-push-pr.md" 'copy each `Deferred:` line, word for word.'
-check "commit-push-pr copies Found in passing, with its Fixed in this PR: lines" \
-    "$CMDS/commit-push-pr.md" 'Its `Fixed in this PR:` lines reach the PR body this way.'
+# step3_has <file> <fixed-string>
+# True when the "## Step 3:" section of <file> has <fixed-string>. The same
+# phrase in another step does not count.
+step3_has() {
+    awk '/^## / { on = /^## Step 3:/ } on' "$1" | tr '\n' ' ' | tr -s ' ' | grep -qF -- "$2"
+}
+
+# check_step3 <label> <fixed-string> <sed-script>
+# Checks ship-issue.md, then a copy that <sed-script> broke.
+check_step3() {
+    local copy
+    if step3_has "$CMDS/ship-issue.md" "$2"; then
+        pass "$1"
+    else
+        fail "$1" "not in ship-issue.md Step 3: $2"
+    fi
+    copy=$(mktemp)
+    sed "$3" "$CMDS/ship-issue.md" > "$copy"
+    if cmp -s "$CMDS/ship-issue.md" "$copy"; then
+        fail "fixture: $1" "the sed script changed nothing"
+    elif step3_has "$copy" "$2"; then
+        fail "fixture: $1" "the check passed on the broken copy"
+    else
+        pass "fixture: $1, and the check fails without it"
+    fi
+    rm -f "$copy"
+}
+
+check_step3 "ship-issue writes one count line for the review decisions" \
+    'do not copy it. Write one count line' 's/Write one count line/Write each line/'
+check_step3 "ship-issue copies the Deferred: lines" \
+    'copy each `Deferred:` line, word for word.' 's/copy each `Deferred:` line/skip each `Deferred:` line/'
+check_step3 "ship-issue copies the Found in passing section" \
+    "Copy the plan's \`## Found in passing\` section, if it has one, word for word" \
+    "s/Copy the plan's \`## Found in passing\`/Skip the plan's \`## Found in passing\`/"
 check "plan-milestone recommends a split for a large issue" \
     "$CMDS/plan-milestone.md" 'Recommend a split for an issue that touches more than about 15 files'
 

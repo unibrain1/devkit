@@ -277,7 +277,7 @@ flowchart LR
 │                               # asd-ste100 from upstream, pinned to a commit SHA.
 ├── plugins/flow/
 │   ├── .claude-plugin/plugin.json
-│   ├── commands/               # setup, start-issue, finish-issue, start-milestone, ...
+│   ├── commands/               # setup, start-issue, ship-issue, start-milestone, ...
 │   ├── agents/                 # code-reviewer, senior-architect, ...
 │   ├── skills/                 # workflow (the method), hotfix
 │   ├── templates/              # project.md, the CLAUDE.md block
@@ -350,9 +350,9 @@ flowchart LR
   <tr><td><code>plans</code></td><td>Optional</td><td>Folder for issue plan files. It must be git-ignored. With no key, the plan steps skip.</td></tr>
   <tr><td><code>release_notes</code></td><td>Optional</td><td>Path pattern for a milestone's release notes. <code>{version}</code> is the milestone version.</td></tr>
   <tr><td><code>ledger</code></td><td>Optional</td><td>A list of deferred cleanup items. Commands show the items for the files that an issue changes.</td></tr>
-  <tr><td><code>private_paths</code></td><td>Optional</td><td>Paths that must never go into a commit. A guard hook and <code>commit-push-pr</code> block them.</td></tr>
-  <tr><td><code>milestone_setup</code>, <code>issue_checks</code>, <code>milestone_checks</code>, <code>release_checks</code></td><td>Optional</td><td>A project command that runs at that point in <code>start-milestone</code>, <code>finish-milestone</code> (and again in <code>review-milestone</code>), or <code>release-milestone</code>. <code>issue_checks</code> runs in <code>execute-plan</code> and again in <code>ship-issue</code> or <code>finish-issue</code>. A non-zero exit stops the shared command. In <code>milestone_checks</code> and <code>release_checks</code>, <code>{version}</code> is the milestone version.</td></tr>
-  <tr><td><code>required_checks</code></td><td>Optional</td><td>CI check names, separated by commas. <code>ship-issue</code>, <code>finish-issue</code>, and <code>release-milestone</code> merge only when each listed check passed. A missing or skipped check does not pass. For a repo where GitHub does not require the checks, for example a private repo on GitHub Free.</td></tr>
+  <tr><td><code>private_paths</code></td><td>Optional</td><td>Paths that must never go into a commit. A guard hook and <code>ship-issue</code> block them.</td></tr>
+  <tr><td><code>milestone_setup</code>, <code>issue_checks</code>, <code>milestone_checks</code>, <code>release_checks</code></td><td>Optional</td><td>A project command that runs at that point in <code>start-milestone</code>, <code>finish-milestone</code> (and again in <code>review-milestone</code>), or <code>release-milestone</code>. <code>issue_checks</code> runs in <code>execute-plan</code> and again in <code>ship-issue</code>. A non-zero exit stops the shared command. In <code>milestone_checks</code> and <code>release_checks</code>, <code>{version}</code> is the milestone version.</td></tr>
+  <tr><td><code>required_checks</code></td><td>Optional</td><td>CI check names, separated by commas. <code>ship-issue</code> and <code>release-milestone</code> merge only when each listed check passed. A missing or skipped check does not pass. For a repo where GitHub does not require the checks, for example a private repo on GitHub Free.</td></tr>
   <tr><td><code>vault</code></td><td>Optional, v1.1</td><td>The hub note path in the vault. See section 13.</td></tr>
 </table>
 </div>
@@ -557,15 +557,15 @@ jobs:
   <li>You open Claude Code in TeamCroc. Within 10 minutes after your first message, Claude Code gets the newest <code>flow</code> from devkit <code>main</code>.</li>
   <li>You run <code>/flow:start-issue 42</code>. The command reads the test and lint commands from TeamCroc's <code>.claude/project.md</code>.</li>
   <li>The same file has a <code>vault</code> key, so <code>/flow:start-issue</code> searches the vault for decisions and notes about the issue. It shows you the matches in the plan.</li>
-  <li>You run <code>/commit-push-pr</code>. The PR starts TeamCroc's callers. GitHub runs <code>node-site.yml</code> and <code>claude-review.yml</code> from devkit <code>main</code>. The callers match <code>main</code>, so the review runs. The review in CI does not load <code>flow</code>, so it has no vault steps.</li>
-  <li>You run <code>/flow:finish-issue 42</code>. It appends each decision that the issue made to the TeamCroc hub note.</li>
+  <li>You run <code>/flow:ship-issue 42</code>. It opens the PR. The PR starts TeamCroc's callers. GitHub runs <code>node-site.yml</code> and <code>claude-review.yml</code> from devkit <code>main</code>. The callers match <code>main</code>, so the review runs. The review in CI does not load <code>flow</code>, so it has no vault steps.</li>
+  <li>You approve the merge. <code>/flow:ship-issue</code> merges the PR and appends each decision that the issue made to the TeamCroc hub note.</li>
   <li>An idea for later comes up. You run <code>/brain:capture</code>, and the idea goes to <code>Inbox/</code> in the vault, not into the repo.</li>
 </ol>
 
 <h3>Scenario A: you change a Claude command</h3>
-<p>In TeamCroc, you see that <code>/flow:finish-issue</code> does not delete the local issue branch.</p>
+<p>In TeamCroc, you see that <code>/flow:ship-issue</code> does not delete the local issue branch.</p>
 <ol>
-  <li>Open <code>~/Developer/Tools/devkit</code>. Make a branch. Edit <code>plugins/flow/commands/finish-issue.md</code>.</li>
+  <li>Open <code>~/Developer/Tools/devkit</code>. Make a branch. Edit <code>plugins/flow/commands/ship-issue.md</code>.</li>
   <li>Test the edit before the merge. In TeamCroc, start <code>claude --plugin-dir ~/Developer/Tools/devkit/plugins/flow</code>. This session loads your local copy. Run the command.</li>
   <li>Open a devkit PR. <code>self-test.yml</code> checks that the plugin loads. Merge.</li>
   <li>Every private repo gets the change in its next session. To get it now, run <code>claude plugin marketplace update devkit</code>, then <code>/reload-plugins</code>.</li>
@@ -707,7 +707,7 @@ jobs:
   <tr><th>Command</th><th>Vault step</th></tr>
   <tr><td><code>/flow:start-milestone</code></td><td>Read the hub note. Write the milestone goal to it.</td></tr>
   <tr><td><code>/flow:start-issue</code></td><td>Search the vault for related decisions and notes.</td></tr>
-  <tr><td><code>/flow:finish-issue</code></td><td>Append each decision the issue made to the hub.</td></tr>
+  <tr><td><code>/flow:ship-issue</code></td><td>Append each decision the issue made to the hub.</td></tr>
   <tr><td><code>/flow:release-milestone</code></td><td>Write a review note in <code>Reviews/</code>. Update the hub status.</td></tr>
 </table>
 </div>
