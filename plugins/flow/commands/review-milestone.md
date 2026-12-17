@@ -239,9 +239,9 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
 - **Exit 2** — comment confirmed, but an unresolved Blocking or Important
   finding remains. Fix it here, because `/flow:release-milestone` does not
   fix findings. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "review-milestone Step 4: Exit 2, fix the findings", and follow it.
-- **Exit 3** — the PR title carries `[skip-review]`. The review job fails
+- **Exit 3** — the PR title carries `[skip-review]` or `[WIP]`. The review job fails
   for this tag, so the required check fails (issue #86). Stop. Tell the
-  user: "Remove `[skip-review]` from the PR title. Then add the
+  user: "Remove the tag (`[skip-review]` or `[WIP]`) from the PR title. Then add the
   `deep-review` label to the PR (remove it first if it is there). Then type
   `/flow:review-milestone $ARGUMENTS`."
 - **Exit 4** — no review comment for the head commit, even after the

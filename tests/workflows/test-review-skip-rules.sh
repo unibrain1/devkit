@@ -6,7 +6,7 @@
 #   - pr-to-milestone-review: a [skip-review] or [WIP] title fails in the
 #     first step, "Stop a skipped review". Dependabot stays skipped in the
 #     job if:. A label event runs the job only for person-reviewed.
-#   - milestone-review: a [skip-review] title, a draft, and a push
+#   - milestone-review: a [skip-review] or [WIP] title, a draft, and a push
 #     (synchronize) fail in "Stop a skipped review". The job if: has no
 #     draft or title rule. A label event runs the job only for deep-review
 #     and person-reviewed.
@@ -183,6 +183,7 @@ expect_stop "milestone-review: an opened ready PR passes" 0 "" "$MS"
 expect_stop "milestone-review: ready_for_review passes" 0 "" "$MS" EVENT_ACTION=ready_for_review
 expect_stop "milestone-review: a label event passes" 0 "" "$MS" EVENT_ACTION=labeled
 expect_stop "milestone-review: [skip-review] fails" 1 "[skip-review]" "$MS" "PR_TITLE=v1.0.0 [skip-review]"
+expect_stop "milestone-review: [WIP] fails" 1 "[WIP]" "$MS" "PR_TITLE=[WIP] v1.0.0"
 expect_stop "milestone-review: a draft fails" 1 "draft" "$MS" PR_DRAFT=true
 expect_stop "milestone-review: a push fails and names the deep-review label" 1 "deep-review" "$MS" EVENT_ACTION=synchronize
 expect_stop "milestone-review: a draft push fails" 1 "draft" "$MS" PR_DRAFT=true EVENT_ACTION=synchronize
@@ -196,7 +197,11 @@ for job in pr-to-milestone-review milestone-review comment-deep-review; do
     esac
     has_text "$job: has a concurrency group for the job and the PR" "group: claude-review-$job-" "$head"
     has_text "$job: the group uses the PR number" "github.event.pull_request.number || inputs.pr_number || github.event.issue.number" "$head"
-    has_text "$job: only a push cancels a running review" "cancel-in-progress: \${{ github.event.action == 'synchronize' }}" "$head"
+    if [ "$job" = comment-deep-review ]; then
+        has_text "$job: a comment run is never cancelled" "cancel-in-progress: false" "$head"
+    else
+        has_text "$job: only a push cancels a running review" "cancel-in-progress: \${{ github.event.action == 'synchronize' }}" "$head"
+    fi
 done
 
 # The label that the Gate accepts exists in the label list of /flow:setup.

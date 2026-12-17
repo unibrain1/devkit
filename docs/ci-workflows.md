@@ -81,24 +81,24 @@ A Claude Code review on a pull request, and on demand from a comment.
 | Job ID | Runs for |
 | --- | --- |
 | `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. |
-| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` title, and a push fail the job. |
+| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. |
 | `comment-deep-review` | A `@claude deep-review` comment from the repo owner (OWNER), an org member (MEMBER), or a collaborator (COLLABORATOR). |
 
 ### Skipped reviews and limits
 
 GitHub counts a skipped job as a pass for a required check (issue #86). So
 a case that must not pass does not skip in the job `if:`. The job runs, and
-its first step, `Stop a skipped review`, fails it with a message that says
+an early step, `Stop a skipped review`, fails it with a message that says
 what to do:
 
 | Case | Job | Result |
 | --- | --- | --- |
 | `[skip-review]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label. |
-| `[WIP]` in the PR title | `pr-to-milestone-review` | The check fails. Remove the tag, then push. |
+| `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
 | A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
 | A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
 | A label event | `pr-to-milestone-review`, `milestone-review` | The job runs only for the `person-reviewed` label, and for `deep-review` on a milestone PR. Another label is skipped. |
-| A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, and a Dependabot PR changes only dependency files. |
+| A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
 
 `flow-verify-ci-review` exit 3 means the `[skip-review]` title. The check
 fails for that PR, so `/flow:ship-issue` and `/flow:review-milestone` stop.
@@ -106,8 +106,10 @@ fails for that PR, so `/flow:ship-issue` and `/flow:review-milestone` stop.
 Each review job has `timeout-minutes`: 30 for `pr-to-milestone-review`, and
 45 for `milestone-review` and `comment-deep-review`. The `claude` job of
 `claude.yml` has 30. Each review job has a `concurrency` group for the job
-and the PR. A push (`synchronize`) cancels the running review of that PR.
-Any other event, such as a label, waits and never cancels it.
+and the PR. In the two `pull_request` jobs, a push (`synchronize`) cancels
+the running review of that PR. A label event, or a comment request in
+`comment-deep-review`, waits and never cancels a running review. Only one
+run can wait in a group, so a later waiting run replaces an earlier one.
 
 ### Files that the review did not read
 

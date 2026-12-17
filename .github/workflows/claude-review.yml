@@ -21,17 +21,19 @@ name: Claude Code Review
 # pass never skips in the job if:. The job runs, and its "Stop a skipped
 # review" step fails it, with a message:
 #   pr-to-milestone-review : a [skip-review] or [WIP] title.
-#   milestone-review       : a [skip-review] title, a draft PR, and a push
+#   milestone-review       : a [skip-review] or [WIP] title, a draft PR, and a push
 #                            (synchronize). A push is not reviewed. The
 #                            deep-review label starts a review of the new head.
 # Dependabot PRs stay skipped in the job if: (see "Bot actors"). A Dependabot
-# PR changes only dependency files, so no review is the stated way to pass.
+# PR runs with no CLAUDE_CODE_OAUTH_TOKEN, so no review is the stated way to
+# pass.
 # comment-deep-review runs on each request from an OWNER, MEMBER, or
 # COLLABORATOR.
 #
 # Limits (issue #86): each review job has timeout-minutes, and a concurrency
-# group for each job and PR. A push cancels the running review of that PR. A
-# label event never cancels a running review.
+# group for each job and PR. A push cancels the running review of that PR
+# (the two pull_request jobs). A label event or a comment never cancels a
+# running review.
 #
 # Bot actors: claude-code-action rejects a bot actor unless allowed_bots
 # lists it. pr-to-milestone-review lists only github-actions[bot], the
@@ -262,8 +264,8 @@ jobs:
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # A push cancels the running review of this PR. Any other event (a label)
-    # waits, and never cancels it (issue #86).
+    # A push cancels the running review of this PR. A label event waits
+    # and never cancels a running review (issue #86).
     concurrency:
       group: claude-review-pr-to-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
@@ -671,7 +673,7 @@ jobs:
             output, the gate fails.
 
             The structured output has three fields. The third field,
-            `unread_files`, is in "Files you did not read" below:
+            `unread_files`, is in "Files you did not read" above:
 
             - `summary_markdown` — a short overall assessment in Markdown,
               including what is done well. Do not repeat the findings
@@ -1085,10 +1087,10 @@ jobs:
           # The match step decides if the self-referential guard applies.
           case "$MATCH_RESULT" in
             edited)
-              # Issue #199: edited no longer passes every PR. The action
-              # skipped the review on purpose, so no model read the diff.
-              # The PR passes only when it changes nothing but workflow
-              # files, or when a person added the person-reviewed label.
+              # The action skipped the review on purpose, so no model read
+              # the diff (issue #199). The PR passes only when it changes
+              # nothing but workflow files, or when a person added the
+              # person-reviewed label.
               # A lookup that fails fails the Gate (fail closed).
               if [[ ! "$PR_NUM" =~ ^[0-9]+$ ]]; then
                 echo "::error::No review ran, and the PR number is not a number. Cannot check the changed files."
@@ -1144,7 +1146,7 @@ jobs:
                 echo "::error::${SENDER} has the permission '${PERM}'. Only a user who can write to this repo can confirm a person review with the person-reviewed label."
                 exit 1
               fi
-              echo "::error::No review ran. ${MATCH_PATH} changed on this branch or its base branch, and the PR changes files that are not workflow files. No model reads this PR. A person must review it. Then a user who can write to this repo removes and adds the person-reviewed label. A push needs a new label event."
+              echo "::error::No review ran. ${MATCH_PATH} changed on this branch or its base branch, and the PR changes files that are not workflow files. No model reads this PR. A person must review it. After that review, a user who can write to this repo removes the person-reviewed label and adds it again. A push needs a new label event."
               exit 1
               ;;
             stale)
@@ -1178,8 +1180,8 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # A push cancels the running review of this PR. Any other event (a label)
-    # waits, and never cancels it (issue #86).
+    # A push cancels the running review of this PR. A label event waits
+    # and never cancels a running review (issue #86).
     concurrency:
       group: claude-review-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
@@ -1226,6 +1228,10 @@ jobs:
           case "$PR_TITLE" in
             *'[skip-review]'*)
               echo "::error::The PR title has [skip-review]. No review runs for this PR, so the check fails. Remove the tag from the title and push again, or have a person review the PR."
+              exit 1
+              ;;
+            *'[WIP]'*)
+              echo "::error::The PR title has [WIP]. No review runs for this PR, so the check fails. Remove the tag from the title, then add the deep-review label."
               exit 1
               ;;
           esac
@@ -1583,7 +1589,7 @@ jobs:
             output, the gate fails.
 
             The structured output has three fields. The third field,
-            `unread_files`, is in "Files you did not read" below:
+            `unread_files`, is in "Files you did not read" above:
 
             - `summary_markdown` — the release-level report in Markdown,
               with these sections:
@@ -1973,10 +1979,10 @@ jobs:
           # The match step decides if the self-referential guard applies.
           case "$MATCH_RESULT" in
             edited)
-              # Issue #199: edited no longer passes every PR. The action
-              # skipped the review on purpose, so no model read the diff.
-              # The PR passes only when it changes nothing but workflow
-              # files, or when a person added the person-reviewed label.
+              # The action skipped the review on purpose, so no model read
+              # the diff (issue #199). The PR passes only when it changes
+              # nothing but workflow files, or when a person added the
+              # person-reviewed label.
               # A lookup that fails fails the Gate (fail closed).
               if [[ ! "$PR_NUM" =~ ^[0-9]+$ ]]; then
                 echo "::error::No review ran, and the PR number is not a number. Cannot check the changed files."
@@ -2028,7 +2034,7 @@ jobs:
                 echo "::error::${SENDER} has the permission '${PERM}'. Only a user who can write to this repo can confirm a person review with the person-reviewed label."
                 exit 1
               fi
-              echo "::error::No review ran. ${MATCH_PATH} changed on this branch or its base branch, and the PR changes files that are not workflow files. No model reads this PR. A person must review it. Then a user who can write to this repo removes and adds the person-reviewed label. A push needs a new label event."
+              echo "::error::No review ran. ${MATCH_PATH} changed on this branch or its base branch, and the PR changes files that are not workflow files. No model reads this PR. A person must review it. After that review, a user who can write to this repo removes the person-reviewed label and adds it again. A push needs a new label event."
               exit 1
               ;;
             stale)
@@ -2060,11 +2066,10 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # A push cancels the running review of this PR. Any other event (a label)
-    # waits, and never cancels it (issue #86).
+    # A comment run is never cancelled. A second request waits (issue #86).
     concurrency:
       group: claude-review-comment-deep-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
-      cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: write
@@ -2464,7 +2469,7 @@ jobs:
             output, the gate fails.
 
             The structured output has three fields. The third field,
-            `unread_files`, is in "Files you did not read" below:
+            `unread_files`, is in "Files you did not read" above:
 
             - `summary_markdown` — a short overall assessment in Markdown,
               including what is done well. Do not repeat the findings
@@ -2821,10 +2826,10 @@ jobs:
           # The match step decides if the self-referential guard applies.
           case "$MATCH_RESULT" in
             edited)
-              # Issue #199: edited no longer passes every PR. The action
-              # skipped the review on purpose, so no model read the diff.
-              # The PR passes only when it changes nothing but workflow
-              # files, or when a person added the person-reviewed label.
+              # The action skipped the review on purpose, so no model read
+              # the diff (issue #199). The PR passes only when it changes
+              # nothing but workflow files, or when a person added the
+              # person-reviewed label.
               # A lookup that fails fails the Gate (fail closed).
               if [[ ! "$PR_NUM" =~ ^[0-9]+$ ]]; then
                 echo "::error::No review ran, and the PR number is not a number. Cannot check the changed files."

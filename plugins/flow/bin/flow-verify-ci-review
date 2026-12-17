@@ -56,10 +56,10 @@
 #   --include-important  after the review is confirmed, also fail (exit 2)
 #                        when the verdict has important > 0
 #   --check-skip-tag     before recovery, check the PR title for
-#                        `[skip-review]`. The review job fails for this tag, so
-#                        no review posts and the required check fails (issue
-#                        #86). The script gives exit 3, not exit 4, so the
-#                        caller can name the tag as the cause.
+#                        `[skip-review]` or `[WIP]`. The review job fails for
+#                        a tag, so no review posts and the required check
+#                        fails (issue #86). The script gives exit 3, not
+#                        exit 4, so the caller can name the tag as the cause.
 #
 # Exit codes:
 #   0 = a verdict for the head commit exists, with blocking=0 (and
@@ -71,8 +71,8 @@
 #       This is NOT the same as "no review posted".
 #   2 = a verdict for the head commit exists, but blocking > 0 (or, with
 #       --include-important, important > 0). See stdout for the counts.
-#   3 = no review, and the PR title has `[skip-review]`. The review job
-#       fails for this tag, so the required check fails too. The caller must
+#   3 = no review, and the PR title has `[skip-review]` or `[WIP]`. The
+#       review job fails for a tag, so the required check fails too. The caller must
 #       stop and tell the user to remove the tag (--check-skip-tag only)
 #   4 = no verdict for the head commit after the poll and one recovery
 #       attempt (or after the poll alone, with --trigger=none). With
@@ -404,8 +404,8 @@ else
       TITLE=""
     fi
     case "$TITLE" in
-      *"[skip-review]"*)
-        echo "PR title carries [skip-review] — no review runs for this PR, and the required check fails. Remove the tag from the title, then push a commit. For a milestone PR, add the deep-review label instead of a push." >&2
+      *"[skip-review]"* | *"[WIP]"*)
+        echo "PR title carries [skip-review] or [WIP] — no review runs for this PR, and the required check fails. Remove the tag from the title, then push a commit. For a milestone PR, add the deep-review label instead of a push." >&2
         exit 3
         ;;
     esac
