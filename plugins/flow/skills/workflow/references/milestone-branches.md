@@ -86,7 +86,7 @@ The script reads the checks of the PR head when it runs. Step 6 pushes a new hea
 
 - **Exit 1 with "not the reviewed commit"** — a commit landed on the milestone branch after the review. Nothing changed. Stop. End with plain text: run `/clear`, then type `/flow:review-milestone <version>`.
 - **Exit 2 with "A commit landed after the review"** — during the wait for required checks, the PR head is a commit that the script did not push. Nothing merges. Stop. End with plain text: run `/clear`, then type `/flow:review-milestone <version>`.
-- **Exit 2, required check failed or timed out** — the output names the check. Nothing merges. Fix the cause, then run the script again. The rerun does not push a second notes removal. The wait includes the checks of the `required_checks` key. A skipped check counts as passed in this wait. Step 4.5 counts a skipped check from the `required_checks` key as not passed.
+- **Exit 2, required check failed or timed out** — the output names the check. Nothing merges. Fix the cause, then run the script again. The rerun does not push a second notes removal. If the failed check is `claude-review / milestone-review`, the notes-removal push (a `synchronize` event) made it fail (issue #86). Start a review of the new head: remove the `deep-review` label, add it again, wait for the check to pass, then run the script again. The wait includes the checks of the `required_checks` key. A skipped check counts as passed in this wait. Step 4.5 counts a skipped check from the `required_checks` key as not passed.
 - **Exit 1, branch protection unreadable** — the script changed nothing. Do not guess a merge method.
 - **Any non-zero exit** — report the exact output and stop. Do not do the remaining steps by hand. Find the cause from the output. Ask the user as plain text before you change anything to fix it. Then run the same script command again. If the session ended, the user types `/flow:release-milestone <version>`: Step 1 finds the open or merged PR. The script resumes and skips each step whose work is done. The confirmation in Step 5 covers the resumed run.
 
@@ -133,7 +133,7 @@ An unresolved Blocking or Important finding remains (see the review comment). Fi
 
    Only this step moves the `sha:` line. A commit that did not go through items 1 to 3 needs `/flow:finish-milestone $ARGUMENTS`.
 
-A push does not start a new review. Neither review job runs on a `synchronize` event for a `milestone/*` → `main` PR. Start one with a fresh `deep-review` label. Remove it first, so the add fires a new `labeled` event. If the PR does not have the label, skip the remove:
+A push does not start a new review. The `milestone-review` job fails on a `synchronize` event for a `milestone/*` → `main` PR, and `pr-to-milestone-review` does not run for it. Start one with a fresh `deep-review` label. Remove it first, so the add fires a new `labeled` event. If the PR does not have the label, skip the remove:
 
 ```bash
 gh pr edit <pr-number> --remove-label deep-review --repo $REPO
