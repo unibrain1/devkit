@@ -98,3 +98,4 @@ Count milestones in progress before a new milestone starts.
 - Run `flow-milestone-count --check`.
 - Limit: 1 for a private repo, 2 for a public repo. At the limit, `/flow:start-milestone` stops.
 - `/flow:release-milestone` removes the `milestone/*` branch after the merge. A branch that stays keeps the count up.
+- An open version milestone with no branch does not count, but `flow-unstarted-milestones` finds it. `/flow:start-milestone` warns about a lower one before it makes the branch. `/flow:groom-backlog` names a sealed one when it proposes a new milestone.
