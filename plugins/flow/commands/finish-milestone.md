@@ -59,7 +59,8 @@ files are in `RELEASES`:
   `$ARGUMENTS-review.prev` (Step 0a makes it) equals
   `git rev-parse milestone/$ARGUMENTS` at the start of the step. Step 10
   copies each skipped step's line from that file. A new commit changes the
-  tip, so these steps run again.
+  tip, so these steps run again. The merge of `main` in Step 3 is such a
+  commit when `main` moved.
 - Step 6.5 skips when `$ARGUMENTS-retro.md` exists.
 - All other steps run again. They read the current state.
 
@@ -162,6 +163,41 @@ git pull --ff-only origin milestone/$ARGUMENTS
 ```
 
 If the checkout or the pull fails, stop and report the error.
+
+Then merge `main` into the milestone branch, before the first check. The
+checks, the reviews, and the marker then see the head that the milestone PR
+merges. If the merge waits until after the PR opens, strict branch
+protection blocks the PR. The tests and the review then run again.
+
+The fetch moves the local `main` to `origin/main`. The `main` diffs in later
+steps then show only the milestone's changes:
+
+```bash
+git fetch origin main:main
+git merge --no-edit main
+```
+
+- **The fetch fails** — for example, the local `main` has commits that
+  `origin/main` lacks. Stop. Show the error. Nothing is merged.
+- **The merge exits 0** — go to Step 3.5. "Already up to date" keeps the
+  branch tip. A merge that changes the branch changes the tip, so the steps
+  in "Running the command again" run again.
+- **The merge exits non-zero** — list the conflicted files, then abort the
+  merge, so the tree is clean:
+
+  ```bash
+  git diff --name-only --diff-filter=U
+  git merge --abort
+  ```
+
+  - **The list has files** — a conflict. Stop. Do not run a check, and do
+    not write the marker. Show the file list. End with plain text: merge
+    `main` into `milestone/$ARGUMENTS`, fix the conflict in each file,
+    commit the merge, then type `/flow:finish-milestone $ARGUMENTS`.
+  - **The list is empty** — the merge failed for another reason, for example
+    an untracked file that the merge would overwrite. The abort can fail
+    with "no merge to abort". Ignore that error. Stop. Show the output of
+    the merge.
 
 ### Step 3.5: Run the milestone checks
 

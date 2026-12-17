@@ -15,14 +15,15 @@ Release when the theme sentence is true. Do not wait for an empty list.
 1. Lists the issues still open in the milestone. For each, the user chooses: finish it first, or remove it from the milestone.
    - If the user chooses to finish any issue, the command stops before it removes anything. Run the per-issue commands, then run `/flow:finish-milestone` again.
    - A removed issue loses its milestone and its `WIP:` release-notes entry.
-2. Checks for leftover plan files, runs `verify`, and runs `flow-check-milestone-scope-drift`.
-3. Finalizes the release notes. Asks the retrospective questions.
-4. Runs `milestone_checks` (`{version}` is the milestone version) and updates the docs.
-5. Runs the cross-PR security check, a local multi-agent review, and a milestone-level deep review.
+2. Merges `main` into the milestone branch before the first check. A conflict stops the command, and no check runs.
+3. Checks for leftover plan files, runs `verify`, and runs `flow-check-milestone-scope-drift`.
+4. Finalizes the release notes. Asks the retrospective questions.
+5. Runs `milestone_checks` (`{version}` is the milestone version) and updates the docs.
+6. Runs the cross-PR security check, a local multi-agent review, and a milestone-level deep review.
    - Each Medium or Low finding goes to the cleanup ledger (no behavior change) or to a new issue (a defect).
    - When build or install tooling changed, add a fresh-checkout smoke test.
-6. Pushes `milestone/<version>` to `origin`.
-7. Writes the completion marker `<version>-review.done` in the `plans` folder under `releases/`. The marker records the pushed commit.
+7. Pushes `milestone/<version>` to `origin`.
+8. Writes the completion marker `<version>-review.done` in the `plans` folder under `releases/`. The marker records the pushed commit.
 
 ## Review the milestone
 
