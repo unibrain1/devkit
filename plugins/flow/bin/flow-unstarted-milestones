@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+#
+# Lists the open GitHub milestones that did not start: no milestone/<version>
+# branch exists on origin. A sealed milestone with no branch is a plan that
+# waits for /flow:start-milestone. /flow:start-milestone runs this script
+# before it makes a branch, so a later milestone does not start first by
+# mistake. /flow:groom-backlog runs it before it proposes a new milestone.
+#
+# Usage: flow-unstarted-milestones [<version>]
+#
+# <version>: optional, vX.Y.Z or vX.Y.Z.N. With it, the script lists only the
+#   milestones with a lower version. The same version is not listed.
+#
+# A milestone counts only when its title is the version alone, or the version
+# followed by a space or ':' (for example `v4.3.0: Theme`). The version is
+# vX.Y.Z or vX.Y.Z.N. Other titles are skipped.
+#
+# Output: one line for each milestone, lowest version first, tab-separated:
+#   <version> <sealed|unsealed> <open issues> <full title>
+# "sealed" means at least one open issue, and each open issue has the
+# status:ready label. Pull requests do not count. No line means none.
+# The script does not read the milestone description. Step 4 of
+# /flow:start-milestone also checks the description.
+#
+# The script changes nothing. It reads origin, the GitHub milestones and
+# issues, and the repo name from flow-repo.
+#
+# Exit codes:
+#   0  The list is printed. It can be empty.
+#   1  A read failed: git ls-remote on origin, flow-repo, or a gh call.
+#      stderr names the failed call. For flow-repo, its own error shows.
+#   2  Usage error: more than one argument, or <version> is not a version.
+
+set -euo pipefail
+
+NAME="flow-unstarted-milestones"
+USAGE="Usage: ${NAME} [<version>]"
+VERSION_RE='^v([0-9]+)\.([0-9]+)\.([0-9]+)(\.([0-9]+))?$'
+TITLE_RE='^(v([0-9]+)\.([0-9]+)\.([0-9]+)(\.([0-9]+))?)([ :]|$)'
+
+# Zero-pad each part, so that a text compare puts v1.10.0 after v1.9.0.
+# 10# stops bash from reading a part such as 08 as octal.
+version_key() {
+    printf '%06d%06d%06d%06d' "$((10#$1))" "$((10#$2))" "$((10#$3))" "$((10#${4:-0}))"
+}
+
+if [ "$#" -gt 1 ]; then
+    echo "$USAGE" >&2
+    exit 2
+fi
+
+LIMIT=""
+if [ "$#" -eq 1 ]; then
+    if [[ ! "$1" =~ $VERSION_RE ]]; then
+        echo "${NAME}: <version> must be vX.Y.Z or vX.Y.Z.N (got '$1')." >&2
+        echo "$USAGE" >&2
+        exit 2
+    fi
+    LIMIT="$(version_key "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[5]}")"
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if ! HEADS="$(git ls-remote --heads origin 'milestone/*')"; then
+    echo "${NAME}: cannot read the branches on origin." >&2
+    exit 1
+fi
+
+# flow-repo prints its own error.
+if ! REPO="$("${SCRIPT_DIR}/flow-repo")"; then
+    exit 1
+fi
+
+if ! MILESTONES="$(gh api "repos/${REPO}/milestones?state=open&per_page=100" --paginate \
+    --jq '.[] | [.number, .title] | @tsv')"; then
+    echo "${NAME}: cannot read the open milestones of ${REPO}." >&2
+    exit 1
+fi
+
+# Do not name this LINES. In a terminal, bash 5.3 sets LINES to the window
+# height after an external command, and the collected rows are lost.
+FOUND=""
+while IFS=$'\t' read -r number title; do
+    [ -n "$number" ] || continue
+    if [[ ! "$title" =~ $TITLE_RE ]]; then
+        continue
+    fi
+    version="${BASH_REMATCH[1]}"
+    key="$(version_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[6]}")"
+    if [ -n "$LIMIT" ] && [[ ! "$key" < "$LIMIT" ]]; then
+        continue
+    fi
+    if grep -qE "refs/heads/milestone/${version//./\\.}\$" <<<"$HEADS"; then
+        continue
+    fi
+    # One line for each open issue: true when it has status:ready.
+    if ! READY="$(gh api "repos/${REPO}/issues?milestone=${number}&state=open&per_page=100" --paginate \
+        --jq '.[] | select(.pull_request == null) | ([.labels[].name] | index("status:ready")) != null')"; then
+        echo "${NAME}: cannot read the open issues of milestone '${title}' in ${REPO}." >&2
+        exit 1
+    fi
+    open=0
+    ready=0
+    while IFS= read -r flag; do
+        [ -n "$flag" ] || continue
+        open=$((open + 1))
+        [ "$flag" = "true" ] && ready=$((ready + 1))
+    done <<EOF
+${READY}
+EOF
+    state="unsealed"
+    if [ "$open" -gt 0 ] && [ "$open" -eq "$ready" ]; then
+        state="sealed"
+    fi
+    FOUND="${FOUND}${key}"$'\t'"${version}"$'\t'"${state}"$'\t'"${open}"$'\t'"${title}"$'\n'
+done <<EOF
+${MILESTONES}
+EOF
+
+if [ -n "$FOUND" ]; then
+    printf '%s' "$FOUND" | sort | cut -f 2-
+fi
