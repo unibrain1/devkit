@@ -19,8 +19,8 @@
 #   <version> <sealed|unsealed> <open issues> <full title>
 # "sealed" means at least one open issue, and each open issue has the
 # status:ready label. Pull requests do not count. No line means none.
-# The script does not read the milestone description. /flow:start-milestone
-# Step 4 also checks that.
+# The script does not read the milestone description. Step 4 of
+# /flow:start-milestone also checks the description.
 #
 # The script changes nothing. It reads origin, the GitHub milestones and
 # issues, and the repo name from flow-repo.
@@ -28,7 +28,7 @@
 # Exit codes:
 #   0  The list is printed. It can be empty.
 #   1  A read failed: git ls-remote on origin, flow-repo, or a gh call.
-#      stderr names the call.
+#      stderr names the failed call. For flow-repo, its own error shows.
 #   2  Usage error: more than one argument, or <version> is not a version.
 
 set -euo pipefail

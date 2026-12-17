@@ -231,9 +231,10 @@ approve. When it has a row:
 
 - Add this line below it: "A sealed milestone waits for
   `/flow:start-milestone`. A new milestone now is usually a mistake."
-- In the question below, the options are
+- In the question below, these two options replace the default two:
   `Approve all, except the new milestone (Recommended)` and `Approve all`.
-  With the first option, do not create the new milestone.
+  The user types any other exception in `Other`. With the first option, do
+  not create the new milestone.
 
 Ask the user about all sections in one batched question with
 AskUserQuestion, as the `flow:workflow` skill, `references/review.md`,
@@ -249,7 +250,8 @@ Act on the answers only after the call. Wait for the answers before Step 5.
 
 ## Step 5: Execute
 
-Only after approval:
+Only after approval. If the user chose `Approve all, except the new
+milestone`, skip the new-milestone call below.
 
 ```bash
 # Closures. Leave out the edit when the issue has no milestone
@@ -304,7 +306,7 @@ End with the next step, as plain text, not a menu:
 
 - If Step 4 showed a planned milestone with no branch, say first: "Run
   `/clear`, then type `/flow:start-milestone <version>` for the planned
-  milestone." Use the lowest version from that table.
+  milestone." Use the version in the lowest full title from that table.
 - If there is a target milestone, say: "Run `/clear`, then type
   `/flow:plan-milestone <version>` for the milestone you want to plan next."
   List the target versions (the `flow:workflow` skill, `SKILL.md`,

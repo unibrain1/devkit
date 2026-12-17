@@ -158,7 +158,7 @@ expect_stop() {
     fi
 }
 
-# --- The case from the issue: sealed v4.3.0 with no branch ------------------
+# --- A sealed v4.3.0 with no branch, next to an unsealed v4.4.0 -------------
 setup_case issue
 echo '[{"number":7,"title":"v4.3.0: Planned"},{"number":8,"title":"v4.4.0: Next"}]' > "$STATE/milestones.json"
 issues 7 status:ready status:ready,bug
@@ -219,7 +219,7 @@ echo '[{"number":1,"title":"v2.0.0"},{"number":2,"title":"v2.1.0"},{"number":3,"
 issues 1 status:ready -
 issues 2 pr
 issues 3 status:ready pr -
-expect_out "one issue without status:ready, a PR only, a PR does not count" \
+expect_out "an unready issue -> unsealed, a PR only -> 0 open, a PR beside issues -> not counted" \
     "v2.0.0${TAB}unsealed${TAB}2${TAB}v2.0.0
 v2.1.0${TAB}unsealed${TAB}0${TAB}v2.1.0
 v2.2.0${TAB}unsealed${TAB}2${TAB}v2.2.0"

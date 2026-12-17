@@ -1,11 +1,12 @@
 #!/bin/bash
 #
 # Tests that /flow:start-milestone and /flow:groom-backlog check for an open
-# milestone with no branch (issue #256):
+# milestone with no branch:
 #
-# - start-milestone.md runs `flow-unstarted-milestones $ARGUMENTS` before
-#   the first `git checkout -b milestone/` and `git push -u origin
-#   milestone/` lines, and lets the user stop.
+# - start-milestone.md runs `flow-unstarted-milestones $ARGUMENTS` in the
+#   no-branch path of Step 3. It runs before `flow-milestone-count --check`
+#   and before the `git checkout -b milestone/` and `git push -u origin
+#   milestone/` lines, and it lets the user stop.
 # - groom-backlog.md runs `flow-unstarted-milestones` before Step 5 creates
 #   a milestone, shows the sealed ones in Step 4, and names
 #   /flow:start-milestone for them in Step 6.
@@ -76,6 +77,7 @@ check_groom() {
     grep -qF 'exits non-zero, stop before Step 4' "$f" || echo "a failed check does not stop before Step 4"
     grep -qF '`Approve all, except the new milestone (Recommended)`' "$f" \
         || echo "the recommended answer creates the new milestone"
+    grep -qF 'skip the new-milestone call below' "$f" || echo "Step 5 does not skip the new milestone"
 }
 
 # expect <label> <check-fn> <file> <want: ok|bad>
@@ -127,6 +129,8 @@ expect "control: groom-backlog.md that continues on a read error fails" check_gr
     "$(mutate groom-failopen groom-backlog.md 's/exits non-zero, stop before Step 4/exits non-zero, go to Step 4/')" bad
 expect "control: groom-backlog.md that recommends the new milestone fails" check_groom \
     "$(mutate groom-approve groom-backlog.md 's/except the new milestone (Recommended)/except nothing/')" bad
+expect "control: groom-backlog.md whose Step 5 always creates the milestone fails" check_groom \
+    "$(mutate groom-step5 groom-backlog.md 's/skip the new-milestone call below/go on/')" bad
 
 rm -rf "$TMPROOT"
 harness_report
