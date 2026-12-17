@@ -466,7 +466,9 @@ belong to an earlier branch tip, and this run decides each one again.
   milestone PR." Write `not-applicable` as the 9.8 line in Step 10. Go on to
   Step 9.9.
 - **A file path prints** — warn "This milestone PR gets no CI review,
-  because it changes `<file>`." Then ask with AskUserQuestion. The options
+  because it changes `<file>`. Its required check fails until a person
+  reviews it and a user who can write to the repo adds the `person-reviewed`
+  label." Then ask with AskUserQuestion. The options
   are `Run the local deep review` (Recommended) and `Skip`. On `Skip`,
   write `not-applicable` as the 9.8 line in Step 10 and go on to Step 9.9.
   On `Run the local deep review`, read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/finish-milestone-branches.md`, "finish-milestone Step 9.8: Local deep

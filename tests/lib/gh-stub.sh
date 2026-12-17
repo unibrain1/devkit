@@ -32,6 +32,14 @@
 #   STUB_GH_FAIL_REPO_VIEW=1  Only `gh repo view` exits 1.
 #   STUB_GH_FAIL_PR_COMMENT=1  Only `gh pr comment` exits 1. It saves no
 #                       body.
+#   STUB_RUNS_DIR       Directory of run fixtures, which gh_stub_run
+#                       writes. `gh api repos/*/actions/runs/<id>/attempts/<n>`
+#                       reads <id>-<n>.json, and the same call with /jobs
+#                       reads <id>-<n>-jobs.json. A missing file gives
+#                       HTTP 404, as real gh does.
+#   STUB_GH_FAIL_RUNS=1 Only the run and jobs calls exit 1 (not a 404).
+#   STUB_GH_FAIL_JOBS=1 Only the jobs call exits 1 (not a 404). The run
+#                       call still works.
 #   STUB_LOG            File. Each call appends one line of arguments.
 #   STUB_POSTED_DIR     Directory. `gh pr comment` saves each body here as
 #                       1.md, 2.md, and so on.
@@ -39,6 +47,29 @@
 #                       arguments. Exit 0 means it handled the call. Exit 3
 #                       means it did not, and the stub goes on. Other codes
 #                       are the final exit code of the stub.
+
+# gh_stub_run <run> <attempt> <path> <conclusion> [<step name>...]
+# Writes the fixtures of one run attempt into $STUB_RUNS_DIR: the run with
+# its workflow path and head repository, and one job with each step name and
+# the conclusion. The head repository is $STUB_RUN_HEAD_REPO, or else the
+# repo that `gh repo view` reports. The run window is $STUB_RUN_STARTED to
+# $STUB_RUN_UPDATED (default 2026-10-20T00:00:00Z to 2026-10-21T00:00:00Z),
+# and the status is $STUB_RUN_STATUS (default completed).
+gh_stub_run() {
+    local run="$1" attempt="$2" path="$3" conclusion="$4"
+    shift 4
+    mkdir -p "${STUB_RUNS_DIR:?gh_stub_run needs STUB_RUNS_DIR}" || return 1
+    jq -cn --argjson id "$run" --argjson a "$attempt" --arg p "$path" \
+        --arg r "${STUB_RUN_HEAD_REPO:-${STUB_REPO-example-org/example-repo}}" \
+        --arg st "${STUB_RUN_STARTED-2026-10-20T00:00:00Z}" \
+        --arg up "${STUB_RUN_UPDATED:-2026-10-21T00:00:00Z}" \
+        --arg status "${STUB_RUN_STATUS:-completed}" \
+        '{id: $id, run_attempt: $a, path: $p, head_repository: {full_name: $r},
+          status: $status, run_started_at: $st, updated_at: $up}' > "$STUB_RUNS_DIR/${run}-${attempt}.json" || return 1
+    printf '%s\n' "Set up job" "$@" | jq -R . | jq -s --arg c "$conclusion" \
+        '{total_count: 1, jobs: [{name: "review", steps: [.[] | {name: ., conclusion: $c}]}]}' \
+        > "$STUB_RUNS_DIR/${run}-${attempt}-jobs.json"
+}
 
 # gh_stub_install <bindir>
 gh_stub_install() {
@@ -141,6 +172,30 @@ case "${positional[0]:-}" in
                 else
                     printf '%s\n' "$json"
                 fi
+                exit $?
+                ;;
+            repos/*/actions/runs/*/attempts/*)
+                if [ "${STUB_GH_FAIL_RUNS:-0}" = "1" ]; then
+                    echo "gh: simulated run lookup failure (HTTP 502) (stub)" >&2
+                    exit 1
+                fi
+                if [ "${STUB_GH_FAIL_JOBS:-0}" = "1" ] && [[ "$endpoint" == */jobs ]]; then
+                    echo "gh: simulated jobs lookup failure (HTTP 502) (stub)" >&2
+                    exit 1
+                fi
+                rest="${endpoint#*/actions/runs/}"
+                run_id="${rest%%/*}"
+                attempt="${rest#*/attempts/}"
+                case "$attempt" in
+                    */jobs) run_file="${STUB_RUNS_DIR:-/nonexistent}/${run_id}-${attempt%/jobs}-jobs.json" ;;
+                    *) run_file="${STUB_RUNS_DIR:-/nonexistent}/${run_id}-${attempt}.json" ;;
+                esac
+                if [ ! -f "$run_file" ]; then
+                    printf '{"message":"Not Found","status":"404"}'
+                    echo "gh: Not Found (HTTP 404)" >&2
+                    exit 1
+                fi
+                emit_file "$run_file"
                 exit $?
                 ;;
             repos/*/comments|repos/*/comments\?*)

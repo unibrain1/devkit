@@ -80,9 +80,53 @@ A Claude Code review on a pull request, and on demand from a comment.
 
 | Job ID | Runs for |
 | --- | --- |
-| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. |
-| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. |
+| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. |
+| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. |
 | `comment-deep-review` | A `@claude deep-review` comment from the repo owner (OWNER), an org member (MEMBER), or a collaborator (COLLABORATOR). |
+
+### Skipped reviews and limits
+
+GitHub counts a skipped job as a pass for a required check (issue #86). So
+a case that must not pass does not skip in the job `if:`. The job runs, and
+an early step, `Stop a skipped review`, fails it with a message that says
+what to do:
+
+| Case | Job | Result |
+| --- | --- | --- |
+| `[skip-review]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label. |
+| `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
+| A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
+| A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
+| A label event | `pr-to-milestone-review`, `milestone-review` | The job runs only for the `person-reviewed` label, and for `deep-review` on a milestone PR. Another label is skipped. |
+| A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
+
+`flow-verify-ci-review` exit 3 means the `[skip-review]` or `[WIP]` title. The check
+fails for that PR, so `/flow:ship-issue` and `/flow:review-milestone` stop.
+
+Each review job has `timeout-minutes`: 30 for `pr-to-milestone-review`, and
+45 for `milestone-review` and `comment-deep-review`. The `claude` job of
+`claude.yml` has 30. Each review job has a `concurrency` group for the job
+and the PR. In the two `pull_request` jobs, a push (`synchronize`) cancels
+the running review of that PR. A label event, or a comment request in
+`comment-deep-review`, waits and never cancels a running review. Only one
+run can wait in a group, so a later waiting run replaces an earlier one.
+
+### Files that the review did not read
+
+Each review returns the field `unread_files`: each changed file that the
+model did not read in full. A file counts as read when the model read its
+whole diff or its whole content. The prompt says so. `Post review` rejects
+output with no `unread_files` array. It adds one `important` finding for each
+listed file ("Changed file not read"), so the verdict line has `important`
+of 1 or more. A review that did not read a changed file never posts
+`blocking=0 important=0`. The flow scripts treat `important` like
+`blocking` only with `--include-important`. `/flow:review-milestone` and
+`/flow:release-milestone` pass it. `/flow:ship-issue` does not, and it
+reads the finding comment in its Step 5 instead. The `Gate` step still
+fails only on `blocking`.
+
+The list is the model's own report. The workflow does not check it against
+the files that the model read.
 
 ### Inputs
 
@@ -171,7 +215,8 @@ its `.claude/settings.json`.
 `pull_request` run from a fork gets no secrets, so the review cannot run.
 Without the step, a fork PR with a `milestone/*` branch that edits the
 caller file can get a green Gate. The self-referential guard can report
-`edited`, and the Gate then passes with a warning. A check in the job `if:`
+`edited`, and the Gate then passes only for a PR of workflow files
+(see "When the caller file changes"). A check in the job `if:`
 does not stop this, because GitHub counts a skipped job as a pass for a
 required check. The step also stops when `gh` fails or gives a value that
 is not `true` or `false`.
@@ -234,7 +279,7 @@ printf '%s' "$RAW" | jq -c '
   def verdict: ((.body // "") | gsub("\r"; "")
     | (if endswith("\n") then .[:-1] else . end)
     | split("\n") | (last // ""))
-    | test("^<!-- claude-review-verdict sha=[0123456789abcdef]{40} blocking=[0123456789]+ important=[0123456789]+ -->$");
+    | test("^<!-- claude-review-verdict sha=[0123456789abcdef]{40} blocking=[0123456789]+ important=[0123456789]+ run=[0123456789]+ attempt=[0123456789]+ -->$");
   def role: if person then "person"
     elif .author.login == "github-actions" and verdict then "earlier-review"
     else null end;
@@ -253,12 +298,14 @@ the other comments. A kept comment has one of these roles:
   last line of the body is a verdict line:
 
   ```text
-  <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> -->
+  <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> run=<run ID> attempt=<n> -->
   ```
 
   The match removes each CR and one trailing newline, then reads the last
   line. It is the same rule as `VERDICT_RE` in `flow-check-review-posted`,
-  `flow-check-blocking-findings`, and `flow-verify-ci-review`.
+  `flow-check-blocking-findings`, and `flow-verify-ci-review`. The filter
+  checks only the shape of the line. The flow scripts also check the run
+  (see "Where the flow scripts read the verdict").
 
 The `earlier-review` role does not prove that the comment is a real review:
 
@@ -367,6 +414,125 @@ folder, its parent folder, or `HOME`. A run of the fetch step uses a
 each job, the `PR_NUM` line of the fetch step must equal the `PR_NUM` line
 of Post review. Then the model reads the comments of the PR that gets the
 review.
+
+### Where the flow scripts read the verdict
+
+The CI Gate reads the counts from the Post review step outputs. It reads no
+comment. The local flow scripts `flow-check-review-posted`,
+`flow-check-blocking-findings`, and `flow-verify-ci-review` read the
+verdict from the PR comment and from its run attempt, and check the comment time (issue #89):
+
+1. The PR comment. The author must be `github-actions[bot]`. The last line
+   of the body must be the verdict line for the PR head SHA:
+
+   ```text
+   <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> run=<run ID> attempt=<n> -->
+   ```
+
+2. The run attempt that the line names. Post review gets `github.run_id`
+   and `github.run_attempt` through `env`. After Post review, each review
+   job has this step, which runs only when the comment posted
+   (`steps.post.outputs.verdict == 'ok'`):
+
+   ```text
+   Verdict sha=<sha> blocking=<n> important=<n>
+   ```
+
+   The script reads the run attempt
+   (`gh api repos/<repo>/actions/runs/<run>/attempts/<n>`). Its `path` must
+   be exactly `.github/workflows/claude-code-review.yml`, and its
+   `head_repository.full_name` must be the repo itself, not a fork. Then the
+   script reads the
+   jobs of the run attempt. One step must have the conclusion `success` and
+   the name `Verdict sha=<sha> blocking=<n> important=<n>`, with the same
+   values as the comment.
+3. The time. The comment must be created at or after `run_started_at` of the
+   run attempt. For a run attempt that has finished (`status` is
+   `completed`), the comment must also be created at or before its
+   `updated_at`. A later copy of an old verdict line then does not
+   count, also when the old run is real.
+
+Why the comment alone is not proof: each workflow that posts with
+`GITHUB_TOKEN` posts as `github-actions[bot]`. An example is `claude.yml`,
+where the model reads PR content and can run `gh pr comment`. The head SHA
+is public, so anyone who controls such a comment can write a valid verdict
+line. Only the review workflow sets the step names of its own runs. The
+step name gets its values from the head step and the Post review outputs,
+never from model text.
+
+The rules of the scripts:
+
+- A verdict line that its run attempt does not confirm does not count. The
+  script prints one stderr line:
+  `Skipped verdict comment <id>: run <run> attempt <n> does not confirm it.`
+- A run that does not exist (HTTP 404), or a run number that GitHub rejects
+  (HTTP 400 or 422), does not confirm. It is not an error, so a forged run
+  number cannot stop a check. A 404 can also mean that the token cannot read
+  Actions (it needs `actions: read` on a private repo). The scripts then find
+  no review.
+- Another failed `gh api` call means "could not verify". Each script then
+  uses its own exit code for that case.
+- `flow-check-blocking-findings` uses the newest confirmed verdict. A later
+  forged line cannot replace a real verdict.
+- A line with no `run=` and `attempt=` does not count. This is the line of
+  a review workflow older than v1.8.1. A caller that pins an older devkit
+  must bump its pin. Until then, the flow scripts find no review.
+
+Two limits that stay (the second has issue #264):
+
+- A comment posted while the real run attempt is still going passes the time
+  check. Such a comment can only carry the counts of that run, so it does
+  not hide a finding.
+- When a head SHA has two real reviews, and the newer comment is not
+  confirmed yet, the script reads the older confirmed verdict. This happens
+  in the seconds between Post review and the Verdict step, or for good if
+  the runner stops in between.
+
+The trust boundary: a PR that edits the caller workflow (or, in devkit,
+`claude-review.yml`) runs its own copy of the workflow. That copy can write
+any step name. So a verdict from such a PR is not proof, and a person
+reviews the PR (the self-review limit). The caller file must be named
+`.github/workflows/claude-code-review.yml`. A repo with another name finds no
+review.
+
+`tests/workflows/test-review-verdict-step.sh` checks the workflow side.
+`tests/bin/test-flow-check-review-posted.sh` and
+`tests/bin/test-flow-check-blocking-findings.sh` check the scripts with
+run fixtures.
+
+### Roll out a change that couples the workflow and the scripts
+
+The flow scripts ship in the `flow` plugin. Each repo gets them when
+`/flow:release-milestone` moves `stable`. The review workflow does not move
+with the plugin, because each repo pins it to a release tag (see "Devkit pin
+rule"). So a change that needs the new workflow and the new scripts together
+(for example the verdict line of issue #89) has a gap. From the release
+until a repo bumps its pin, that repo has the new scripts and the old
+workflow. For the verdict line, the flow scripts then find no review.
+
+Do these steps for each such release:
+
+1. Write the gap and the repo list in the "Deployment instructions" of the
+   release notes, before the release.
+2. Right after the release, do not wait for the weekly Dependabot PR. In
+   each repo that calls a devkit workflow, bump the pin to the SHA of the
+   new tag. Read each pin with:
+
+   ```sh
+   gh api repos/<owner>/<repo>/contents/.github/workflows/claude-code-review.yml \
+     --jq .content | base64 -d | grep 'unibrain1/devkit/'
+   ```
+
+3. Merge each bump at a milestone boundary only (no milestone or issue
+   branch open), or update the open branches from `main` after the merge.
+   A caller that differs from `main` makes the review skip the PR.
+4. While a repo has an old pin, a "No review comment with a verdict"
+   message from a flow script is not a clean result. Do not merge on it.
+   Check the CI review check, and review the PR yourself.
+5. Check each repo: open a PR, wait for the review, and run
+   `flow-check-review-posted <PR>`. It must print 1 or more.
+
+`devkit-sandbox` pins `@main`, so it needs no bump.
 
 ### File reach of the review
 
@@ -498,11 +664,35 @@ each review job finds the cause. It compares the head copy with the copy
 at the merge base of the head and the default branch:
 
 - **The branch or its base branch changed the file** after the split from
-  the default branch. The `Gate` step passes with a warning,
-  so the PR that edits the caller is not stuck. `Post review` posts no
-  note. A person reviews that PR. The flow scripts still find no verdict
-  line for it. `/flow:review-milestone` and `/flow:release-milestone` then
-  ask the user to confirm the person review.
+  the default branch (`edited`). No model reads the PR. The `Gate` step
+  reads the changed files of the PR (issue #199) and decides:
+  - Each changed file is a workflow file (`.github/workflows/*.yml` or
+    `*.yaml`): the Gate passes with a warning, so the PR that edits the
+    caller is not stuck. A person reviews that PR.
+  - The PR changes the caller or `claude-review.yml` and also another file,
+    in `pr-to-milestone-review` or `comment-deep-review`: the Gate fails.
+    Split the PR into one PR for the workflow change and one for the code.
+  - The base branch changed the caller (a later PR of a milestone), or the
+    PR is a milestone PR into the default branch, and a file is not a
+    workflow file: the Gate fails until a person reviews the PR and a user
+    who can write to the repo adds the `person-reviewed` label. The Gate
+    passes only on that `labeled` event, when the sender has the permission
+    `admin`, `maintain`, or `write`. A push needs a new label event: remove
+    the label and add it again. `person-reviewed` is a label that
+    `/flow:setup` creates. A `comment-deep-review` run is never a label
+    event, so a comment cannot confirm a person review. The label event
+    runs the review job of the PR. When the PR is not an `edited` case, that
+    run is a normal review.
+  - A lookup of the files, of the file count, or of the permission that
+    fails fails the Gate. The Gate also fails when the list of files does
+    not have as many lines as the PR reports (the files API lists at most
+    3000 files). A renamed file counts with its old path too.
+
+  `Post review` posts no note. The flow scripts still find no verdict line
+  for the PR. `/flow:review-milestone` and `/flow:release-milestone` then
+  ask the user to confirm the person review. The label does not stop the
+  repo owner: the owner can write to the repo and merge a PR with no review.
+  It records a person decision.
 - **Only the default branch changed the file.** The PR branch has an old
   copy, for example a branch cut from a release tag, or a branch cut
   before a change to the file merged. `Post review` posts a note, and the

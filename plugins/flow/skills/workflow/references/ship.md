@@ -36,7 +36,7 @@ In each case, the user runs `/flow:finish-milestone <version>`.
 
 When the checks pass, the command opens the PR to `main`. It reuses the PR if one is open.
 
-It checks that the CI review posted and CI is green. `flow-verify-ci-review` accepts only a review with a verdict for the head commit.
+It checks that the CI review posted and CI is green. `flow-verify-ci-review` accepts only a review with a verdict for the head commit, and only when the review run that the verdict names confirms it (`docs/ci-workflows.md`, "Where the flow scripts read the verdict").
 
 - The command fixes a Blocking or Important finding on the milestone branch. `/flow:release-milestone` fixes nothing.
 - After each fix passes `verify` and reaches the remote, move the marker's `sha:` line to the pushed commit.
@@ -47,7 +47,7 @@ It checks that the CI review posted and CI is green. `flow-verify-ci-review` acc
 `/flow:release-milestone <version>` checks these items before it merges:
 
 - No Blocking or Important finding is open. If one is open, the command fixes nothing. It tells the user to run `/flow:review-milestone <version>`.
-- A PR that changes a review workflow file has no Claude verdict (the self-review limit). The command then asks the user to confirm that a person reviewed the PR.
+- A PR that changes a review workflow file has no Claude verdict (the self-review limit). The command then asks the user to confirm that a person reviewed the PR. The review check fails for such a PR until each changed file is a workflow file, or a user who can write to the repo adds the `person-reviewed` label (`docs/ci-workflows.md`, "When the caller file changes").
 - The milestone scope matches the release notes.
 - The version is newer than the last tag. Run `flow-check-version-newer <version>`. The version must start with `v`. The last tag may lack it.
 - If the `required_checks` key exists, `flow-check-required-checks` passes on the milestone PR. A skipped check does not pass.

@@ -39,7 +39,12 @@ Read the stderr of `flow-verify-ci-review`:
   the PR head differs from `main`, so no review can post before the merge.
   This is not a stop. Record "no CI review: the branch changes a review
   workflow file". Go on with Step 4, item 2. Question 2 of Step 6 states this
-  first.
+  first. The Gate passes this PR only when each changed file is a workflow
+  file (issue #199). If the check fails in item 2, read its message. A PR that
+  changes a review workflow file and a code file must be split. A PR whose
+  base branch changed the file needs a person review. Then a user who can
+  write to the repo adds the `person-reviewed` label. Stop and tell the
+  user.
 - **It contains `is an old copy`** — only `main` changed the file. The CI Gate
   fails for this PR. Stop. Tell the user to bring the `main` copy of the file
   onto `<base-branch>`, to update `<issue-branch>` from it, then rerun.

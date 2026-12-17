@@ -219,8 +219,10 @@ Do not trust a completed review run with no posted comment.
    - **Exit 2** — a review for the head commit posted, with a Blocking
      finding. Step 5 handles it.
    - **Exit 1** — the script could not check. Stop. This is not "no review".
-   - **Exit 3** — the PR title has `[skip-review]`. Record "no CI review: the
-     title has `[skip-review]`" for Step 6, and go on.
+   - **Exit 3** — the PR title has `[skip-review]` or `[WIP]`. The review job fails for
+     this tag, so the required check fails (issue #86). Stop. Tell the user:
+     "Remove the tag (`[skip-review]` or `[WIP]`) from the PR title and push a commit. Then type
+     `/flow:ship-issue` again."
    - **Exit 4** — no review posted. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/ship-issue-branches.md`, "ship-issue Step 4: Exit 4", and follow it.
    - **Any other code** — stop and show the stderr.
 2. Wait for all checks. Run this with the Bash tool `timeout: 600000`:

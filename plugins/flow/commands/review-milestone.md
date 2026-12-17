@@ -239,9 +239,11 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
 - **Exit 2** — comment confirmed, but an unresolved Blocking or Important
   finding remains. Fix it here, because `/flow:release-milestone` does not
   fix findings. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "review-milestone Step 4: Exit 2, fix the findings", and follow it.
-- **Exit 3** — the PR title carries `[skip-review]`. No comment is the
-  correct outcome. Report "review intentionally skipped per title tag" and
-  go to Step 5.
+- **Exit 3** — the PR title carries `[skip-review]` or `[WIP]`. The review job fails
+  for this tag, so the required check fails (issue #86). Stop. Tell the
+  user: "Remove the tag (`[skip-review]` or `[WIP]`) from the PR title. Then add the
+  `deep-review` label to the PR (remove it first if it is there). Then type
+  `/flow:review-milestone $ARGUMENTS`."
 - **Exit 4** — no review comment for the head commit, even after the
   script's one recovery attempt. Show the stderr of the script. Check
   whether the milestone branch changed a review workflow file (the `edited`
@@ -260,8 +262,11 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
   - **A file path prints** — the workflow-file guard of the action skips
     the review until this change is on `main`. Ask with AskUserQuestion:
     `Proceed without the CI review` or `Stop`. On
-    `Proceed without the CI review`, go to Step 5. Its CI review line
-    records this choice. On `Stop`, end with plain text: when ready, type
+    `Proceed without the CI review`, tell the user: "The required check
+    fails for this PR until a person reviews it and a user who can write to
+    the repo adds the `person-reviewed` label. Remove the label and add it
+    again after each push." Then go to Step 5. Its CI review line records
+    this choice. On `Stop`, end with plain text: when ready, type
     `/flow:review-milestone $ARGUMENTS`.
   - **Nothing prints** — stop. Show the latest `milestone-review` run:
     `gh run list --workflow "$(basename "$(flow-review-workflow-files | head -n 1)")" --branch milestone/$ARGUMENTS --limit 3`.
