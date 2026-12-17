@@ -187,7 +187,7 @@ run_confirms() {
   done <<< "$CONFIRM_CACHE"
   errfile=$(mktemp) || return 2
   if ! run_info=$(gh api "repos/${REPO}/actions/runs/${run}/attempts/${attempt}" \
-      --jq '[(.path // ""), (.head_repository.full_name // ""), (.status // ""), (.run_started_at // ""), (.updated_at // "")] | join("|")' 2> "$errfile"); then
+      --jq '[(.path // "-"), (.head_repository.full_name // "-"), (.status // "-"), (.run_started_at // "-"), (.updated_at // "-")] | @tsv' 2> "$errfile"); then
     if grep -Eq '\(HTTP (400|404|422)\)' "$errfile"; then
       rm -f "$errfile"
       CONFIRM_CACHE+="${key}:1"$'\n'
@@ -199,14 +199,17 @@ run_confirms() {
     return 2
   fi
   rm -f "$errfile"
-  # The separator is "|", not a tab. A tab is IFS whitespace, so `read` would
-  # join two tabs and shift the later fields when one field is empty.
-  IFS='|' read -r path head_repo status started updated <<< "$run_info"
+  # @tsv escapes a tab, a newline and a backslash in a value, so a workflow
+  # file name cannot add a field. A tab is IFS whitespace, so an empty field
+  # would shift the later fields. The jq filter writes "-" for an absent
+  # field, so no field is empty.
+  IFS=$'\t' read -r path head_repo status started updated <<< "$run_info"
   # The times are UTC timestamps in one format, so a string compare orders
   # them. A run that is still going has no end time to compare yet. A field
-  # that is empty makes the compare fail, so the verdict does not confirm.
+  # that is absent is "-", and the checks below reject it.
   if [ "$path" = "$CALLER_WORKFLOW" ] && [ "$head_repo" = "$REPO" ] \
-      && [ -n "$posted" ] && [ -n "$started" ] && [[ ! "$posted" < "$started" ]] \
+      && [ -n "$posted" ] && [ "$started" != "-" ] && [ "$status" != "-" ] \
+      && [[ ! "$posted" < "$started" ]] \
       && { [ "$status" != "completed" ] || [[ ! "$posted" > "$updated" ]]; }; then
     if ! names=$(gh api "repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs" --paginate \
         --jq '.jobs[] | (.steps // [])[] | select(.conclusion == "success") | .name'); then

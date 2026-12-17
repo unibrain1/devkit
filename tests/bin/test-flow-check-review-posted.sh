@@ -437,4 +437,20 @@ write_page "$TMPROOT/c24.json" \
 run_count "$TMPROOT/c24.json"; S=$?
 assert_count "C24: a comment with an empty time -> prints 0" 0
 
+# C25: a workflow path that holds "|" or a tab must not add fields to the run
+# lookup. The path is the file name of a workflow that a PR can add.
+FORGED_PATH="$CALLER_PATH|${STUB_REPO:-example-org/example-repo}|in_progress|2020-01-01T00:00:00Z|2099-01-01T00:00:00Z"
+gh_stub_run 976 1 "$FORGED_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c25.json" \
+    "$(comment 217 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 976 1)")")"
+run_count "$TMPROOT/c25.json"; S=$?
+assert_count "C25: a path that holds separators does not confirm -> prints 0, warns" 0 \
+    "Skipped verdict comment 217"
+gh_stub_run 975 1 "$CALLER_PATH"$'\t'"x" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c25b.json" \
+    "$(comment 218 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 975 1)")")"
+run_count "$TMPROOT/c25b.json"; S=$?
+assert_count "C25b: a path that holds a tab does not confirm -> prints 0, warns" 0 \
+    "Skipped verdict comment 218"
+
 harness_report
