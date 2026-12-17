@@ -453,4 +453,13 @@ run_count "$TMPROOT/c25b.json"; S=$?
 assert_count "C25b: a path that holds a tab does not confirm -> prints 0, warns" 0 \
     "Skipped verdict comment 218"
 
+# C26: an empty run_started_at (an empty string, not null) does not confirm.
+# A tab is IFS whitespace, so an empty field would shift the later fields.
+STUB_RUN_STATUS=in_progress STUB_RUN_UPDATED=2026-10-19T00:00:00Z STUB_RUN_STARTED="" gh_stub_run 974 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c26.json" \
+    "$(comment 219 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 974 1)")")"
+run_count "$TMPROOT/c26.json"; S=$?
+assert_count "C26: an empty run start time does not confirm -> prints 0, warns" 0 \
+    "Skipped verdict comment 219"
+
 harness_report

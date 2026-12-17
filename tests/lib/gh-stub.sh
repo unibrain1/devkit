@@ -61,7 +61,7 @@ gh_stub_run() {
     mkdir -p "${STUB_RUNS_DIR:?gh_stub_run needs STUB_RUNS_DIR}" || return 1
     jq -cn --argjson id "$run" --argjson a "$attempt" --arg p "$path" \
         --arg r "${STUB_RUN_HEAD_REPO:-${STUB_REPO-example-org/example-repo}}" \
-        --arg st "${STUB_RUN_STARTED:-2026-10-20T00:00:00Z}" \
+        --arg st "${STUB_RUN_STARTED-2026-10-20T00:00:00Z}" \
         --arg up "${STUB_RUN_UPDATED:-2026-10-21T00:00:00Z}" \
         --arg status "${STUB_RUN_STATUS:-completed}" \
         '{id: $id, run_attempt: $a, path: $p, head_repository: {full_name: $r},

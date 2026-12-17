@@ -140,7 +140,7 @@ run_confirms() {
   done <<< "$CONFIRM_CACHE"
   errfile=$(mktemp) || return 2
   if ! run_info=$(gh api "repos/${REPO}/actions/runs/${run}/attempts/${attempt}" \
-      --jq '[(.path // "-"), (.head_repository.full_name // "-"), (.status // "-"), (.run_started_at // "-"), (.updated_at // "-")] | @tsv' 2> "$errfile"); then
+      --jq '[.path, .head_repository.full_name, .status, .run_started_at, .updated_at] | map(if . == null or . == "" then "-" else . end) | @tsv' 2> "$errfile"); then
     if grep -Eq '\(HTTP (400|404|422)\)' "$errfile"; then
       rm -f "$errfile"
       CONFIRM_CACHE+="${key}:1"$'\n'
