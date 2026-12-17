@@ -43,12 +43,12 @@ if [ ! -f "$REVIEW" ]; then
 fi
 
 # The expected text. The single quotes keep ${{ }} literal.
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # literal workflow text
 WANT_NAME='Verdict sha=${{ steps.head.outputs.sha }} blocking=${{ steps.post.outputs.blocking }} important=${{ steps.post.outputs.important }}'
 WANT_IF="always() && steps.post.outputs.verdict == 'ok'"
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # literal workflow text
 WANT_RUN_ID='${{ github.run_id }}'
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # literal workflow text
 WANT_RUN_ATTEMPT='${{ github.run_attempt }}'
 
 # step_field <job> <step name> <field>: prints one field of a step as JSON.
