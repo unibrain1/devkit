@@ -426,7 +426,10 @@ else
 fi
 
 # C24: a comment with an empty time does not count, also when the run is
-# still going. The comment time orders the verdicts, so it must be present.
+# still going. The comment record parse drops it first (a tab is IFS
+# whitespace, so the empty field is lost and the verdict line is empty). The
+# [ -n "$posted" ] guard in run_confirms is a second barrier that this test
+# does not reach.
 STUB_RUN_STATUS=in_progress gh_stub_run 977 1 "$CALLER_PATH" success \
     "Verdict sha=$H1 blocking=0 important=0"
 write_page "$TMPROOT/c24.json" \
