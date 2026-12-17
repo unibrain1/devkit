@@ -100,7 +100,7 @@ what to do:
 | A label event | `pr-to-milestone-review`, `milestone-review` | The job runs only for the `person-reviewed` label, and for `deep-review` on a milestone PR. Another label is skipped. |
 | A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
 
-`flow-verify-ci-review` exit 3 means the `[skip-review]` title. The check
+`flow-verify-ci-review` exit 3 means the `[skip-review]` or `[WIP]` title. The check
 fails for that PR, so `/flow:ship-issue` and `/flow:review-milestone` stop.
 
 Each review job has `timeout-minutes`: 30 for `pr-to-milestone-review`, and
@@ -120,7 +120,10 @@ output with no `unread_files` array. It adds one `important` finding for each
 listed file ("Changed file not read"), so the verdict line has `important`
 of 1 or more. A review that did not read a changed file never posts
 `blocking=0 important=0`. The flow scripts treat `important` like
-`blocking`. The `Gate` step still fails only on `blocking`.
+`blocking` only with `--include-important`. `/flow:review-milestone` and
+`/flow:release-milestone` pass it. `/flow:ship-issue` does not, and it
+reads the finding comment in its Step 5 instead. The `Gate` step still
+fails only on `blocking`.
 
 The list is the model's own report. The workflow does not check it against
 the files that the model read.

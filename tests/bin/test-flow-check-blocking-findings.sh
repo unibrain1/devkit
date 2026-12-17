@@ -421,6 +421,14 @@ else
         "exit: $S (want 1)" "output: [$OUT]" "want:   [$WANT]"
 fi
 
+# A22: the line says important=0, but the Verdict step of the named run says
+# important=2. A comment must not hide unread files (only important differs).
+# No trusted verdict is left, so the check cannot verify: exit 2, not clean.
+gh_stub_run 972 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=2"
+use_page "$(comment 504 "2026-10-20T10:10:00Z" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 972 1)")")"
+OUT="$(run_check 1 --include-important 2>&1)"; S=$?
+assert_exit "A22: a line that hides important=2 is not trusted -> exit 2" 2 "$S" "$OUT"
+
 # --- A15: the three verdict-rule blocks are byte-identical ------------------
 # Each script keeps its own copy of the rule. A copy that drifts accepts a
 # verdict that the others reject.

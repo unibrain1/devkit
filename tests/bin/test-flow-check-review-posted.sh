@@ -312,6 +312,21 @@ write_page "$TMPROOT/c13.json" \
 run_count "$TMPROOT/c13.json"; S=$?
 assert_count "C13: the Verdict step has another SHA -> prints 0, warns" 0 "Skipped verdict comment 205"
 
+# C13b: the line says important=0, but the Verdict step of the named run says
+# important=2 (a review that did not read two files). Only important differs.
+gh_stub_run 960 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=2"
+write_page "$TMPROOT/c13b.json" \
+    "$(comment 205 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 960 1)")")"
+run_count "$TMPROOT/c13b.json"; S=$?
+assert_count "C13b: only the important count differs from the step -> prints 0, warns" 0 "Skipped verdict comment 205"
+
+# C13c: the reverse. The line says important=2, the step says important=0.
+gh_stub_run 959 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c13c.json" \
+    "$(comment 205 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 2 959 1)")")"
+run_count "$TMPROOT/c13c.json"; S=$?
+assert_count "C13c: the line has more important than the step -> prints 0, warns" 0 "Skipped verdict comment 205"
+
 # C14: a line with no run= and attempt= (a workflow older than v1.8.1) does
 # not count, and it is not a verdict line, so no warning.
 write_page "$TMPROOT/c14.json" "$(comment 206 "$T1" "$BOT" "$(review_body \
