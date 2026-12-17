@@ -47,7 +47,7 @@ It checks that the CI review posted and CI is green. `flow-verify-ci-review` acc
 `/flow:release-milestone <version>` checks these items before it merges:
 
 - No Blocking or Important finding is open. If one is open, the command fixes nothing. It tells the user to run `/flow:review-milestone <version>`.
-- A PR that changes a review workflow file has no Claude verdict (the self-review limit). The command then asks the user to confirm that a person reviewed the PR.
+- A PR that changes a review workflow file has no Claude verdict (the self-review limit). The command then asks the user to confirm that a person reviewed the PR. The review check fails for such a PR until each changed file is a workflow file, or a user who can write to the repo adds the `person-reviewed` label (`docs/ci-workflows.md`, "When the caller file changes").
 - The milestone scope matches the release notes.
 - The version is newer than the last tag. Run `flow-check-version-newer <version>`. The version must start with `v`. The last tag may lack it.
 - If the `required_checks` key exists, `flow-check-required-checks` passes on the milestone PR. A skipped check does not pass.

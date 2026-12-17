@@ -45,8 +45,8 @@ gh_stub_install "$BIN"
 mkdir -p "$TMPROOT/home" "$TMPROOT/scripts"
 printf '[]\n' > "$TMPROOT/execution.json"
 # Valid structured output: no findings, and 2 blocking and 1 important.
-OUT0='{"summary_markdown":"ok","findings":[]}'
-OUT2='{"summary_markdown":"ok","findings":[
+OUT0='{"summary_markdown":"ok","findings":[],"unread_files":[]}'
+OUT2='{"summary_markdown":"ok","unread_files":[],"findings":[
 {"severity":"blocking","location":"a:1","title":"t1","detail":"d1"},
 {"severity":"blocking","location":"a:2","title":"t2","detail":"d2"},
 {"severity":"important","location":"a:3","title":"t3","detail":"d3"}]}'
@@ -246,6 +246,12 @@ gtext|          HEAD_SHA: ${{ steps.head.outputs.sha }}
 gtext|          EXECUTION_FILE: ${{ steps.claude-review.outputs.execution_file }}
 gtext|          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
 gtext|          MATCH_PATH: ${{ steps.match.outputs.path }}
+gtext|          CALLER_PATH: ${{ steps.match.outputs.caller }}
+gtext|          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+gtext|          REPO: ${{ github.repository }}
+gtext|          EVENT_ACTION: ${{ github.event.action }}
+gtext|          LABEL_NAME: ${{ github.event.label.name }}
+gtext|          SENDER: ${{ github.event.sender.login }}
 gtext|          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 ENV
         if [ -z "$env_bad" ]; then
@@ -254,13 +260,15 @@ ENV
             fail "$job: Post review, Gate, and match steps have the exact env lines" "missing:$env_bad"
         fi
 
-        # The Gate reads outputs only. A gh call in it could fail for a
-        # reason that has nothing to do with the review.
-        grep_gh="$(step_run "$g" | grep -v '^ *#' | grep -E '(^|[^A-Za-z0-9_./-])gh[[:space:]]' || true)"
+        # The Gate reads outputs only, except in the edited case (issue
+        # #199), where it reads the changed files and the label sender. A gh
+        # call anywhere else could fail for a reason that has nothing to do
+        # with the review.
+        grep_gh="$(step_run "$g" | awk '/^ *edited\)$/ { skip = 1 } !skip { print } skip && /^ *;;$/ { skip = 0 }' | grep -v '^ *#' | grep -E '(^|[^A-Za-z0-9_./-])gh[[:space:]]' || true)"
         if [ -z "$grep_gh" ] && [ -n "$(step_run "$g")" ]; then
-            pass "$job: Gate run: block has no gh call"
+            pass "$job: Gate run: block has no gh call outside the edited case"
         else
-            fail "$job: Gate run: block has no gh call" "found: $grep_gh"
+            fail "$job: Gate run: block has no gh call outside the edited case" "found: $grep_gh"
         fi
 
         this_run="$(step_run "$m")"
@@ -624,6 +632,51 @@ fi
 
 # --------------------------------------------------------------------- gate
 
+# The fake gh for the edited case. It answers the changed-file list from
+# $STUB_FILES (one path each, already through --jq) and the label sender
+# permission from $STUB_PERM. STUB_FILES_FAIL=1 and STUB_PERM_FAIL=1 make
+# the call fail.
+cat > "$TMPROOT/gate-extra.sh" << 'GATEEXTRA'
+#!/bin/bash
+case "$2" in
+    repos/*/pulls/*/files)
+        [ "${STUB_FILES_FAIL:-0}" = 1 ] && exit 1
+        case "$*" in
+            *previous_filename*)
+                [ -n "${STUB_PREV:-}" ] && cat "$STUB_PREV"
+                exit 0
+                ;;
+        esac
+        cat "$STUB_FILES"
+        exit 0
+        ;;
+    repos/*/pulls/*)
+        [ "${STUB_TOTAL_FAIL:-0}" = 1 ] && exit 1
+        if [ -n "${STUB_TOTAL:-}" ]; then printf '%s\n' "$STUB_TOTAL"; else wc -l < "$STUB_FILES" | tr -d ' '; fi
+        exit 0
+        ;;
+    repos/*/collaborators/*/permission)
+        [ "${STUB_PERM_FAIL:-0}" = 1 ] && exit 1
+        printf '%s\n' "$STUB_PERM"
+        exit 0
+        ;;
+esac
+exit 3
+GATEEXTRA
+chmod +x "$TMPROOT/gate-extra.sh"
+printf '%s\n' ".github/workflows/ci.yml" "$CALLER" > "$TMPROOT/files-wf"
+printf '%s\n' ".github/workflows/ci.yml" "$CALLER" "src/app.js" > "$TMPROOT/files-code-caller"
+printf '%s\n' ".github/workflows/ci.yml" "src/app.js" > "$TMPROOT/files-code-base"
+printf '%s\n' "src/app.js" "$SELF" > "$TMPROOT/files-code-self"
+: > "$TMPROOT/files-empty"
+printf '%s\n' ".github/workflows/ci.yml" ".github/workflows/x.yaml" > "$TMPROOT/files-wf-yaml"
+printf '%s\n' ".github/workflows/ci.yml" "docs/x.yml" > "$TMPROOT/files-yml-docs"
+printf '%s\n' ".github/workflows/ci.yml" ".github/workflows/sub/x.yml" > "$TMPROOT/files-wf-sub"
+printf '%s\n' ".github/workflows/ci.yml" ".github/workflows/x.sh" > "$TMPROOT/files-wf-sh"
+printf '%s\n' ".github/workflows/ci.yml" ".github/workflows/x.yml.txt" > "$TMPROOT/files-wf-txt"
+printf '%s\n' ".github/workflows/ci.yml" ".github/workflows/new.yml" > "$TMPROOT/files-rename"
+printf '%s\n' "src/old.js" > "$TMPROOT/prev-code"
+
 # run_gate <script> [VAR=value ...]
 # Sets GOUT and GRC. The defaults are the no-verdict case with no execution
 # file.
@@ -633,6 +686,9 @@ run_gate() {
     GOUT="$(cd "$TMPROOT" && env -i PATH="$BIN:$PATH" HOME="$TMPROOT/home" \
         VERDICT=none BLOCKING= HEAD_SHA="$HEAD40" EXECUTION_FILE= \
         DEFAULT_BRANCH=main MATCH_RESULT= MATCH_PATH= RUN_URL="$URL" \
+        GH_TOKEN=x REPO=o/r PR_NUM=7 CALLER_PATH="$CALLER" EVENT_ACTION=synchronize \
+        LABEL_NAME= SENDER= STUB_EXTRA="$TMPROOT/gate-extra.sh" \
+        STUB_FILES="$TMPROOT/files-wf" STUB_PERM=write \
         "$@" bash "$script" 2>&1)"
     GRC=$?
 }
@@ -673,6 +729,92 @@ if [ "$gate_ok" = 1 ]; then
             *'::error::'*) fail "$l: edited prints no ::error::" "output: $GOUT" ;;
             *) pass "$l: edited prints no ::error::" ;;
         esac
+
+        # Issue #199: the edited case passes only for a PR of workflow files,
+        # or with a person-reviewed label from a user who can write.
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-caller"
+        if [ "$job" = milestone-review ]; then
+            gate_expect "$l: edited, a caller and a code file, no label exits 1" 1 \
+                "::error::" "person-reviewed"
+            run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-caller" \
+                EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER=jim STUB_PERM=write
+            gate_expect "$l: edited, a caller and a code file, a writer label exits 0" 0 "::warning::"
+            run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-caller" \
+                EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER=eve STUB_PERM=read
+            gate_expect "$l: edited, a caller and a code file, a non-writer label exits 1" 1 "::error::"
+        else
+            gate_expect "$l: edited, a caller and a code file exits 1 and says to split the PR" 1 \
+                "::error::" "Split the PR"
+            run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-caller" \
+                EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER=jim
+            gate_expect "$l: edited, a caller and a code file, a label does not pass it" 1 \
+                "::error::" "Split the PR"
+            run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-self"
+            gate_expect "$l: edited, claude-review.yml and a code file exits 1" 1 \
+                "::error::" "Split the PR"
+        fi
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base"
+        gate_expect "$l: edited, a base-only change with a code file and no label exits 1" 1 \
+            "::error::" "person-reviewed"
+
+        # The workflow-file test is exact: only .github/workflows/<name>.yml
+        # and .yaml count.
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-wf-yaml"
+        gate_expect "$l: edited, a .yaml workflow counts as a workflow file" 0 "::warning::"
+        for fx in yml-docs wf-sub wf-sh wf-txt; do
+            run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-$fx"
+            gate_expect "$l: edited, $fx is not a workflow file and exits 1" 1 "::error::"
+        done
+
+        # A rename out of a code path into a workflow path is not workflow-only.
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-rename" STUB_PREV="$TMPROOT/prev-code"
+        gate_expect "$l: edited, a rename from a code file exits 1" 1 "::error::"
+
+        # The list must match the count that the PR reports (3000 file cap,
+        # file names with a line break).
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_TOTAL=3001
+        gate_expect "$l: edited, a list shorter than the PR count exits 1" 1 "::error::" "does not match"
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_TOTAL=abc
+        gate_expect "$l: edited, a count that is not a number exits 1" 1 "::error::"
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_TOTAL_FAIL=1
+        gate_expect "$l: edited, a failed count lookup exits 1" 1 "::error::"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base" \
+            EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER='a/b' STUB_PERM=write
+        gate_expect "$l: edited, a label sender with a bad login exits 1" 1 "::error::"
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base" \
+            EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER='' STUB_PERM=write
+        gate_expect "$l: edited, a label with no sender exits 1" 1 "::error::"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base" \
+            EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER=jim STUB_PERM=write
+        gate_expect "$l: edited, a base-only change, a writer label exits 0 with a warning" 0 "::warning::" "jim"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base" \
+            EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER=eve STUB_PERM=read
+        gate_expect "$l: edited, a label from a user without write exits 1" 1 "::error::" "eve"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base" \
+            EVENT_ACTION=labeled LABEL_NAME=person-reviewed SENDER=jim STUB_PERM_FAIL=1
+        gate_expect "$l: edited, a failed permission lookup exits 1" 1 "::error::"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base" \
+            EVENT_ACTION=labeled LABEL_NAME=other-label SENDER=jim STUB_PERM=write
+        gate_expect "$l: edited, another label does not pass" 1 "::error::"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-code-base" \
+            EVENT_ACTION=synchronize LABEL_NAME=person-reviewed SENDER=jim STUB_PERM=write
+        gate_expect "$l: edited, a label name on a push event does not pass" 1 "::error::"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES_FAIL=1
+        gate_expect "$l: edited, a failed file list lookup exits 1" 1 "::error::"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" STUB_FILES="$TMPROOT/files-empty"
+        gate_expect "$l: edited, an empty file list exits 1" 1 "::error::"
+
+        run_gate "$s" MATCH_RESULT=edited MATCH_PATH="$CALLER" PR_NUM='7;x'
+        gate_expect "$l: edited, a PR number that is not a number exits 1" 1 "::error::"
 
         run_gate "$s" MATCH_RESULT=stale MATCH_PATH="$CALLER"
         gate_expect "$l: no verdict and stale exits 1 and says to update the branch" 1 \

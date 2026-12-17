@@ -126,4 +126,21 @@ fixture() {
 fixture "fixture: a self-review case with no record fails" 's/Record "no CI review: the branch/Note "the branch/'
 fixture "fixture: a self-review case that does not go on fails" 's/Go on with Step 4, item 2\./Stop./'
 
+# Issue #86 and #199: a [skip-review] title fails the required check, so the
+# commands stop on exit 3 and name the person-reviewed label for an edited PR.
+SHIP="$COMMANDS_DIR/ship-issue.md"
+text_has() { # <label> <file> <phrase>
+    if tr -s ' \n' '  ' < "$2" | grep -qF -- "$3"; then pass "$1"; else fail "$1" "missing: $3"; fi
+}
+text_has "review-milestone exit 3: stops and says the check fails" "$MILESTONE" 'The review job fails for this tag, so the required check fails (issue #86). Stop.'
+text_has "review-milestone exit 3: says to add the deep-review label" "$MILESTONE" 'Then add the `deep-review` label to the PR'
+text_has "review-milestone exit 4: names the person-reviewed label" "$MILESTONE" 'adds the `person-reviewed` label'
+text_has "ship-issue exit 3: stops and says the check fails" "$SHIP" 'The review job fails for this tag, so the required check fails (issue #86). Stop.'
+if tr -s ' \n' '  ' < "$SHIP" | grep -qF 'Record "no CI review: the title has'; then
+    fail "ship-issue exit 3: no longer records no CI review and goes on"
+else
+    pass "ship-issue exit 3: no longer records no CI review and goes on"
+fi
+text_has "ship-issue exit 4: names the person-reviewed label" "$BRANCHES_FILE" 'adds the `person-reviewed` label'
+
 harness_report

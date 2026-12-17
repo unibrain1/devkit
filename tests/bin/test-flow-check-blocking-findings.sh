@@ -1035,6 +1035,11 @@ OUT_FAIL="$(STUB_POLL_EXIT=1 STUB_TITLE_FAIL=1 run_verify --check-skip-tag 2>&1)
 if [ "$S_SKIP" -eq 3 ] && ! grep -q 'workflow run' <<< "$LOG_SKIP" \
     && grep -q 'could not read the PR title' <<< "$OUT_FAIL" && [ "$S_FAIL" -ne 3 ]; then
     pass "B10: [skip-review] title -> exit 3, no recovery. A failed title lookup prints a warning"
+    if grep -q 'the required check fails' <<< "$OUT_SKIP"; then
+        pass "B10: the [skip-review] message says that the required check fails"
+    else
+        fail "B10: the [skip-review] message says that the required check fails" "output: $OUT_SKIP"
+    fi
 else
     fail "B10: [skip-review] title -> exit 3, no recovery. A failed title lookup prints a warning" \
         "exits: $S_SKIP $S_FAIL (want 3, not 3)" "outputs: [$OUT_SKIP] [$OUT_FAIL]"

@@ -67,7 +67,7 @@ An N/A item keeps its `[ ]` and ends with this form:
 
 The command does these steps in order: run `issue_checks`, push and open the draft PR, wait for the CI review and the checks, fix Blocking findings (at most two rounds, and a red check never merges), read the risk flag (see "Risk flag review"), ask for the merge approval (`Merge` or `Stop`, with `I reviewed the diff. Merge` in place of `Merge` when the risk flag is not `no`), and squash-merge only on that merge answer in the same run.
 
-If the PR changes a CI review workflow file, the review cannot post before the merge. The command records "no CI review" and goes on. The merge question states this first.
+If the PR changes a CI review workflow file, the review cannot post before the merge. The command records "no CI review" and goes on. The merge question states this first. The review check passes such a PR only when each changed file is a workflow file. Else the check fails: split the PR, or a user who can write to the repo adds the `person-reviewed` label after a person review.
 
 After the merge, the command picks the next step. See `next-step.md`.
 
