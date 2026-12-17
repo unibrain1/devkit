@@ -78,11 +78,20 @@ name: Claude Code Review
 #   from that output and posts it as github-actions[bot]. Code writes the
 #   headings and the counts, so a count cannot disagree with the text. The
 #   last line of the comment is a hidden verdict line:
-#     <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> -->
+#     <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> run=<run ID> attempt=<n> -->
 #   The Gate step reads the counts from the Post review outputs, not from a
 #   comment. The flow scripts (flow-check-review-posted,
 #   flow-check-blocking-findings, flow-verify-ci-review) read only that
 #   last line, only from github-actions[bot], and only for the PR head SHA.
+#   Each workflow that posts with GITHUB_TOKEN posts as github-actions[bot],
+#   so the author does not prove that this workflow wrote the line (issue
+#   #89). The scripts also read the named run attempt through the API. The
+#   run must be the caller .github/workflows/claude-code-review.yml, with
+#   code from this repo, and its "Verdict sha=<sha> blocking=<n>
+#   important=<n>" step must have run with the same values. The comment must
+#   be posted while that run attempt runs, so a copy of an old line does not
+#   count. Another workflow cannot set that step name. A PR that edits the
+#   caller (or, in devkit, this file) can, so a person reviews such a PR.
 #   Keep this format: a change here must also change those scripts.
 #
 #   Claude still posts line findings as inline comments
@@ -205,12 +214,15 @@ env:
   # before the match, but it keeps the body word for word. Each other comment
   # counts in `omitted`. The verdict rule is the same rule as VERDICT_RE in
   # flow-check-review-posted, flow-check-blocking-findings, and
-  # flow-verify-ci-review. When one copy changes, change all of them.
+  # flow-verify-ci-review. When one copy changes, change all of them. The
+  # filter checks only the line shape, not the run that the line names. An
+  # earlier review carries no rebuttal weight, so a forged line here gives
+  # no gain. The flow scripts also check the run (issue #89).
   # gh pr view uses GraphQL, which gives the bot login as github-actions. The
   # flow scripts use REST, which gives github-actions[bot]. Keep each name
   # for its API.
   TRUSTED_COMMENTS_JQ: >-
-    def person: .authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR"; def verdict: ((.body // "") | gsub("\r"; "") | (if endswith("\n") then .[:-1] else . end) | split("\n") | (last // "")) | test("^<!-- claude-review-verdict sha=[0123456789abcdef]{40} blocking=[0123456789]+ important=[0123456789]+ -->$"); def role: if person then "person" elif .author.login == "github-actions" and verdict then "earlier-review" else null end; (.comments[] | select(role != null) | {author: .author.login, association: .authorAssociation, role: role, body: .body}), {omitted: ([.comments[] | select(role == null)] | length)}
+    def person: .authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR"; def verdict: ((.body // "") | gsub("\r"; "") | (if endswith("\n") then .[:-1] else . end) | split("\n") | (last // "")) | test("^<!-- claude-review-verdict sha=[0123456789abcdef]{40} blocking=[0123456789]+ important=[0123456789]+ run=[0123456789]+ attempt=[0123456789]+ -->$"); def role: if person then "person" elif .author.login == "github-actions" and verdict then "earlier-review" else null end; (.comments[] | select(role != null) | {author: .author.login, association: .authorAssociation, role: role, body: .body}), {omitted: ([.comments[] | select(role == null)] | length)}
 
 jobs:
   # Lightweight review for PRs targeting a milestone branch, and for
@@ -781,6 +793,8 @@ jobs:
           MATCH_RESULT: ${{ steps.match.outputs.result }}
           MATCH_PATH: ${{ steps.match.outputs.path }}
           CLAUDE_OUTCOME: ${{ steps.claude-review.outcome }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           # STRUCTURED_OUTPUT is model output, and the model reads attacker-
@@ -849,13 +863,19 @@ jobs:
               echo "verdict=none" >> "$GITHUB_OUTPUT"
               exit 1
             fi
+            if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]] || [[ ! "$RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+              echo "::error::The run ID or run attempt is not a number. Cannot write a verdict."
+              echo "verdict=none" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
             BLOCKING=$(printf '%s' "$STRUCTURED_OUTPUT" | jq '[.findings[] | select(.severity == "blocking")] | length')
             IMPORTANT=$(printf '%s' "$STRUCTURED_OUTPUT" | jq '[.findings[] | select(.severity == "important")] | length')
             printf '%s' "$STRUCTURED_OUTPUT" | jq -j "$RENDER_FILTER" > "$BODY_FILE"
             # The verdict line is the last line. The flow scripts read only
-            # this line.
-            printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s -->\n' \
-              "$HEAD_SHA" "$BLOCKING" "$IMPORTANT" >> "$BODY_FILE"
+            # this line. run= and attempt= name this run, so the scripts can
+            # check the Verdict step of this run (issue #89).
+            printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s run=%s attempt=%s -->\n' \
+              "$HEAD_SHA" "$BLOCKING" "$IMPORTANT" "$RUN_ID" "$RUN_ATTEMPT" >> "$BODY_FILE"
             # post_failed stays the verdict when gh fails. Then the Gate
             # names the failed post, not a missing review. Actions uses the
             # last value of a key, so verdict=ok below replaces it.
@@ -941,6 +961,16 @@ jobs:
           } > "$BODY_FILE"
           gh pr comment "$PR_NUM" --repo "$REPO" --body-file "$BODY_FILE"
           echo "::warning::No valid structured output. Posted a failure note with no verdict."
+
+      # Issue #89: the flow scripts read this step name through the jobs
+      # API to confirm a verdict comment. Each workflow that posts with
+      # GITHUB_TOKEN posts as github-actions[bot], but only this run sets
+      # the step names of this run. The values come from the head step and
+      # the Post review outputs, never from model text. Keep the name format
+      # the same as the name that run_confirms in the flow scripts builds.
+      - name: Verdict sha=${{ steps.head.outputs.sha }} blocking=${{ steps.post.outputs.blocking }} important=${{ steps.post.outputs.important }}
+        if: always() && steps.post.outputs.verdict == 'ok'
+        run: echo "The step name records the verdict for the flow scripts."
 
       - name: Gate
         id: gate
@@ -1574,6 +1604,8 @@ jobs:
           MATCH_RESULT: ${{ steps.match.outputs.result }}
           MATCH_PATH: ${{ steps.match.outputs.path }}
           CLAUDE_OUTCOME: ${{ steps.claude-review.outcome }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           BODY_FILE="$RUNNER_TEMP/review-body.md"
@@ -1624,11 +1656,16 @@ jobs:
               echo "verdict=none" >> "$GITHUB_OUTPUT"
               exit 1
             fi
+            if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]] || [[ ! "$RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+              echo "::error::The run ID or run attempt is not a number. Cannot write a verdict."
+              echo "verdict=none" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
             BLOCKING=$(printf '%s' "$STRUCTURED_OUTPUT" | jq '[.findings[] | select(.severity == "blocking")] | length')
             IMPORTANT=$(printf '%s' "$STRUCTURED_OUTPUT" | jq '[.findings[] | select(.severity == "important")] | length')
             printf '%s' "$STRUCTURED_OUTPUT" | jq -j "$RENDER_FILTER" > "$BODY_FILE"
-            printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s -->\n' \
-              "$HEAD_SHA" "$BLOCKING" "$IMPORTANT" >> "$BODY_FILE"
+            printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s run=%s attempt=%s -->\n' \
+              "$HEAD_SHA" "$BLOCKING" "$IMPORTANT" "$RUN_ID" "$RUN_ATTEMPT" >> "$BODY_FILE"
             echo "verdict=post_failed" >> "$GITHUB_OUTPUT"
             gh pr comment "$PR_NUM" --repo "$REPO" --body-file "$BODY_FILE"
             {
@@ -1704,6 +1741,16 @@ jobs:
           } > "$BODY_FILE"
           gh pr comment "$PR_NUM" --repo "$REPO" --body-file "$BODY_FILE"
           echo "::warning::No valid structured output. Posted a failure note with no verdict."
+
+      # Issue #89: the flow scripts read this step name through the jobs
+      # API to confirm a verdict comment. Each workflow that posts with
+      # GITHUB_TOKEN posts as github-actions[bot], but only this run sets
+      # the step names of this run. The values come from the head step and
+      # the Post review outputs, never from model text. Keep the name format
+      # the same as the name that run_confirms in the flow scripts builds.
+      - name: Verdict sha=${{ steps.head.outputs.sha }} blocking=${{ steps.post.outputs.blocking }} important=${{ steps.post.outputs.important }}
+        if: always() && steps.post.outputs.verdict == 'ok'
+        run: echo "The step name records the verdict for the flow scripts."
 
       - name: Gate
         id: gate
@@ -2319,6 +2366,8 @@ jobs:
           MATCH_RESULT: ${{ steps.match.outputs.result }}
           MATCH_PATH: ${{ steps.match.outputs.path }}
           CLAUDE_OUTCOME: ${{ steps.claude-review.outcome }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           BODY_FILE="$RUNNER_TEMP/review-body.md"
@@ -2369,11 +2418,16 @@ jobs:
               echo "verdict=none" >> "$GITHUB_OUTPUT"
               exit 1
             fi
+            if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]] || [[ ! "$RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+              echo "::error::The run ID or run attempt is not a number. Cannot write a verdict."
+              echo "verdict=none" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
             BLOCKING=$(printf '%s' "$STRUCTURED_OUTPUT" | jq '[.findings[] | select(.severity == "blocking")] | length')
             IMPORTANT=$(printf '%s' "$STRUCTURED_OUTPUT" | jq '[.findings[] | select(.severity == "important")] | length')
             printf '%s' "$STRUCTURED_OUTPUT" | jq -j "$RENDER_FILTER" > "$BODY_FILE"
-            printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s -->\n' \
-              "$HEAD_SHA" "$BLOCKING" "$IMPORTANT" >> "$BODY_FILE"
+            printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s run=%s attempt=%s -->\n' \
+              "$HEAD_SHA" "$BLOCKING" "$IMPORTANT" "$RUN_ID" "$RUN_ATTEMPT" >> "$BODY_FILE"
             echo "verdict=post_failed" >> "$GITHUB_OUTPUT"
             gh pr comment "$PR_NUM" --repo "$REPO" --body-file "$BODY_FILE"
             {
@@ -2449,6 +2503,16 @@ jobs:
           } > "$BODY_FILE"
           gh pr comment "$PR_NUM" --repo "$REPO" --body-file "$BODY_FILE"
           echo "::warning::No valid structured output. Posted a failure note with no verdict."
+
+      # Issue #89: the flow scripts read this step name through the jobs
+      # API to confirm a verdict comment. Each workflow that posts with
+      # GITHUB_TOKEN posts as github-actions[bot], but only this run sets
+      # the step names of this run. The values come from the head step and
+      # the Post review outputs, never from model text. Keep the name format
+      # the same as the name that run_confirms in the flow scripts builds.
+      - name: Verdict sha=${{ steps.head.outputs.sha }} blocking=${{ steps.post.outputs.blocking }} important=${{ steps.post.outputs.important }}
+        if: always() && steps.post.outputs.verdict == 'ok'
+        run: echo "The step name records the verdict for the flow scripts."
 
       - name: Gate
         id: gate

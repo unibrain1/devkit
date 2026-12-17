@@ -8,14 +8,21 @@
 # The workflow step "Post review" posts the review as github-actions[bot].
 # The last line of that comment is a hidden verdict line:
 #
-#   <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> -->
+#   <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> run=<run ID> attempt=<n> -->
 #
 # A comment counts only when all of these are true:
-#   - The author is github-actions[bot]. Only a workflow run that holds the
-#     GITHUB_TOKEN of this repo posts as that account, and that needs write
-#     access to the repo. A fork PR gets a read-only token, so it cannot post.
+#   - The author is github-actions[bot]. A fork PR gets a read-only token, so
+#     it cannot post. But each workflow of this repo that posts with
+#     GITHUB_TOKEN also posts as that account, so the author alone is not
+#     proof (issue #89).
 #   - The last line of the body is a verdict line with the exact format.
 #   - The SHA in the verdict is the current head commit of the PR.
+#   - The run attempt that the line names is a run of
+#     .github/workflows/claude-code-review.yml, and its step
+#     "Verdict sha=<sha> blocking=<n> important=<n>" ran with the same values.
+#     A line that its run does not confirm gets one stderr line.
+# A line with no run= and attempt= (a review workflow older than v1.8.1)
+# does not count.
 # A verdict for an older commit reviewed old code, so it does not count.
 # Text after the verdict line makes the comment not count. A human comment,
 # a claude[bot] reply, or an old-format review (no verdict line) does not
@@ -52,13 +59,93 @@ fi
 # workflow writes the verdict line. When one copy changes, change all of them.
 #
 # Explicit characters, not ranges: a range such as a-f can follow the locale.
-VERDICT_RE='^<!-- claude-review-verdict sha=([0123456789abcdef]{40}) blocking=([0123456789]+) important=([0123456789]+) -->$'
+VERDICT_RE='^<!-- claude-review-verdict sha=([0123456789abcdef]{40}) blocking=([0123456789]+) important=([0123456789]+) run=([0123456789]+) attempt=([0123456789]+) -->$'
 
-# Prints one line per verdict for the PR head commit, oldest first:
+# Issue #89: each workflow that posts with GITHUB_TOKEN posts as
+# github-actions[bot], and some of them post text that a PR author controls.
+# So the author of a comment does not prove that the review wrote it. The
+# verdict line names its run attempt. Only the review workflow sets the step
+# names of its runs, and the "Verdict" step has the counts in its name. A
+# verdict counts only when that run attempt is a run of the caller workflow,
+# with code from this repo (not a fork), and its Verdict step ran with the
+# same SHA and counts. The comment must also be posted while the run attempt
+# runs. Without this, anyone who can post as github-actions[bot] could copy
+# the last line of an old clean review into a new comment and hide a newer
+# review that found blocking items. The path must match exactly. On
+# 2026-12-17, the API gave the plain path for each pull_request and
+# issue_comment run of the caller in four repos. A path with a ref suffix
+# on another event does not confirm.
+CALLER_WORKFLOW='.github/workflows/claude-code-review.yml'
+
+# Each verdict that this script checked against its run, one
+# "<run>:<attempt>:<sha>:<blocking>:<important>:<time>:<result>" line each.
+# Two comments with the same verdict and time cost the API calls only once.
+# The cache lives for one call of head_verdicts, so a poll starts it again.
+CONFIRM_CACHE=""
+
+# This function and CALLER_WORKFLOW are copies, like VERDICT_RE. When one copy
+# changes, change all three scripts.
+# run_confirms <run> <attempt> <sha> <blocking> <important> <comment time>
+# Returns 0 = the run attempt confirms the verdict, 1 = it does not,
+# 2 = a gh call failed. A run that does not exist (HTTP 404), or a run number
+# that GitHub rejects (HTTP 400 or 422), does not confirm. It is not a
+# failure, so a forged run number cannot stop a check.
+run_confirms() {
+  local run="$1" attempt="$2" want="Verdict sha=$3 blocking=$4 important=$5" posted="$6"
+  local key="${1}:${2}:${3}:${4}:${5}:${6}" line errfile run_info path head_repo names result=1
+  local status started updated
+  # The time compare below must use byte order, not the order of the locale.
+  local LC_COLLATE=C
+  while IFS= read -r line; do
+    if [ "${line%:*}" = "$key" ]; then
+      return "${line##*:}"
+    fi
+  done <<< "$CONFIRM_CACHE"
+  errfile=$(mktemp) || return 2
+  if ! run_info=$(gh api "repos/${REPO}/actions/runs/${run}/attempts/${attempt}" \
+      --jq '[(.path // ""), (.head_repository.full_name // ""), (.status // ""), (.run_started_at // ""), (.updated_at // "")] | @tsv' 2> "$errfile"); then
+    if grep -Eq '\(HTTP (400|404|422)\)' "$errfile"; then
+      rm -f "$errfile"
+      CONFIRM_CACHE+="${key}:1"$'\n'
+      return 1
+    fi
+    cat "$errfile" >&2
+    rm -f "$errfile"
+    echo "Could not read run ${run} attempt ${attempt}." >&2
+    return 2
+  fi
+  rm -f "$errfile"
+  IFS=$'\t' read -r path head_repo status started updated <<< "$run_info"
+  # The times are UTC timestamps in one format, so a string compare orders
+  # them. A run that is still going has no end time to compare yet. A field
+  # that is empty makes the compare fail, so the verdict does not confirm.
+  if [ "$path" = "$CALLER_WORKFLOW" ] && [ "$head_repo" = "$REPO" ] \
+      && [ -n "$posted" ] && [ -n "$started" ] && [[ ! "$posted" < "$started" ]] \
+      && { [ "$status" != "completed" ] || [[ ! "$posted" > "$updated" ]]; }; then
+    if ! names=$(gh api "repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs" --paginate \
+        --jq '.jobs[] | (.steps // [])[] | select(.conclusion == "success") | .name'); then
+      echo "Could not read the jobs of run ${run} attempt ${attempt}." >&2
+      return 2
+    fi
+    while IFS= read -r line; do
+      if [ "$line" = "$want" ]; then
+        result=0
+        break
+      fi
+    done <<< "$names"
+  fi
+  CONFIRM_CACHE+="${key}:${result}"$'\n'
+  return "$result"
+}
+
+# Prints one line per confirmed verdict for the PR head commit, oldest first:
 # created_at, comment ID, blocking count, important count (tab-separated).
+# A verdict line that its run does not confirm does not count, and stderr
+# gets one line for it.
 # Returns 1 when a gh call fails or the head SHA is not valid.
 head_verdicts() {
-  local pr="$1" head_sha records created id last_line found=""
+  local pr="$1" head_sha records created id last_line found="" rc
+  local sha blocking important run attempt
   if ! head_sha=$(gh pr view "$pr" --repo "$REPO" --json headRefOid -q .headRefOid); then
     echo "Could not read the head commit of PR #${pr}." >&2
     return 1
@@ -81,8 +168,26 @@ head_verdicts() {
   fi
   while IFS=$'\t' read -r created id last_line; do
     [[ $last_line =~ $VERDICT_RE ]] || continue
-    [ "${BASH_REMATCH[1]}" = "$head_sha" ] || continue
-    found+="${created}"$'\t'"${id}"$'\t'"${BASH_REMATCH[2]}"$'\t'"${BASH_REMATCH[3]}"$'\n'
+    sha="${BASH_REMATCH[1]}"
+    blocking="${BASH_REMATCH[2]}"
+    important="${BASH_REMATCH[3]}"
+    run="${BASH_REMATCH[4]}"
+    attempt="${BASH_REMATCH[5]}"
+    [ "$sha" = "$head_sha" ] || continue
+    # The if form keeps set -e from stopping on a "does not confirm" return.
+    if run_confirms "$run" "$attempt" "$sha" "$blocking" "$important" "$created"; then
+      rc=0
+    else
+      rc=$?
+    fi
+    if [ "$rc" -eq 2 ]; then
+      return 1
+    fi
+    if [ "$rc" -ne 0 ]; then
+      echo "Skipped verdict comment ${id}: run ${run} attempt ${attempt} does not confirm it." >&2
+      continue
+    fi
+    found+="${created}"$'\t'"${id}"$'\t'"${blocking}"$'\t'"${important}"$'\n'
   done <<< "$records"
   if [ -n "$found" ]; then
     printf '%s' "$found" | LC_ALL=C sort -t $'\t' -k1,1 -k2,2n

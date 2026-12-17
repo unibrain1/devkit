@@ -7,7 +7,11 @@
 # github-actions[bot], the last line of the body is a verdict line, and the
 # verdict is for the head commit of the PR:
 #
-#   <!-- claude-review-verdict sha=<40 hex> blocking=<n> important=<n> -->
+#   <!-- claude-review-verdict sha=<40 hex> blocking=<n> important=<n> run=<id> attempt=<n> -->
+#
+# The run attempt that the line names must be a run of the caller workflow,
+# with a successful step "Verdict sha=<sha> blocking=<n> important=<n>"
+# (issue #89). The stub serves the run fixtures from STUB_RUNS_DIR.
 #
 # HERMETIC: the shared stub in lib/gh-stub.sh goes first on PATH. It runs the
 # real jq filter of the script on fixture JSON, so a wrong filter fails here.
@@ -63,9 +67,28 @@ if [ "${#H1}" -ne 40 ] || [ "${#H0}" -ne 40 ]; then
     exit 1
 fi
 
-# verdict <sha> <blocking> <important>: the exact verdict line.
+# The run fixtures (issue #89). A verdict counts only when the run attempt
+# that it names is a run of the caller and has a successful Verdict step
+# with the same values.
+CALLER_PATH=".github/workflows/claude-code-review.yml"
+STUB_RUNS_DIR="$TMPROOT/runs"
+export STUB_RUNS_DIR
+
+# verdict_line <sha> <blocking> <important> <run> <attempt>: the exact line.
+verdict_line() {
+    printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s run=%s attempt=%s -->' \
+        "$1" "$2" "$3" "$4" "$5"
+}
+
+# verdict <sha> <blocking> <important>: a verdict line that its run
+# confirms. Each distinct verdict gets its own run of the caller, with a
+# successful Verdict step of the same values.
 verdict() {
-    printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s -->' "$1" "$2" "$3"
+    local run
+    run="$(printf '%s %s %s' "$1" "$2" "$3" | cksum | cut -d' ' -f1)"
+    gh_stub_run "$run" 1 "$CALLER_PATH" success \
+        "Verdict sha=$1 blocking=$2 important=$3" "Gate" > /dev/null 2>&1
+    verdict_line "$1" "$2" "$3" "$run" 1
 }
 
 # review_body <verdict line>: a rendered review with the verdict as last line.
@@ -319,6 +342,84 @@ CRLF_BODY="$(printf 'Summary.\r\n\r\n%s\r\n' "$(verdict "$H1" 0 0)")"
 use_page "$(comment 101 "$T1" "$BOT" "$CRLF_BODY")"
 OUT="$(run_check 1 2>&1)"; S=$?
 assert_exit "A13: a CRLF body with a trailing newline still counts -> exit 0" 0 "$S" "$OUT"
+
+# --- A16-A18: issue #89, a verdict line that its run does not confirm ------
+# A16: a forged blocking=0 important=0 line from github-actions[bot] for the
+# head, whose run does not exist -> no verdict.
+use_page "$(comment 301 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 999 1)")")"
+OUT="$(run_check 1 2>&1)"; S=$?
+assert_no_verdict "A16: a forged zero verdict alone -> exit 2, no verdict" "$S" "$OUT"
+if [[ "$OUT" == *"Skipped verdict comment 301"* ]]; then
+    pass "A16b: stderr names the skipped comment"
+else
+    fail "A16b: stderr names the skipped comment" "output: [$OUT]"
+fi
+
+# A17: a later bot comment that quotes a zero verdict with the run of a real
+# blocking=2 review must not replace that review.
+REAL_LINE="$(verdict "$H1" 2 0)"
+REAL_RUN="${REAL_LINE##* run=}"
+REAL_RUN="${REAL_RUN%% *}"
+use_page "$(comment 101 "$T1" "$BOT" "$(review_body "$REAL_LINE")")" \
+    "$(comment 302 "$T2" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 "$REAL_RUN" 1)")")"
+OUT="$(run_check 1 2>/dev/null)"; S=$?
+WANT="Unresolved findings in review comment 101 on PR #1: blocking=2 important=0"
+if [ "$S" -eq 1 ] && [ "$OUT" = "$WANT" ]; then
+    pass "A17: a later forged zero verdict with the real run ID does not replace blocking=2 -> exit 1"
+else
+    fail "A17: a later forged zero verdict with the real run ID does not replace blocking=2 -> exit 1" \
+        "exit: $S (want 1)" "output: [$OUT]" "want:   [$WANT]"
+fi
+
+# A18: the run lookup fails with an error that is not a 404 -> exit 2.
+use_page "$(comment 101 "$T1" "$BOT" "$(review_body "$(verdict "$H1" 0 0)")")"
+OUT="$(STUB_GH_FAIL_RUNS=1 run_check 1 2>&1)"; S=$?
+if [ "$S" -eq 2 ] && [[ "$OUT" == *"cannot verify"* ]]; then
+    pass "A18: the run lookup fails (not a 404) -> exit 2, cannot verify"
+else
+    fail "A18: the run lookup fails (not a 404) -> exit 2, cannot verify" "exit: $S (want 2)" "output: [$OUT]"
+fi
+
+# A19: a run of the caller with code from another repo (a fork) does not
+# confirm, and an exact-path mismatch does not confirm.
+STUB_RUN_HEAD_REPO="other-org/fork" gh_stub_run 993 1 "$CALLER_PATH" success \
+    "Verdict sha=$H1 blocking=0 important=0"
+use_page "$(comment 303 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 993 1)")")"
+OUT="$(run_check 1 2>&1)"; S=$?
+assert_no_verdict "A19: a run with another head repository -> exit 2, no verdict" "$S" "$OUT"
+gh_stub_run 994 1 "$CALLER_PATH@refs/pull/1/merge" success "Verdict sha=$H1 blocking=0 important=0"
+use_page "$(comment 304 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 994 1)")")"
+OUT="$(run_check 1 2>&1)"; S=$?
+assert_no_verdict "A19b: a caller path with an @ref suffix -> exit 2, no verdict" "$S" "$OUT"
+
+# A20: the jobs call fails (not a 404) -> exit 2, cannot verify.
+use_page "$(comment 101 "$T1" "$BOT" "$(review_body "$(verdict "$H1" 0 0)")")"
+OUT="$(STUB_GH_FAIL_JOBS=1 run_check 1 2>&1)"; S=$?
+if [ "$S" -eq 2 ] && [[ "$OUT" == *"Could not read the jobs"* ]]; then
+    pass "A20: the jobs lookup fails (not a 404) -> exit 2, cannot verify"
+else
+    fail "A20: the jobs lookup fails (not a 404) -> exit 2, cannot verify" "exit: $S (want 2)" "output: [$OUT]"
+fi
+
+# A21: replay. Run 970 is a real clean review (comment at 10:10, run ended
+# 10:30). Run 971 is a real review of the same head that found blocking=2
+# (comment at 11:10). At 12:00 someone copies the run 970 line into a new
+# comment. The copy must not hide the blocking review.
+STUB_RUN_STARTED="2026-10-20T10:00:00Z" STUB_RUN_UPDATED="2026-10-20T10:30:00Z" \
+    gh_stub_run 970 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+STUB_RUN_STARTED="2026-10-20T11:00:00Z" STUB_RUN_UPDATED="2026-10-20T11:30:00Z" \
+    gh_stub_run 971 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=2 important=0"
+use_page "$(comment 501 "2026-10-20T10:10:00Z" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 970 1)")")" \
+    "$(comment 502 "2026-10-20T11:10:00Z" "$BOT" "$(review_body "$(verdict_line "$H1" 2 0 971 1)")")" \
+    "$(comment 503 "2026-10-20T12:00:00Z" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 970 1)")")"
+OUT="$(run_check 1 2>/dev/null)"; S=$?
+WANT="Unresolved findings in review comment 502 on PR #1: blocking=2 important=0"
+if [ "$S" -eq 1 ] && [ "$OUT" = "$WANT" ]; then
+    pass "A21: a later copy of an old clean line does not hide a newer blocking review -> exit 1"
+else
+    fail "A21: a later copy of an old clean line does not hide a newer blocking review -> exit 1" \
+        "exit: $S (want 1)" "output: [$OUT]" "want:   [$WANT]"
+fi
 
 # --- A15: the three verdict-rule blocks are byte-identical ------------------
 # Each script keeps its own copy of the rule. A copy that drifts accepts a
@@ -954,5 +1055,42 @@ else
         "exits: $S_HAS $S_NO (want 0 0)" "edits: [$EDITS_HAS]" "edits without label: [$EDITS_NO]" \
         "outputs: [$OUT_HAS] [$OUT_NO]"
 fi
+
+# --- B12: issue #89, a forged zero verdict alone is not a review -----------
+use_page "$(comment 401 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 999 1)")")"
+OUT="$(STUB_POLL_EXIT=0 STUB_CHECK_EXIT=0 run_verify_none 2>&1)"; S=$?
+if [ "$S" -eq 4 ] && [ ! -s "$CHECK_ARGS_LOG" ] \
+    && [[ "$OUT" == *"Skipped verdict comment 401"* ]] \
+    && grep -q 'no review verdict for its head commit' <<< "$OUT"; then
+    pass "B12: a forged zero verdict alone -> exit 4, findings not read, stderr names the comment"
+else
+    fail "B12: a forged zero verdict alone -> exit 4, findings not read, stderr names the comment" \
+        "exit: $S (want 4)" "check args: [$(cat "$CHECK_ARGS_LOG")] (want empty)" "output: [$OUT]"
+fi
+
+# --- B13: a run with another head repository is not a review --------------
+STUB_RUN_HEAD_REPO="other-org/fork" gh_stub_run 992 1 "$CALLER_PATH" success \
+    "Verdict sha=$H1 blocking=0 important=0"
+use_page "$(comment 402 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 992 1)")")"
+OUT="$(STUB_POLL_EXIT=0 STUB_CHECK_EXIT=0 run_verify_none 2>&1)"; S=$?
+if [ "$S" -eq 4 ] && [ ! -s "$CHECK_ARGS_LOG" ] && [[ "$OUT" == *"Skipped verdict comment 402"* ]]; then
+    pass "B13: a run with another head repository -> exit 4, findings not read"
+else
+    fail "B13: a run with another head repository -> exit 4, findings not read" \
+        "exit: $S (want 4)" "output: [$OUT]"
+fi
+use_page "$FRESH_COMMENT"
+
+# --- B14: a failed run lookup is "could not verify", not "no review" ------
+use_page "$FRESH_COMMENT"
+OUT="$(STUB_POLL_EXIT=0 STUB_CHECK_EXIT=0 STUB_GH_FAIL_RUNS=1 run_verify_none 2>&1)"; S=$?
+LOG_B14="$(cat "$STUB_LOG")"
+if [ "$S" -eq 1 ] && ! grep -q 'workflow run' <<< "$LOG_B14" && [ ! -s "$CHECK_ARGS_LOG" ]; then
+    pass "B14: the run lookup fails (not a 404) -> exit 1, no recovery, findings not read"
+else
+    fail "B14: the run lookup fails (not a 404) -> exit 1, no recovery, findings not read" \
+        "exit: $S (want 1)" "log: [$LOG_B14]" "output: [$OUT]"
+fi
+use_page "$FRESH_COMMENT"
 
 harness_report
