@@ -389,7 +389,7 @@ flowchart LR
 </ul>
 
 <h3>Milestone limit rule</h3>
-<p><code>/flow:start-milestone</code> counts the milestones in progress. A milestone is in progress when its <code>milestone/*</code> branch exists on <code>origin</code>. The command stops if a private repo already has 1 such branch, or a public repo already has 2.</p>
+<p><code>/flow:start-milestone</code> counts the milestones in progress. A milestone is in progress when its <code>milestone/*</code> branch exists on <code>origin</code>. The command stops if a private repo already has 1 such branch, or a public repo already has 2. An open milestone with no branch does not count. Before the command makes the branch, it asks when a lower open milestone has no branch.</p>
 <ul>
   <li><strong>Count branches, not GitHub milestones.</strong> An open GitHub milestone is a plan. Registry has 13 open milestones (v2.31 to v2.43) and MyGunLog has 2, but neither repo has a <code>milestone/*</code> branch. A count of GitHub milestones would block both repos.</li>
   <li><strong>How to count.</strong> <code>git ls-remote --heads origin 'milestone/*'</code>. A script in <code>flow/bin/</code> runs it, so all commands use the same count.</li>
