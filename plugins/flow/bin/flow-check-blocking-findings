@@ -47,9 +47,10 @@
 #   1 = at least one unresolved Blocking finding (or Important finding, with
 #       --include-important). The script prints the counts to stdout.
 #   2 = cannot verify: no review comment with a verdict for the head commit
-#       was found, a gh call failed (auth, network, rate limit, or a 404 on the
-#       PR or the jobs list), the head
-#       SHA is not valid, or the arguments are not valid.
+#       was found, a gh call failed (auth, network, rate limit, or a 404 on
+#       the PR or the jobs list), the head SHA is not valid, or the arguments
+#       are not valid. A 404 on the run itself is not an error: the verdict
+#       does not confirm.
 #       Never treat exit 2 as clean. It means the check did not run.
 #       This includes the case where flow-repo cannot resolve the repo.
 
@@ -108,10 +109,8 @@ VERDICT_RE='^<!-- claude-review-verdict sha=([0123456789abcdef]{40}) blocking=([
 # same SHA and counts. The comment must also be posted while the run attempt
 # runs. Without this, anyone who can post as github-actions[bot] could copy
 # the last line of an old clean review into a new comment and hide a newer
-# review that found blocking items. The path must match exactly. On
-# 2026-12-17, the API gave the plain path for each pull_request and
-# issue_comment run of the caller in four repos. A path with a ref suffix
-# on another event does not confirm.
+# review that found blocking items. The path must match exactly. A path
+# with a ref suffix does not confirm.
 CALLER_WORKFLOW='.github/workflows/claude-code-review.yml'
 
 # Each verdict that this script checked against its run, one
@@ -132,7 +131,8 @@ run_confirms() {
   local key="${1}:${2}:${3}:${4}:${5}:${6}" line errfile run_info path head_repo names result=1
   local status started updated
   # The time compare below must use byte order, not the order of the locale.
-  local LC_COLLATE=C
+  # LC_ALL overrides LC_COLLATE, so set LC_ALL.
+  local LC_ALL=C
   while IFS= read -r line; do
     if [ "${line%:*}" = "$key" ]; then
       return "${line##*:}"
@@ -140,7 +140,7 @@ run_confirms() {
   done <<< "$CONFIRM_CACHE"
   errfile=$(mktemp) || return 2
   if ! run_info=$(gh api "repos/${REPO}/actions/runs/${run}/attempts/${attempt}" \
-      --jq '[(.path // ""), (.head_repository.full_name // ""), (.status // ""), (.run_started_at // ""), (.updated_at // "")] | @tsv' 2> "$errfile"); then
+      --jq '[(.path // ""), (.head_repository.full_name // ""), (.status // ""), (.run_started_at // ""), (.updated_at // "")] | join("|")' 2> "$errfile"); then
     if grep -Eq '\(HTTP (400|404|422)\)' "$errfile"; then
       rm -f "$errfile"
       CONFIRM_CACHE+="${key}:1"$'\n'
@@ -152,7 +152,9 @@ run_confirms() {
     return 2
   fi
   rm -f "$errfile"
-  IFS=$'\t' read -r path head_repo status started updated <<< "$run_info"
+  # The separator is "|", not a tab. A tab is IFS whitespace, so `read` would
+  # join two tabs and shift the later fields when one field is empty.
+  IFS='|' read -r path head_repo status started updated <<< "$run_info"
   # The times are UTC timestamps in one format, so a string compare orders
   # them. A run that is still going has no end time to compare yet. A field
   # that is empty makes the compare fail, so the verdict does not confirm.

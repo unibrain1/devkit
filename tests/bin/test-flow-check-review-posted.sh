@@ -425,4 +425,13 @@ else
     fail "C23: two identical forged comments cost one run lookup" "calls: $CALLS (want 1)"
 fi
 
+# C24: a comment with an empty time does not count, also when the run is
+# still going. The comment time orders the verdicts, so it must be present.
+STUB_RUN_STATUS=in_progress gh_stub_run 977 1 "$CALLER_PATH" success \
+    "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c24.json" \
+    "$(comment 216 "" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 977 1)")")"
+run_count "$TMPROOT/c24.json"; S=$?
+assert_count "C24: a comment with an empty time -> prints 0" 0
+
 harness_report

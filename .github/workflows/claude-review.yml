@@ -89,8 +89,8 @@ name: Claude Code Review
 #   run must be the caller .github/workflows/claude-code-review.yml, with
 #   code from this repo, and its "Verdict sha=<sha> blocking=<n>
 #   important=<n>" step must have run with the same values. The comment must
-#   be posted while that run attempt runs, so a copy of an old line does not
-#   count. Another workflow cannot set that step name. A PR that edits the
+#   be posted between the start of that run attempt and its last update, so a
+#   copy of an old line does not count. Another workflow cannot set that step name. A PR that edits the
 #   caller (or, in devkit, this file) can, so a person reviews such a PR.
 #   Keep this format: a change here must also change those scripts.
 #

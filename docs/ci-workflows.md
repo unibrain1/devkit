@@ -375,7 +375,7 @@ review.
 The CI Gate reads the counts from the Post review step outputs. It reads no
 comment. The local flow scripts `flow-check-review-posted`,
 `flow-check-blocking-findings`, and `flow-verify-ci-review` read the
-verdict from two places, and check one more fact (issue #89):
+verdict from the PR comment and from its run attempt, and check the comment time (issue #89):
 
 1. The PR comment. The author must be `github-actions[bot]`. The last line
    of the body must be the verdict line for the PR head SHA:
@@ -401,9 +401,10 @@ verdict from two places, and check one more fact (issue #89):
    jobs of the run attempt. One step must have the conclusion `success` and
    the name `Verdict sha=<sha> blocking=<n> important=<n>`, with the same
    values as the comment.
-3. The time. The comment must be created after the run attempt started. For
-   a run attempt that has finished, the comment must also be created before
-   the run attempt ended. A later copy of an old verdict line then does not
+3. The time. The comment must be created at or after `run_started_at` of the
+   run attempt. For a run attempt that has finished (`status` is
+   `completed`), the comment must also be created at or before its
+   `updated_at`. A later copy of an old verdict line then does not
    count, also when the old run is real.
 
 Why the comment alone is not proof: each workflow that posts with
@@ -431,6 +432,16 @@ The rules of the scripts:
 - A line with no `run=` and `attempt=` does not count. This is the line of
   a review workflow older than v1.8.1. A caller that pins an older devkit
   must bump its pin. Until then, the flow scripts find no review.
+
+Two limits that stay (the second has issue #264):
+
+- A comment posted while the real run attempt is still going passes the time
+  check. Such a comment can only carry the counts of that run, so it does
+  not hide a finding.
+- When a head SHA has two real reviews, and the newer comment is not
+  confirmed yet, the script reads the older confirmed verdict. This happens
+  in the seconds between Post review and the Verdict step, or for good if
+  the runner stops in between.
 
 The trust boundary: a PR that edits the caller workflow (or, in devkit,
 `claude-review.yml`) runs its own copy of the workflow. That copy can write
