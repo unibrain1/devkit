@@ -241,8 +241,9 @@ AskUserQuestion, as the `flow:workflow` skill, `references/review.md`,
 "Decision rounds", says. The question is "Approve all sections, except …?".
 Its text is a numbered list, one section on each line, with a blank line
 between sections. Each line gives the section name and its row count. The
-other actions are `Adjust` and `Reject`. The options are
-`Approve all (Recommended)` and `Approve, except`. With `Approve, except`,
+other actions are `Adjust` and `Reject`. Without a planned-milestone row,
+the options are `Approve all (Recommended)` and `Approve, except`. With
+`Approve, except`,
 the user types each exception in the note or in `Other`, for example
 "all except #2: Reject" or "#1: Adjust, keep #123 open". If the answer has
 no exception text, ask for it as plain text. Leave out an empty section.

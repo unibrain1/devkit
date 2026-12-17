@@ -78,6 +78,7 @@ check_groom() {
     grep -qF '`Approve all, except the new milestone (Recommended)`' "$f" \
         || echo "the recommended answer creates the new milestone"
     grep -qF 'skip the new-milestone call below' "$f" || echo "Step 5 does not skip the new milestone"
+    grep -qF 'Without a planned-milestone row,' "$f" || echo "the default options apply with a planned-milestone row"
 }
 
 # expect <label> <check-fn> <file> <want: ok|bad>
@@ -131,6 +132,8 @@ expect "control: groom-backlog.md that recommends the new milestone fails" check
     "$(mutate groom-approve groom-backlog.md 's/except the new milestone (Recommended)/except nothing/')" bad
 expect "control: groom-backlog.md whose Step 5 always creates the milestone fails" check_groom \
     "$(mutate groom-step5 groom-backlog.md 's/skip the new-milestone call below/go on/')" bad
+expect "control: groom-backlog.md with unconditional default options fails" check_groom \
+    "$(mutate groom-default groom-backlog.md 's/Without a planned-milestone row,/Always,/')" bad
 
 rm -rf "$TMPROOT"
 harness_report
