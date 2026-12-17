@@ -35,10 +35,10 @@ other exceptions. Else git does not see the file.
 
 | Key | Need | Value | If absent | Use |
 | --- | --- | --- | --- | --- |
+| `family` | Optional | One of `static-site-cloudflare`, `static-site-host`, `web-app`, `container-ghcr`, `ios-app`, or `other` | No effect | The repo family of the repo. See [families.md](families.md). It lets a person or a report compare the repos of one family. |
 | `test` | Necessary | A command | Stop | The command that runs the tests. |
 | `test_quick` | Optional | A command | Use `test` | A faster test set for work in progress. Commands use it during an issue. |
 | `lint` | Necessary | A command | Stop | The command that runs the linter or static analysis. |
-| `format` | Optional | A command | No effect. No command reads it yet | The command that formats the code. |
 | `verify` | Optional | A command | Skip the step. `review-pr` runs `test` and `lint` instead | The full verification command before a review or release. |
 | `deploy` | Optional | Free text | The command asks the user | A pointer to the deploy document or command. A person or an agent reads it. No script reads it. |
 | `deploy_on` | Optional | One of `merge`, `image`, or `push` | The Repo Pulse board treats the repo as `merge` and logs a warning | How a merge reaches production. `merge`: CI deploys when `main` changes. `image`: CI builds a container image, and the host runs it after a pull. `push`: a person pushes to a test remote, then to a prod remote, and the GitHub release state shows each step. `flow-project-check` refuses any other value. See [board-contract.md](board-contract.md). |
@@ -53,7 +53,6 @@ other exceptions. Else git does not see the file.
 | `milestone_checks` | Optional | A command. It can contain `{version}` | Skip the step | A command that `finish-milestone` runs before the milestone PR, and `review-milestone` runs again. `{version}` is the milestone version. |
 | `release_checks` | Optional | A command. It can contain `{version}` | Skip the step | A command that `release-milestone` runs before the merge. `{version}` is the milestone version. |
 | `required_checks` | Optional | A list of check names, separated by commas | Skip the step | The CI checks that must pass before `ship-issue` and `release-milestone` merge a PR. Write each name as `gh pr checks --json name` prints it, for example `Test & Coverage, secrets-scan / trufflehog`. Spaces around a name have no effect. A name can contain spaces, `&`, and `/`, but not a comma. A check that is missing, skipped, pending, failed, or cancelled stops the merge. Use this key when GitHub does not require the checks, for example in a private repo on GitHub Free. `flow-check-required-checks` reads it. `flow-release-milestone` also waits for these checks on the head that it pushes. In that wait, a skipped check counts as passed, and a check that does not run stays pending until the time limit. So do not list a check whose workflow has a `paths` filter that excludes the release notes. |
-| `vault` | Optional, v1.1 | A path | No effect. No command reads it yet | The hub note path in the Baalda vault. |
 
 ## `flow-run-key`
 

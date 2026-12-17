@@ -5,6 +5,7 @@ session. Each fact is one line: a dash, the key, a colon, and the value in
 backticks. The keys are in
 <https://github.com/unibrain1/devkit/blob/main/docs/project-md.md>.
 
+- family: `ios-app`
 - test: `{{test}}`
 - lint: `swiftlint lint --strict`
 - plans: `docs/plans`

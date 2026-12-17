@@ -327,7 +327,6 @@ flowchart LR
 - test: `docker compose exec -u www-data app composer test:full`
 - test_quick: `docker compose exec -u www-data app composer test:quick`
 - lint: `composer phpstan`
-- format: `composer cs:fix`
 - verify: `scripts/run-verification-suite.sh`
 - deploy: see `docs/development/DEPLOYMENT.md`
 - standards: `docs/development/CODING_STANDARDS.md`
@@ -339,7 +338,7 @@ flowchart LR
 - issue_checks: `scripts/check-baseline-hygiene.sh`
 - milestone_checks: `scripts/check-deploy-sheet-fresh.sh {version}`
 - release_checks: `scripts/check-deploy-sheet-fresh.sh {version}`
-- vault: `Projects/Elan Registry/Elan Registry.md`</code></pre>
+</code></pre>
 <div class="tbl">
 <table>
   <tr><th>Key</th><th>Need</th><th>Use</th></tr>
