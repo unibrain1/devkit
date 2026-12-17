@@ -234,7 +234,7 @@ printf '%s' "$RAW" | jq -c '
   def verdict: ((.body // "") | gsub("\r"; "")
     | (if endswith("\n") then .[:-1] else . end)
     | split("\n") | (last // ""))
-    | test("^<!-- claude-review-verdict sha=[0123456789abcdef]{40} blocking=[0123456789]+ important=[0123456789]+ -->$");
+    | test("^<!-- claude-review-verdict sha=[0123456789abcdef]{40} blocking=[0123456789]+ important=[0123456789]+ run=[0123456789]+ attempt=[0123456789]+ -->$");
   def role: if person then "person"
     elif .author.login == "github-actions" and verdict then "earlier-review"
     else null end;
@@ -253,12 +253,14 @@ the other comments. A kept comment has one of these roles:
   last line of the body is a verdict line:
 
   ```text
-  <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> -->
+  <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> run=<run ID> attempt=<n> -->
   ```
 
   The match removes each CR and one trailing newline, then reads the last
   line. It is the same rule as `VERDICT_RE` in `flow-check-review-posted`,
-  `flow-check-blocking-findings`, and `flow-verify-ci-review`.
+  `flow-check-blocking-findings`, and `flow-verify-ci-review`. The filter
+  checks only the shape of the line. The flow scripts also check the run
+  (see "Where the flow scripts read the verdict").
 
 The `earlier-review` role does not prove that the comment is a real review:
 
@@ -367,6 +369,125 @@ folder, its parent folder, or `HOME`. A run of the fetch step uses a
 each job, the `PR_NUM` line of the fetch step must equal the `PR_NUM` line
 of Post review. Then the model reads the comments of the PR that gets the
 review.
+
+### Where the flow scripts read the verdict
+
+The CI Gate reads the counts from the Post review step outputs. It reads no
+comment. The local flow scripts `flow-check-review-posted`,
+`flow-check-blocking-findings`, and `flow-verify-ci-review` read the
+verdict from the PR comment and from its run attempt, and check the comment time (issue #89):
+
+1. The PR comment. The author must be `github-actions[bot]`. The last line
+   of the body must be the verdict line for the PR head SHA:
+
+   ```text
+   <!-- claude-review-verdict sha=<head SHA> blocking=<n> important=<n> run=<run ID> attempt=<n> -->
+   ```
+
+2. The run attempt that the line names. Post review gets `github.run_id`
+   and `github.run_attempt` through `env`. After Post review, each review
+   job has this step, which runs only when the comment posted
+   (`steps.post.outputs.verdict == 'ok'`):
+
+   ```text
+   Verdict sha=<sha> blocking=<n> important=<n>
+   ```
+
+   The script reads the run attempt
+   (`gh api repos/<repo>/actions/runs/<run>/attempts/<n>`). Its `path` must
+   be exactly `.github/workflows/claude-code-review.yml`, and its
+   `head_repository.full_name` must be the repo itself, not a fork. Then the
+   script reads the
+   jobs of the run attempt. One step must have the conclusion `success` and
+   the name `Verdict sha=<sha> blocking=<n> important=<n>`, with the same
+   values as the comment.
+3. The time. The comment must be created at or after `run_started_at` of the
+   run attempt. For a run attempt that has finished (`status` is
+   `completed`), the comment must also be created at or before its
+   `updated_at`. A later copy of an old verdict line then does not
+   count, also when the old run is real.
+
+Why the comment alone is not proof: each workflow that posts with
+`GITHUB_TOKEN` posts as `github-actions[bot]`. An example is `claude.yml`,
+where the model reads PR content and can run `gh pr comment`. The head SHA
+is public, so anyone who controls such a comment can write a valid verdict
+line. Only the review workflow sets the step names of its own runs. The
+step name gets its values from the head step and the Post review outputs,
+never from model text.
+
+The rules of the scripts:
+
+- A verdict line that its run attempt does not confirm does not count. The
+  script prints one stderr line:
+  `Skipped verdict comment <id>: run <run> attempt <n> does not confirm it.`
+- A run that does not exist (HTTP 404), or a run number that GitHub rejects
+  (HTTP 400 or 422), does not confirm. It is not an error, so a forged run
+  number cannot stop a check. A 404 can also mean that the token cannot read
+  Actions (it needs `actions: read` on a private repo). The scripts then find
+  no review.
+- Another failed `gh api` call means "could not verify". Each script then
+  uses its own exit code for that case.
+- `flow-check-blocking-findings` uses the newest confirmed verdict. A later
+  forged line cannot replace a real verdict.
+- A line with no `run=` and `attempt=` does not count. This is the line of
+  a review workflow older than v1.8.1. A caller that pins an older devkit
+  must bump its pin. Until then, the flow scripts find no review.
+
+Two limits that stay (the second has issue #264):
+
+- A comment posted while the real run attempt is still going passes the time
+  check. Such a comment can only carry the counts of that run, so it does
+  not hide a finding.
+- When a head SHA has two real reviews, and the newer comment is not
+  confirmed yet, the script reads the older confirmed verdict. This happens
+  in the seconds between Post review and the Verdict step, or for good if
+  the runner stops in between.
+
+The trust boundary: a PR that edits the caller workflow (or, in devkit,
+`claude-review.yml`) runs its own copy of the workflow. That copy can write
+any step name. So a verdict from such a PR is not proof, and a person
+reviews the PR (the self-review limit). The caller file must be named
+`.github/workflows/claude-code-review.yml`. A repo with another name finds no
+review.
+
+`tests/workflows/test-review-verdict-step.sh` checks the workflow side.
+`tests/bin/test-flow-check-review-posted.sh` and
+`tests/bin/test-flow-check-blocking-findings.sh` check the scripts with
+run fixtures.
+
+### Roll out a change that couples the workflow and the scripts
+
+The flow scripts ship in the `flow` plugin. Each repo gets them when
+`/flow:release-milestone` moves `stable`. The review workflow does not move
+with the plugin, because each repo pins it to a release tag (see "Devkit pin
+rule"). So a change that needs the new workflow and the new scripts together
+(for example the verdict line of issue #89) has a gap. From the release
+until a repo bumps its pin, that repo has the new scripts and the old
+workflow. For the verdict line, the flow scripts then find no review.
+
+Do these steps for each such release:
+
+1. Write the gap and the repo list in the "Deployment instructions" of the
+   release notes, before the release.
+2. Right after the release, do not wait for the weekly Dependabot PR. In
+   each repo that calls a devkit workflow, bump the pin to the SHA of the
+   new tag. Read each pin with:
+
+   ```sh
+   gh api repos/<owner>/<repo>/contents/.github/workflows/claude-code-review.yml \
+     --jq .content | base64 -d | grep 'unibrain1/devkit/'
+   ```
+
+3. Merge each bump at a milestone boundary only (no milestone or issue
+   branch open), or update the open branches from `main` after the merge.
+   A caller that differs from `main` makes the review skip the PR.
+4. While a repo has an old pin, a "No review comment with a verdict"
+   message from a flow script is not a clean result. Do not merge on it.
+   Check the CI review check, and review the PR yourself.
+5. Check each repo: open a PR, wait for the review, and run
+   `flow-check-review-posted <PR>`. It must print 1 or more.
+
+`devkit-sandbox` pins `@main`, so it needs no bump.
 
 ### File reach of the review
 

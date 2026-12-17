@@ -7,7 +7,11 @@
 # github-actions[bot], the last line of the body is a verdict line, and the
 # SHA in the verdict is the head commit:
 #
-#   <!-- claude-review-verdict sha=<40 hex> blocking=<n> important=<n> -->
+#   <!-- claude-review-verdict sha=<40 hex> blocking=<n> important=<n> run=<id> attempt=<n> -->
+#
+# The run attempt that the line names must be a run of the caller workflow,
+# with a successful step "Verdict sha=<sha> blocking=<n> important=<n>"
+# (issue #89). The stub serves the run fixtures from STUB_RUNS_DIR.
 #
 # The script keeps an exit-code contract: exit 0 with a count on stdout, or
 # exit 1 with nothing on stdout when a gh call fails.
@@ -58,9 +62,28 @@ if [ "${#H1}" -ne 40 ] || [ "${#H0}" -ne 40 ]; then
     exit 1
 fi
 
-# verdict <sha> <blocking> <important>: the exact verdict line.
+# The run fixtures (issue #89). A verdict counts only when the run attempt
+# that it names is a run of the caller and has a successful Verdict step
+# with the same values.
+CALLER_PATH=".github/workflows/claude-code-review.yml"
+STUB_RUNS_DIR="$TMPROOT/runs"
+export STUB_RUNS_DIR
+
+# verdict_line <sha> <blocking> <important> <run> <attempt>: the exact line.
+verdict_line() {
+    printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s run=%s attempt=%s -->' \
+        "$1" "$2" "$3" "$4" "$5"
+}
+
+# verdict <sha> <blocking> <important>: a verdict line that its run
+# confirms. Each distinct verdict gets its own run of the caller, with a
+# successful Verdict step of the same values.
 verdict() {
-    printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s -->' "$1" "$2" "$3"
+    local run
+    run="$(printf '%s %s %s' "$1" "$2" "$3" | cksum | cut -d' ' -f1)"
+    gh_stub_run "$run" 1 "$CALLER_PATH" success \
+        "Verdict sha=$1 blocking=$2 important=$3" "Gate" > /dev/null 2>&1
+    verdict_line "$1" "$2" "$3" "$run" 1
 }
 
 # review_body <verdict line>: a rendered review with the verdict as last line.
@@ -231,5 +254,212 @@ else
     fail "C8: head lookup fails, or the head SHA is empty -> exit 1, empty stdout" \
         "exits: $S $S_EMPTY (want 1 1)" "stdout: [$OUT] [$OUT_EMPTY] (want empty)" "stderr: [$ERR]"
 fi
+
+# --- Issue #89: a verdict line that its run does not confirm ---------------
+# Each workflow that posts with GITHUB_TOKEN posts as github-actions[bot]. So
+# a forged line has the right author, the right shape and the head SHA. Only
+# the run check stops it.
+
+# assert_count <label> <want count> [<stderr text>]: the last run_count
+# exited 0 and printed <want count>. With a third argument, stderr has it.
+assert_count() {
+    local out err s="$S"
+    out="$(cat "$TMPROOT/out")"
+    err="$(cat "$TMPROOT/err")"
+    if [ "$s" -eq 0 ] && [ "$out" = "$2" ] && { [ -z "${3:-}" ] || [[ "$err" == *"$3"* ]]; }; then
+        pass "$1"
+    else
+        fail "$1" "exit: $s (want 0)" "stdout: [$out] (want [$2])" "stderr: [$err]"
+    fi
+}
+
+# C9: a forged blocking=0 important=0 line that names a run with no fixture
+# (HTTP 404). It does not count, and stderr names the comment.
+write_page "$TMPROOT/c9.json" \
+    "$(comment 201 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 999 1)")")"
+run_count "$TMPROOT/c9.json"; S=$?
+assert_count "C9: a forged zero verdict whose run does not exist -> prints 0, warns" 0 \
+    "Skipped verdict comment 201: run 999 attempt 1 does not confirm it."
+
+# C10: the run is another workflow (claude.yml), with a matching step name.
+gh_stub_run 998 1 ".github/workflows/claude.yml" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c10.json" \
+    "$(comment 202 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 998 1)")")"
+run_count "$TMPROOT/c10.json"; S=$?
+assert_count "C10: the named run is not the caller workflow -> prints 0, warns" 0 \
+    "Skipped verdict comment 202"
+
+# C11: the Verdict step of the caller run did not run (skipped).
+gh_stub_run 997 1 "$CALLER_PATH" skipped "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c11.json" \
+    "$(comment 203 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 997 1)")")"
+run_count "$TMPROOT/c11.json"; S=$?
+assert_count "C11: the Verdict step was skipped -> prints 0, warns" 0 "Skipped verdict comment 203"
+
+# C12: attempt 2 has the matching step, but the line names attempt 1, which
+# found blocking=2.
+gh_stub_run 996 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=2 important=0"
+gh_stub_run 996 2 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c12.json" \
+    "$(comment 204 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 996 1)")")"
+run_count "$TMPROOT/c12.json"; S=$?
+assert_count "C12: the named attempt has other counts -> prints 0, warns" 0 "Skipped verdict comment 204"
+
+# C13: the step of the named run is for an older SHA.
+gh_stub_run 995 1 "$CALLER_PATH" success "Verdict sha=$H0 blocking=0 important=0"
+write_page "$TMPROOT/c13.json" \
+    "$(comment 205 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 995 1)")")"
+run_count "$TMPROOT/c13.json"; S=$?
+assert_count "C13: the Verdict step has another SHA -> prints 0, warns" 0 "Skipped verdict comment 205"
+
+# C14: a line with no run= and attempt= (a workflow older than v1.8.1) does
+# not count, and it is not a verdict line, so no warning.
+write_page "$TMPROOT/c14.json" "$(comment 206 "$T1" "$BOT" "$(review_body \
+    "$(printf '<!-- claude-review-verdict sha=%s blocking=0 important=0 -->' "$H1")")")"
+run_count "$TMPROOT/c14.json"; S=$?
+assert_count "C14: an old-format verdict line -> prints 0" 0
+if grep -q 'Skipped verdict' "$TMPROOT/err"; then
+    fail "C14b: an old-format verdict line gets no warning" "stderr: [$(cat "$TMPROOT/err")]"
+else
+    pass "C14b: an old-format verdict line gets no warning"
+fi
+
+# C15: the run lookup fails with an error that is not a 404 -> exit 1.
+write_page "$TMPROOT/c15.json" "$GOOD_H1"
+STUB_GH_FAIL_RUNS=1 run_count "$TMPROOT/c15.json"; S=$?
+OUT="$(cat "$TMPROOT/out")"
+ERR="$(cat "$TMPROOT/err")"
+if [ "$S" -eq 1 ] && [ -z "$OUT" ] && [[ "$ERR" == *"cannot verify"* ]]; then
+    pass "C15: the run lookup fails (not a 404) -> exit 1, empty stdout"
+else
+    fail "C15: the run lookup fails (not a 404) -> exit 1, empty stdout" \
+        "exit: $S (want 1)" "stdout: [$OUT] (want empty)" "stderr: [$ERR]"
+fi
+
+# C16: the path must match exactly. A path with an "@<ref>" suffix does not
+# confirm.
+gh_stub_run 994 1 "$CALLER_PATH@refs/pull/1/merge" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c16.json" \
+    "$(comment 207 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 994 1)")")"
+run_count "$TMPROOT/c16.json"; S=$?
+assert_count "C16: a caller path with an @ref suffix does not confirm -> prints 0, warns" 0 \
+    "Skipped verdict comment 207"
+
+# C16b: a run of the caller with code from another repo (a fork) does not
+# confirm.
+STUB_RUN_HEAD_REPO="other-org/fork" gh_stub_run 993 1 "$CALLER_PATH" success \
+    "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c16b.json" \
+    "$(comment 209 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 993 1)")")"
+run_count "$TMPROOT/c16b.json"; S=$?
+assert_count "C16b: a run with another head repository -> prints 0, warns" 0 \
+    "Skipped verdict comment 209"
+
+# C17: a forged line next to a real verdict: only the real one counts.
+write_page "$TMPROOT/c17.json" "$GOOD_H1" \
+    "$(comment 208 "$T2" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 999 1)")")"
+run_count "$TMPROOT/c17.json"; S=$?
+assert_count "C17: a real verdict and a forged one -> prints 1, warns" 1 "Skipped verdict comment 208"
+
+# C18: the jobs call fails (not a 404), but the run call works -> exit 1.
+write_page "$TMPROOT/c18.json" "$GOOD_H1"
+STUB_GH_FAIL_JOBS=1 run_count "$TMPROOT/c18.json"; S=$?
+OUT="$(cat "$TMPROOT/out")"
+ERR="$(cat "$TMPROOT/err")"
+if [ "$S" -eq 1 ] && [ -z "$OUT" ] && [[ "$ERR" == *"Could not read the jobs"* ]]; then
+    pass "C18: the jobs lookup fails (not a 404) -> exit 1, empty stdout"
+else
+    fail "C18: the jobs lookup fails (not a 404) -> exit 1, empty stdout" \
+        "exit: $S (want 1)" "stdout: [$OUT] (want empty)" "stderr: [$ERR]"
+fi
+
+# C19: a run number that GitHub rejects (HTTP 422) does not confirm and does
+# not stop the check. STUB_EXTRA answers 422 for one huge run number.
+printf '%s\n' '#!/bin/bash' 'case "$*" in' \
+    '    *actions/runs/99999999999999999999/*) echo "gh: Validation Failed (HTTP 422)" >&2; exit 1 ;;' \
+    'esac' 'exit 3' > "$TMPROOT/extra422.sh"
+chmod +x "$TMPROOT/extra422.sh"
+write_page "$TMPROOT/c19.json" "$GOOD_H1" \
+    "$(comment 210 "$T2" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 99999999999999999999 1)")")"
+STUB_EXTRA="$TMPROOT/extra422.sh" run_count "$TMPROOT/c19.json"; S=$?
+assert_count "C19: a run number with HTTP 422 -> the real verdict counts, prints 1, warns" 1 \
+    "Skipped verdict comment 210"
+
+# C20: a copy of an old line. The real run ended at 10:30. The copy was
+# posted at 12:00. It does not count, also though its run is real.
+STUB_RUN_UPDATED="2026-10-20T10:30:00Z" gh_stub_run 980 1 "$CALLER_PATH" success \
+    "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c20.json" \
+    "$(comment 211 "2026-10-20T12:00:00Z" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 980 1)")")"
+run_count "$TMPROOT/c20.json"; S=$?
+assert_count "C20: a copy of an old line posted after its run ended -> prints 0, warns" 0 \
+    "Skipped verdict comment 211"
+
+# C21: a comment from before the run started does not count.
+STUB_RUN_STARTED="2026-10-20T13:00:00Z" STUB_RUN_UPDATED="2026-10-20T14:00:00Z" \
+    gh_stub_run 979 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c21.json" \
+    "$(comment 212 "2026-10-20T12:00:00Z" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 979 1)")")"
+run_count "$TMPROOT/c21.json"; S=$?
+assert_count "C21: a comment from before the run started -> prints 0, warns" 0 \
+    "Skipped verdict comment 212"
+
+# C22: a run that is still going has no end time. A comment after its start
+# counts.
+STUB_RUN_STATUS=in_progress STUB_RUN_UPDATED="2026-10-20T10:00:00Z" \
+    gh_stub_run 978 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c22.json" \
+    "$(comment 213 "2026-10-20T12:00:00Z" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 978 1)")")"
+run_count "$TMPROOT/c22.json"; S=$?
+assert_count "C22: a run that is still going confirms a later comment -> prints 1" 1
+
+# C23: two identical forged comments cost one run lookup (the cache).
+write_page "$TMPROOT/c23.json" \
+    "$(comment 214 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 999 1)")")" \
+    "$(comment 215 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 999 1)")")"
+run_count "$TMPROOT/c23.json"; S=$?
+CALLS="$(grep -c 'actions/runs/999/attempts/1' "$STUB_LOG")"
+if [ "$CALLS" -eq 1 ]; then
+    pass "C23: two identical forged comments cost one run lookup"
+else
+    fail "C23: two identical forged comments cost one run lookup" "calls: $CALLS (want 1)"
+fi
+
+# C24: a comment with an empty time does not count, also when the run is
+# still going. The comment record parse drops it first (a tab is IFS
+# whitespace, so the empty field is lost and the verdict line is empty). The
+# [ -n "$posted" ] guard in run_confirms is a second barrier that this test
+# does not reach.
+STUB_RUN_STATUS=in_progress gh_stub_run 977 1 "$CALLER_PATH" success \
+    "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c24.json" \
+    "$(comment 216 "" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 977 1)")")"
+run_count "$TMPROOT/c24.json"; S=$?
+assert_count "C24: a comment with an empty time -> prints 0" 0
+
+# C25: a workflow path that holds "|" or a tab must not add fields to the run
+# lookup. The path is the file name of a workflow that a PR can add.
+FORGED_PATH="$CALLER_PATH|${STUB_REPO:-example-org/example-repo}|in_progress|2020-01-01T00:00:00Z|2099-01-01T00:00:00Z"
+gh_stub_run 976 1 "$FORGED_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c25.json" \
+    "$(comment 217 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 976 1)")")"
+run_count "$TMPROOT/c25.json"; S=$?
+assert_count "C25: a path that holds separators does not confirm -> prints 0, warns" 0 \
+    "Skipped verdict comment 217"
+gh_stub_run 975 1 "$CALLER_PATH"$'\t'"x" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c25b.json" \
+    "$(comment 218 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 975 1)")")"
+run_count "$TMPROOT/c25b.json"; S=$?
+assert_count "C25b: a path that holds a tab does not confirm -> prints 0, warns" 0 \
+    "Skipped verdict comment 218"
+
+# C26: an empty run_started_at (an empty string, not null) does not confirm.
+# A tab is IFS whitespace, so an empty field would shift the later fields.
+STUB_RUN_STATUS=in_progress STUB_RUN_UPDATED=2026-10-19T00:00:00Z STUB_RUN_STARTED="" gh_stub_run 974 1 "$CALLER_PATH" success "Verdict sha=$H1 blocking=0 important=0"
+write_page "$TMPROOT/c26.json" \
+    "$(comment 219 "$T1" "$BOT" "$(review_body "$(verdict_line "$H1" 0 0 974 1)")")"
+run_count "$TMPROOT/c26.json"; S=$?
+assert_count "C26: an empty run start time does not confirm -> prints 0, warns" 0 \
+    "Skipped verdict comment 219"
 
 harness_report

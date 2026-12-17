@@ -36,7 +36,7 @@ In each case, the user runs `/flow:finish-milestone <version>`.
 
 When the checks pass, the command opens the PR to `main`. It reuses the PR if one is open.
 
-It checks that the CI review posted and CI is green. `flow-verify-ci-review` accepts only a review with a verdict for the head commit.
+It checks that the CI review posted and CI is green. `flow-verify-ci-review` accepts only a review with a verdict for the head commit, and only when the review run that the verdict names confirms it (`docs/ci-workflows.md`, "Where the flow scripts read the verdict").
 
 - The command fixes a Blocking or Important finding on the milestone branch. `/flow:release-milestone` fixes nothing.
 - After each fix passes `verify` and reaches the remote, move the marker's `sha:` line to the pushed commit.

@@ -437,6 +437,7 @@ fi
 # Sets POUT, PRC, and PVERDICT. The run uses an empty STRUCTURED_OUTPUT and
 # an empty EXECUTION_FILE unless the call replaces them. CLAUDE_OUTCOME is
 # failure, which is the outcome when the action stops before Claude.
+# RUN_ID and RUN_ATTEMPT name the run in the verdict line (issue #89).
 run_post() {
     local script="$1" posted="$2"
     shift 2
@@ -446,7 +447,7 @@ run_post() {
     POUT="$(cd "$TMPROOT" && env -i PATH="$BIN:$PATH" HOME="$TMPROOT/home" \
         GH_TOKEN=x STRUCTURED_OUTPUT= HEAD_SHA="$HEAD40" PR_NUM=7341 REPO=o/r \
         RUN_URL="$URL" EXECUTION_FILE= MATCH_RESULT= MATCH_PATH= CLAUDE_OUTCOME=failure \
-        RUNNER_TEMP="$TMPROOT/rt" GITHUB_OUTPUT="$TMPROOT/gho" \
+        RUN_ID=4242 RUN_ATTEMPT=2 RUNNER_TEMP="$TMPROOT/rt" GITHUB_OUTPUT="$TMPROOT/gho" \
         STUB_POSTED_DIR="$posted" "$@" bash "$script" 2>&1)"
     PRC=$?
     PVERDICT="$(grep '^verdict=' "$TMPROOT/gho" | tail -1 | cut -d= -f2-)"
@@ -577,7 +578,7 @@ if [ "$post_ok" = 1 ]; then
             run_post "$s" "$posted" MATCH_RESULT=none CLAUDE_OUTCOME=success \
                 EXECUTION_FILE="$TMPROOT/execution.json" "STRUCTURED_OUTPUT=$out" \
                 STUB_LOG="$TMPROOT/ghlog"
-            want="<!-- claude-review-verdict sha=$HEAD40 blocking=$nb important=$ni -->"
+            want="<!-- claude-review-verdict sha=$HEAD40 blocking=$nb important=$ni run=4242 attempt=2 -->"
             got_b="$(grep '^blocking=' "$TMPROOT/gho" | tail -1 | cut -d= -f2-)"
             last="$(tail -n 1 "$posted/1.md" 2> /dev/null)"
             calls="$(grep -c '^pr comment ' "$TMPROOT/ghlog" 2> /dev/null)"
@@ -589,6 +590,20 @@ if [ "$post_ok" = 1 ]; then
             else
                 fail "$l: valid output with $nb blocking posts the review and records verdict ok" \
                     "exit $PRC, comments $(posted_count "$posted"), verdict $PVERDICT, blocking $got_b, last line [$last], gh log: $(tr '\n' ' ' < "$TMPROOT/ghlog" 2> /dev/null): $POUT"
+            fi
+        done
+
+        # Issue #89: the verdict line names the run. A run ID or attempt
+        # that is not a number must not reach the line. Post review then
+        # posts nothing and records verdict none.
+        for bad in "RUN_ID=abc" "RUN_ID=" "RUN_ATTEMPT=1x" "RUN_ATTEMPT="; do
+            run_post "$s" "$posted" MATCH_RESULT=none CLAUDE_OUTCOME=success \
+                EXECUTION_FILE="$TMPROOT/execution.json" "STRUCTURED_OUTPUT=$OUT0" "$bad"
+            if [ "$PRC" != 0 ] && [ "$(posted_count "$posted")" = 0 ] && [ "$PVERDICT" = none ]; then
+                pass "$l: $bad exits non-zero, posts nothing, and records verdict none"
+            else
+                fail "$l: $bad exits non-zero, posts nothing, and records verdict none" \
+                    "exit $PRC, comments $(posted_count "$posted"), verdict $PVERDICT: $POUT"
             fi
         done
 

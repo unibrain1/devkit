@@ -417,7 +417,12 @@ esac
 
 # Verdict lines. V is valid. The others each break one part of the rule.
 SHA40="$(printf 'a%.0s' $(seq 1 40))"
-verdict_line() { printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s -->' "$1" "$2" "$3"; }
+# verdict_line <sha> <blocking> <important> [<run> [<attempt>]]. Issue #89
+# added run= and attempt=. The defaults are a valid run and attempt.
+verdict_line() {
+    printf '<!-- claude-review-verdict sha=%s blocking=%s important=%s run=%s attempt=%s -->' \
+        "$1" "$2" "$3" "${4-123456}" "${5-1}"
+}
 V="$(verdict_line "$SHA40" 0 1)"
 # Counts with more than one digit catch a "+" that is lost from a regex.
 VMD="$(verdict_line "$SHA40" 12 105)"
@@ -428,6 +433,11 @@ VG="$(verdict_line "g${SHA40#a}" 0 1)"
 VEB="$(verdict_line "$SHA40" "" 1)"
 VNEG="$(verdict_line "$SHA40" -1 1)"
 VEI="$(verdict_line "$SHA40" 0 "")"
+# Issue #89: a line with no run= and attempt= (the old format), an empty
+# run, and an attempt that is not a number.
+VOLD="$(printf '<!-- claude-review-verdict sha=%s blocking=0 important=1 -->' "$SHA40")"
+VER="$(verdict_line "$SHA40" 0 1 "")"
+VXA="$(verdict_line "$SHA40" 0 1 123456 x)"
 
 # The two failure notes have the shape of the notes that Post review posts,
 # with a failure-note: marker for the grep of the fetch-step run. They hold
@@ -554,6 +564,9 @@ DRIFT_LINES=(
     "no|$VNEG"
     "no|$VEI"
     "no| $V"
+    "no|$VOLD"
+    "no|$VER"
+    "no|$VXA"
 )
 # The jq answer does not change with the script, so the test gets it one
 # time for each line. JQ_SAYS[i] is the answer for DRIFT_LINES[i].
