@@ -18,3 +18,4 @@ help-wanted	128a0c	Open to an occasional contributor. Reviewed before merge
 component: security	d62728	Security work. Exempt from age-out
 in progress	0075ca	Work is actively underway
 deep-review	5319e7	Start a new Claude milestone review of the PR
+person-reviewed	0e8a16	A person read the PR when no model review could run. Set by a user with write access

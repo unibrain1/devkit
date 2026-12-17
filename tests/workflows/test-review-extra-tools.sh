@@ -86,7 +86,7 @@ job_head() {
 
 # ------------------------------------------------------------- text checks
 # <job>:<step that must come right before the check, or - for none>
-for spec in pr-to-milestone-review:- milestone-review:"Stop a fork PR" comment-deep-review:-; do
+for spec in pr-to-milestone-review:"Stop a skipped review" milestone-review:"Stop a skipped review" comment-deep-review:-; do
     job="${spec%%:*}"
     before="${spec#*:}"
     steps="$(job_steps "$job")"

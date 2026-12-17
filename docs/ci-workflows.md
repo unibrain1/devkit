@@ -80,9 +80,50 @@ A Claude Code review on a pull request, and on demand from a comment.
 
 | Job ID | Runs for |
 | --- | --- |
-| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. |
-| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. |
+| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. |
+| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. |
 | `comment-deep-review` | A `@claude deep-review` comment from the repo owner (OWNER), an org member (MEMBER), or a collaborator (COLLABORATOR). |
+
+### Skipped reviews and limits
+
+GitHub counts a skipped job as a pass for a required check (issue #86). So
+a case that must not pass does not skip in the job `if:`. The job runs, and
+an early step, `Stop a skipped review`, fails it with a message that says
+what to do:
+
+| Case | Job | Result |
+| --- | --- | --- |
+| `[skip-review]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label. |
+| `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
+| A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
+| A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
+| A label event | `pr-to-milestone-review`, `milestone-review` | The job runs only for the `person-reviewed` label, and for `deep-review` on a milestone PR. Another label is skipped. |
+| A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
+
+`flow-verify-ci-review` exit 3 means the `[skip-review]` title. The check
+fails for that PR, so `/flow:ship-issue` and `/flow:review-milestone` stop.
+
+Each review job has `timeout-minutes`: 30 for `pr-to-milestone-review`, and
+45 for `milestone-review` and `comment-deep-review`. The `claude` job of
+`claude.yml` has 30. Each review job has a `concurrency` group for the job
+and the PR. In the two `pull_request` jobs, a push (`synchronize`) cancels
+the running review of that PR. A label event, or a comment request in
+`comment-deep-review`, waits and never cancels a running review. Only one
+run can wait in a group, so a later waiting run replaces an earlier one.
+
+### Files that the review did not read
+
+Each review returns the field `unread_files`: each changed file that the
+model did not read in full. A file counts as read when the model read its
+whole diff or its whole content. The prompt says so. `Post review` rejects
+output with no `unread_files` array. It adds one `important` finding for each
+listed file ("Changed file not read"), so the verdict line has `important`
+of 1 or more. A review that did not read a changed file never posts
+`blocking=0 important=0`. The flow scripts treat `important` like
+`blocking`. The `Gate` step still fails only on `blocking`.
+
+The list is the model's own report. The workflow does not check it against
+the files that the model read.
 
 ### Inputs
 
@@ -171,7 +212,8 @@ its `.claude/settings.json`.
 `pull_request` run from a fork gets no secrets, so the review cannot run.
 Without the step, a fork PR with a `milestone/*` branch that edits the
 caller file can get a green Gate. The self-referential guard can report
-`edited`, and the Gate then passes with a warning. A check in the job `if:`
+`edited`, and the Gate then passes only for a PR of workflow files
+(see "When the caller file changes"). A check in the job `if:`
 does not stop this, because GitHub counts a skipped job as a pass for a
 required check. The step also stops when `gh` fails or gives a value that
 is not `true` or `false`.
@@ -619,11 +661,35 @@ each review job finds the cause. It compares the head copy with the copy
 at the merge base of the head and the default branch:
 
 - **The branch or its base branch changed the file** after the split from
-  the default branch. The `Gate` step passes with a warning,
-  so the PR that edits the caller is not stuck. `Post review` posts no
-  note. A person reviews that PR. The flow scripts still find no verdict
-  line for it. `/flow:review-milestone` and `/flow:release-milestone` then
-  ask the user to confirm the person review.
+  the default branch (`edited`). No model reads the PR. The `Gate` step
+  reads the changed files of the PR (issue #199) and decides:
+  - Each changed file is a workflow file (`.github/workflows/*.yml` or
+    `*.yaml`): the Gate passes with a warning, so the PR that edits the
+    caller is not stuck. A person reviews that PR.
+  - The PR changes the caller or `claude-review.yml` and also another file,
+    in `pr-to-milestone-review` or `comment-deep-review`: the Gate fails.
+    Split the PR into one PR for the workflow change and one for the code.
+  - The base branch changed the caller (a later PR of a milestone), or the
+    PR is a milestone PR into the default branch, and a file is not a
+    workflow file: the Gate fails until a person reviews the PR and a user
+    who can write to the repo adds the `person-reviewed` label. The Gate
+    passes only on that `labeled` event, when the sender has the permission
+    `admin`, `maintain`, or `write`. A push needs a new label event: remove
+    the label and add it again. `person-reviewed` is a label that
+    `/flow:setup` creates. A `comment-deep-review` run is never a label
+    event, so a comment cannot confirm a person review. The label event
+    runs the review job of the PR. When the PR is not an `edited` case, that
+    run is a normal review.
+  - A lookup of the files, of the file count, or of the permission that
+    fails fails the Gate. The Gate also fails when the list of files does
+    not have as many lines as the PR reports (the files API lists at most
+    3000 files). A renamed file counts with its old path too.
+
+  `Post review` posts no note. The flow scripts still find no verdict line
+  for the PR. `/flow:review-milestone` and `/flow:release-milestone` then
+  ask the user to confirm the person review. The label does not stop the
+  repo owner: the owner can write to the repo and merge a PR with no review.
+  It records a person decision.
 - **Only the default branch changed the file.** The PR branch has an old
   copy, for example a branch cut from a release tag, or a branch cut
   before a change to the file merged. `Post review` posts a note, and the
