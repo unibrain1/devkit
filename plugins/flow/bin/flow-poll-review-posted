@@ -2,7 +2,7 @@
 # Polls flow-check-review-posted until a review comment appears or the
 # timeout elapses. Wraps the same "the job's success status is not proof
 # a comment was posted" check that /ship-issue and
-# /review-milestone each poll for (through flow-verify-ci-review) —
+# /flow:ship-milestone each poll for (through flow-verify-ci-review) —
 # this is the shared loop so a caller only has to pick its own timeout
 # profile, not re-derive a bash polling loop.
 #
@@ -15,7 +15,7 @@
 #   2 = could not verify — flow-check-review-posted itself failed (gh
 #       auth/network/rate-limit) MAX_FAILURES times in a row, or the last
 #       query before the timeout failed, or it printed a value that is not a
-#       number, or the arguments were invalid.
+#       number, or a numeric argument is invalid. A missing argument exits 1.
 #       Never treat this the same as exit 1: it means the poll did not get a
 #       real answer, not that it got a negative one.
 

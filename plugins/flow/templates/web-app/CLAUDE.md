@@ -26,7 +26,7 @@ not deploy.
 
 The milestone branch name holds the version: `milestone/vX.Y.Z`.
 `/flow:start-milestone` runs the `milestone_setup` key, which writes the
-version into the app. `/flow:release-milestone` runs the `release_checks`
+version into the app. `/flow:ship-milestone` runs the `release_checks`
 key, which stops the release when the app version and the branch do not
 agree.
 
@@ -54,7 +54,7 @@ issue, to the milestone branch. A hotfix branches from `main` (the
 ```text
 /flow:plan-milestone → /flow:start-milestone
   per issue: /flow:start-issue → /flow:execute-plan → /flow:review-pr → /flow:ship-issue
-/flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
+/flow:finish-milestone → /flow:ship-milestone
 ```
 
 Hand-offs: start the next command through the Skill tool only when both

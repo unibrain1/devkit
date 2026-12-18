@@ -27,7 +27,7 @@ Read `.claude/project.md` before any step. Read one value with `flow-project-fac
 | `ledger` | Cleanup ledger file. |
 | `private_paths` | Paths that never enter a commit. |
 | `issue_checks`, `milestone_checks`, `release_checks`, `milestone_setup` | Project commands at fixed steps. A non-zero exit stops the command. In `milestone_checks` and `release_checks`, `{version}` is the milestone version. |
-| `required_checks` | CI check names, separated by commas. Each must pass before `ship-issue` and `release-milestone` merge. |
+| `required_checks` | CI check names, separated by commas. Each must pass before `ship-issue` and `ship-milestone` merge. |
 
 ## Principles
 
@@ -48,7 +48,7 @@ main ← milestone/vX.Y.Z ← issue/NNN-slug
 - A hotfix branch starts from `main`. Its PR targets `main`.
 - A milestone is in progress when its `milestone/*` branch exists on origin.
 - Milestone limit: see `references/plan.md`, "Milestone limit".
-- `/flow:release-milestone` removes the milestone branch after the merge.
+- `/flow:ship-milestone` removes the milestone branch after the merge.
 
 ## Command order
 
@@ -58,7 +58,7 @@ capture (any time)   /flow:new-issue          /flow:found (finds during an issue
 plan (per milestone) /flow:plan-milestone → /flow:start-milestone
 build (per issue)    /flow:start-issue → /flow:execute-plan → /flow:review-pr
                      → /flow:ship-issue
-ship (per milestone) /flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
+ship (per milestone) /flow:finish-milestone → /flow:ship-milestone
 hotfix               see references/interrupts.md and the `hotfix` skill
 ```
 

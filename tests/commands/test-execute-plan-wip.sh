@@ -4,7 +4,7 @@
 # Tests that /flow:execute-plan keeps the `WIP:` prefix of its issue in the
 # release notes, and that only /flow:ship-issue removes it (issue #255). A
 # session that removes the prefix before the merge lets the WIP gate of
-# /flow:review-milestone pass for an issue that did not merge.
+# /flow:ship-milestone pass for an issue that did not merge.
 #
 # The test reads the command text sentence by sentence. A sentence is a
 # removal instruction when it has a remove verb and names the prefix. The

@@ -38,8 +38,8 @@
 #
 # Without --include-important, only `blocking` counts. This is the CI gate
 # contract: CI treats Important findings as advice. With --include-important,
-# `important` also counts. The pre-merge commands (/release-milestone,
-# /review-milestone) use this flag because they are stricter than CI.
+# `important` also counts. The pre-merge command /flow:ship-milestone
+# uses this flag because it is stricter than CI.
 #
 # Exit codes:
 #   0 = clean: the newest verdict has blocking=0 (and important=0 with

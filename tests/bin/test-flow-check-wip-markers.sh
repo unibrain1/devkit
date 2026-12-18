@@ -2,7 +2,7 @@
 #
 # Regression test for plugins/flow/bin/flow-check-wip-markers.
 #
-# finish-milestone.md Step 6 and review-milestone.md Step 1 both need this
+# finish-milestone.md Step 6 and ship-milestone.md Step 1 both need this
 # script's exit code and match list to agree exactly with what
 # `grep -n "WIP:" <release notes file>` would show — this test pins the
 # three cases those callers branch on: clean notes, a remaining marker, and

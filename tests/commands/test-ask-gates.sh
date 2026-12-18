@@ -62,11 +62,15 @@ found.md|### Step 3: Classify — Necessity (in scope) or Emergency (out of scop
 found.md|### Step 3b: Classify — Defect or cleanup (defer paths only)
 groom-backlog.md|## Step 4: Present and confirm once
 deps.md|## Step 4: Decide the needs-decision PRs
+plan-milestone.md|## Step 0a1: Ask the version
 plan-milestone.md|## Step 1: Read the signals
+plan-milestone.md|## Step 4: Seal the milestone
 finish-milestone.md|### Step 1: Verify the milestone branch exists
 finish-milestone.md|### Step 3.6: Check for leftover plan files
-review-milestone.md|### Step 3: Create the PR targeting main, or reuse the open one
-release-milestone.md|### Step 2: Verify preconditions
+ship-milestone.md|### Step 3: Create the PR targeting main, or reuse the open one
+ship-milestone.md|### Step 4: Verify CI milestone review posted, with zero unresolved findings
+ship-milestone.md|### Step 5: Verify the release preconditions
+ship-milestone.md|### Step 7: Show the summary and ask the merge approval
 execute-plan.md|### Step 1: Locate the Plan File
 execute-plan.md|### Step 6.4: Resolve the Base Ref
 ship-issue.md|## Step 1: Find the issue, the PR, and where to continue
@@ -403,8 +407,8 @@ expect_fail "ship-issue.md Step 6 where another answer does not stop fails" 'Ste
 dir=$(mutate silent-no-review ship-issue.md '/^## Step 6/,/^## Step 7/s/If no CI review posted, say so/If no CI review posted, go on/')
 expect_fail "ship-issue.md Step 6 with no missing-review notice fails" 'Step 6: a missing CI review is not stated first' "$dir"
 
-dir=$(mutate gate review-milestone.md 's/^  AskUserQuestion\. Put each PR in an option\. Use at most 4 options\. The user$/  me. Use at most 4 options. The user/')
-expect_fail "review-milestone.md Step 3 with no AskUserQuestion fails" "review-milestone.md .*no AskUserQuestion" "$dir"
+dir=$(mutate gate ship-milestone.md 's/^  AskUserQuestion\. Put each PR in an option\. Use at most 4 options\. The user$/  me. Use at most 4 options. The user/')
+expect_fail "ship-milestone.md Step 3 with no AskUserQuestion fails" "ship-milestone.md .*no AskUserQuestion" "$dir"
 
 dir=$(mutate np new-project.md '/^## Hard constraints$/,/^## Step 1/s/AskUserQuestion/a question/g')
 expect_fail "new-project.md hard constraints with no AskUserQuestion fails" "new-project.md '## Hard constraints': no AskUserQuestion" "$dir"
@@ -429,11 +433,11 @@ dir=$(append new-ask new-issue.md 'If more than one file matches, stop and ask t
 user which file to review.')
 expect_fail "a new plain-text ask in a file not in GATES fails" 'plain-text ask: new-issue\.md' "$dir"
 
-# The release-milestone.md Step 5 text before the fix.
-dir=$(append old-step5 release-milestone.md '**Ask the user to confirm before proceeding. This is the point of no
+# The merge confirmation text of the old release-milestone.md, before the fix.
+dir=$(append old-step5 ship-milestone.md '**Ask the user to confirm before proceeding. This is the point of no
 return** — everything after this step is `flow-release-milestone` running
 the merge, which cannot be undone by re-running the command.')
-expect_fail "the old release-milestone.md Step 5 confirmation fails" 'plain-text ask: release-milestone\.md' "$dir"
+expect_fail "the old plain-text merge confirmation in ship-milestone.md fails" 'plain-text ask: ship-milestone\.md' "$dir"
 
 # A negation, the plain-text marker, a code fence, and AskUserQuestion on
 # another line of the same list item pass the scan.

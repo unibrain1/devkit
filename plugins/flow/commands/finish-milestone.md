@@ -1,5 +1,5 @@
 ---
-description: Gate a milestone branch — verify it, review it, and bring documentation up to date before /flow:review-milestone opens a PR
+description: Gate a milestone branch — verify it, review it, and bring documentation up to date before /flow:ship-milestone opens a PR
 model: fable
 argument-hint: "<version>"
 ---
@@ -10,7 +10,7 @@ Keep output brief. Write terse status lines.
 
 Check that a milestone branch is complete, run every review pass, and bring
 release notes up to date. This command ends when the branch is fully vetted.
-No PR exists yet. `/flow:review-milestone` picks up from here.
+No PR exists yet. `/flow:ship-milestone` picks up from here.
 
 The method is in the `flow:workflow` skill, `references/ship.md`, "Finish
 the milestone".
@@ -22,7 +22,7 @@ the milestone".
 ## Important
 
 - Push only `milestone/$ARGUMENTS`, only to `origin`, and only in Step 10.
-  Do not create a PR. That is the job of `/flow:review-milestone`.
+  Do not create a PR. That is the job of `/flow:ship-milestone`.
 - If release notes still have WIP markers, flag this prominently before
   the hand-off.
 - Deployment procedure content belongs in the project's deploy procedure
@@ -59,7 +59,8 @@ files are in `RELEASES`:
   `$ARGUMENTS-review.prev` (Step 0a makes it) equals
   `git rev-parse milestone/$ARGUMENTS` at the start of the step. Step 10
   copies each skipped step's line from that file. A new commit changes the
-  tip, so these steps run again.
+  tip, so these steps run again. The merge of `main` in Step 3 is such a
+  commit when `main` moved.
 - Step 6.5 skips when `$ARGUMENTS-retro.md` exists.
 - All other steps run again. They read the current state.
 
@@ -78,7 +79,7 @@ Set each task to `in_progress` when you begin it and `completed` on
 success.
 
 Then move the completion marker of an earlier run out of the way.
-`/flow:review-milestone` trusts only `$ARGUMENTS-review.done`, so a run that
+`/flow:ship-milestone` trusts only `$ARGUMENTS-review.done`, so a run that
 stops before Step 10 must not leave the old one in place. The `.prev` copy
 keeps the earlier results for the skip rules in "Running the command
 again":
@@ -145,7 +146,7 @@ gh api "repos/$REPO/issues?milestone=<MILESTONE_NUM>&state=open&per_page=100" \
   entry from "Issues Resolved" in `NOTES_PATH`, and any changelog bullet for
   it. Commit the change. If `release_notes` is absent, skip this edit.
 
-### Step 3: Switch to milestone branch and ensure up to date
+### Step 3: Switch to the milestone branch and merge main
 
 Check for uncommitted changes first:
 
@@ -162,6 +163,46 @@ git pull --ff-only origin milestone/$ARGUMENTS
 ```
 
 If the checkout or the pull fails, stop and report the error.
+
+Then merge `main` into the milestone branch, before Step 3.5. The checks,
+the reviews, and the marker then see the tip that the milestone PR merges.
+If the merge waits until after the PR opens, strict branch protection
+blocks the PR. Then you must merge `main`, and the tests and the review run
+again.
+
+The fetch moves the local `main` to `origin/main`. The `main` diffs in later
+steps then show only the milestone's changes:
+
+```bash
+git fetch origin main:main
+git merge --no-edit main
+```
+
+- **The fetch fails** — for any reason. Two examples: the local `main` has
+  commits that `origin/main` lacks, or another worktree has `main` checked
+  out. Stop. Show the error. Nothing is merged.
+- **The merge exits 0** — go to Step 3.5. "Already up to date" keeps the
+  branch tip. Any other merge changes it. See "Running the command again".
+- **The merge exits non-zero** — list the conflicted files, then abort the
+  merge, so the tree is clean:
+
+  ```bash
+  git diff --name-only --diff-filter=U
+  git merge --abort
+  ```
+
+  If `git merge --abort` fails with "no merge to abort", ignore the error.
+  The merge did not start.
+
+  - **The list has files** — a conflict. Stop. Do not run Step 3.5 or any
+    later step, and do not write the marker. Show the file list. End with
+    plain text: merge `main` into `milestone/$ARGUMENTS`, fix the conflict
+    in each file, commit the merge, then type
+    `/flow:finish-milestone $ARGUMENTS`.
+  - **The list is empty** — the merge failed for another reason, for example
+    an untracked file that the merge would overwrite. Stop. Show the output
+    of the merge. End with plain text: fix the cause, then type
+    `/flow:finish-milestone $ARGUMENTS`.
 
 ### Step 3.5: Run the milestone checks
 
@@ -494,15 +535,16 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/finish-milestone-branches
 
 Once clean, go to Step 10.
 
-### Step 10: Push the milestone branch, output summary, and hand off to `/flow:review-milestone`
+### Step 10: Push the milestone branch, output summary, and hand off to `/flow:ship-milestone`
 
 If any step after Step 3.7 committed a code change (not only docs), and the
 `verify` key is present, run its value again (run with the Bash tool
 `timeout: 600000`). Handle its exit codes as in Step 3.7.
 
-Push the milestone branch. The commits of Steps 3.7 to 9.9 are local until
-now, and `/flow:review-milestone` opens the PR with `gh pr create --head`,
-which does not push:
+Push the milestone branch. The commits of this run (the merge of Step 3
+and the commits of the later steps) are local until now.
+`/flow:ship-milestone` opens the PR with `gh pr create --head`, which does
+not push:
 
 ```bash
 git status --porcelain
@@ -514,7 +556,7 @@ The status must print nothing and the count must be `0`. If the push is
 rejected or either check fails, stop and report the error. Do not write the
 marker below.
 
-Write a completion marker before the summary. `/flow:review-milestone`
+Write a completion marker before the summary. `/flow:ship-milestone`
 Step 1 checks for it. Without it, a crashed or cancelled run could leave
 clean release notes (written in Step 6) with no review done:
 
@@ -529,9 +571,9 @@ sha: $(git rev-parse origin/milestone/$ARGUMENTS)
 EOF
 ```
 
-The `sha:` line is the pushed tip. `/flow:review-milestone` Step 1 checks
+The `sha:` line is the pushed tip. `/flow:ship-milestone` Step 1 checks
 that it still equals `origin/milestone/$ARGUMENTS`.
-`/flow:review-milestone` Step 4 moves it to each finding fix that it
+`/flow:ship-milestone` Step 4 moves it to each finding fix that it
 verifies and pushes. Any other commit after this tip needs a new run of this
 command. For a step that skipped under "Running the command again", copy its
 line from `$ARGUMENTS-review.prev`. Then delete the old marker:
@@ -566,9 +608,10 @@ Then summarize:
   Write "Skipped steps: none" when no step skipped.
 
 End with plain text, not a menu. Tell the user to run `/clear` first, then
-type `/flow:review-milestone $ARGUMENTS` (it opens the PR, or reuses the
-open one, verifies that the CI review posted, and confirms green). This
-context is very large, and `/flow:review-milestone` reads everything it
+type `/flow:ship-milestone $ARGUMENTS` (it opens the PR, or reuses the
+open one, waits for the CI review, fixes the findings, asks one merge
+approval, and releases). This context is very large, and
+`/flow:ship-milestone` reads everything it
 needs from the repo and the marker file. Do not start it through the Skill
 tool: it declares `model: sonnet`, and a Skill-tool start runs it on this
 command's model (the `flow:workflow` skill, `SKILL.md`, "Hand-offs between

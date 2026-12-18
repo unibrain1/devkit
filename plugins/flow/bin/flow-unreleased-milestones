@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+#
+# Lists the open GitHub milestones with a lower version than <version> that
+# have no release tag on origin. /flow:plan-milestone runs this script in
+# Step 0c. The command stops when the script prints a line or fails, so a
+# milestone is planned only after the earlier milestone has its release tag.
+# flow-release-milestone closes the milestone after it pushes the tag. So an
+# open milestone with a tag on origin is only waiting to be closed.
+#
+# Usage: flow-unreleased-milestones <version>
+#
+# <version>: required, vX.Y.Z or vX.Y.Z.N. The script lists only the
+#   milestones with a lower version. The same version is not listed.
+#
+# A milestone counts only when its title is the version alone, or the version
+# followed by a space or ':' (for example `v4.3.0: Theme`). The version is
+# vX.Y.Z or vX.Y.Z.N. Other titles are skipped.
+#
+# The release tag is the exact ref refs/tags/<version> on origin. The peeled
+# line of an annotated tag (refs/tags/<version>^{}) counts too. A tag such as
+# v1.2.0-rc1 is not the tag v1.2.0.
+#
+# Output: one line for each milestone, lowest version first, tab-separated:
+#   <version> <full title>
+# No line means none.
+#
+# The script changes nothing. It reads the tags on origin, the GitHub
+# milestones, and the repo name from flow-repo.
+#
+# Exit codes:
+#   0  The list is printed. It can be empty.
+#   1  A read failed: git ls-remote on origin, flow-repo, or the gh call.
+#      stderr names the failed call. For flow-repo, its own error shows.
+#   2  Usage error: not exactly one argument, or <version> is not a version.
+
+set -euo pipefail
+
+NAME="flow-unreleased-milestones"
+USAGE="Usage: ${NAME} <version>"
+VERSION_RE='^v([0-9]+)\.([0-9]+)\.([0-9]+)(\.([0-9]+))?$'
+TITLE_RE='^(v([0-9]+)\.([0-9]+)\.([0-9]+)(\.([0-9]+))?)([ :]|$)'
+
+# Zero-pad each part, so that a text compare puts v1.10.0 after v1.9.0.
+# 10# stops bash from reading a part such as 08 as octal.
+version_key() {
+    printf '%06d%06d%06d%06d' "$((10#$1))" "$((10#$2))" "$((10#$3))" "$((10#${4:-0}))"
+}
+
+if [ "$#" -ne 1 ]; then
+    echo "$USAGE" >&2
+    exit 2
+fi
+
+if [[ ! "$1" =~ $VERSION_RE ]]; then
+    echo "${NAME}: <version> must be vX.Y.Z or vX.Y.Z.N (got '$1')." >&2
+    echo "$USAGE" >&2
+    exit 2
+fi
+LIMIT="$(version_key "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[5]}")"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if ! TAGS="$(git ls-remote --tags origin 'refs/tags/v*')"; then
+    echo "${NAME}: cannot read the tags on origin." >&2
+    exit 1
+fi
+
+# flow-repo prints its own error.
+if ! REPO="$("${SCRIPT_DIR}/flow-repo")"; then
+    exit 1
+fi
+
+if ! MILESTONES="$(gh api "repos/${REPO}/milestones?state=open&per_page=100" --paginate \
+    --jq '.[] | [.number, .title] | @tsv')"; then
+    echo "${NAME}: cannot read the open milestones of ${REPO}." >&2
+    exit 1
+fi
+
+# Do not name this LINES. In a terminal, bash 5.3 sets LINES to the window
+# height after an external command, and the collected rows can be overwritten.
+FOUND=""
+while IFS=$'\t' read -r number title; do
+    [ -n "$number" ] || continue
+    if [[ ! "$title" =~ $TITLE_RE ]]; then
+        continue
+    fi
+    version="${BASH_REMATCH[1]}"
+    key="$(version_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[6]}")"
+    if [[ ! "$key" < "$LIMIT" ]]; then
+        continue
+    fi
+    if grep -qE "refs/tags/${version//./\\.}(\\^\\{\\})?\$" <<<"$TAGS"; then
+        continue
+    fi
+    FOUND="${FOUND}${key}"$'\t'"${version}"$'\t'"${title}"$'\n'
+done <<EOF2
+${MILESTONES}
+EOF2
+
+if [ -n "$FOUND" ]; then
+    printf '%s' "$FOUND" | sort | cut -f 2-
+fi

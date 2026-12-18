@@ -12,7 +12,7 @@ form `vX.Y.Z` (for example `v2.0.0-rc1`).
    because a prerelease tag sorts first:
    `git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$' | head -1`.
 2. If it prints a tag, pass it as the second argument to
-   `flow-check-version-newer "$ARGUMENTS"`. Tell the user which tag you used.
+   `flow-check-version-newer "<version>"`. Tell the user which tag you used.
 3. If it prints nothing, pass `v0.0.0`.
 4. Read the exit code as in Step 0b.
 5. If this run also gives `Could not parse last tag`, stop and show the
@@ -21,10 +21,10 @@ form `vX.Y.Z` (for example `v2.0.0-rc1`).
 ## plan-milestone Step 1: Create the milestone
 
 The user selected `Create it`. Ask for the full title as plain text. The
-title is free-text input, not a decision. It must start with `$ARGUMENTS`,
-for example `$ARGUMENTS: <short theme>`. A title typed in `Other` counts too.
+title is free-text input, not a decision. It must start with `<version>`,
+for example `<version>: <short theme>`. A title typed in `Other` counts too.
 
-- A title that starts with `$ARGUMENTS` — create the milestone and record the
+- A title that starts with `<version>` — create the milestone and record the
   number as `MILESTONE_NUM` and the title as `MILESTONE_TITLE`. Then
   continue with Step 1.
 
@@ -33,7 +33,7 @@ for example `$ARGUMENTS: <short theme>`. A title typed in `Other` counts too.
     --jq '[.number, .title] | @tsv'
   ```
 
-- A title that does not start with `$ARGUMENTS` — ask for the title again.
+- A title that does not start with `<version>` — ask for the title again.
 
 ## plan-milestone Step 1: Read the retrospective
 
@@ -55,7 +55,7 @@ Add a comment that states the reduced scope:
 
 ```bash
 gh issue comment NNN --repo $REPO \
-  --body "Scope for $ARGUMENTS: <the guard only, one line>. The full feature is out of scope (few users take this path)."
+  --body "Scope for <version>: <the guard only, one line>. The full feature is out of scope (few users take this path)."
 ```
 
 ## plan-milestone Step 4: Combine comment
@@ -66,13 +66,13 @@ of the group, not the issue itself:
 
 ```bash
 gh issue comment NNN --repo $REPO \
-  --body "Combine into one PR with #A, #B (planned in $ARGUMENTS)."
+  --body "Combine into one PR with #A, #B (planned in <version>)."
 ```
 
 ## plan-milestone Context check
 
 Say so as plain text and recommend: "Run `/clear`, then type
-`/flow:plan-milestone $ARGUMENTS` again." Then stop. Continue only if the
+`/flow:plan-milestone <version>` again." Then stop. Continue only if the
 user replies that they want to. Do not use a menu: no option can run
 `/clear`. The reason is in the `flow:workflow` skill, `SKILL.md`,
 "Hand-offs between commands".

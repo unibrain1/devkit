@@ -6,6 +6,11 @@
 
 `/flow:plan-milestone` and `/flow:start-milestone` check the version form (`vX.Y.Z` or `vX.Y.Z.N`) and that the version is newer than the last tag, before any change.
 
+`/flow:plan-milestone` plans only the next milestone:
+
+- With no version, it asks for the version with AskUserQuestion. It offers the open milestones above the last tag and the next minor version.
+- `flow-unreleased-milestones <version>` lists each open milestone with a lower version and no release tag. While it lists one, the command stops. Release that milestone first, or close it on GitHub.
+
 ### Pick the theme
 
 - Read the signals since the last planning: user contacts, analytics anomalies, error logs, new backlog issues.
@@ -23,6 +28,19 @@ A sentence that cannot take this form is a category. Pick again.
 A candidate is an open issue with no milestone. An issue in a milestone is not a candidate.
 
 If no open milestone has the version, offer to create it. The title must start with the version.
+
+### One screen, one question
+
+The command drafts the theme from the signals, runs the gate, and proposes the pick. Then it shows one screen:
+
+1. The retrospective answers.
+2. The candidates that survive the gate, and the candidates that are cut.
+3. The proposed theme.
+4. The proposed pick, and the issues to split.
+5. The combine groups.
+6. The cut candidates to close, and the ones that stay open.
+
+It asks one question: `Accept` or `Change`. On `Change`, it applies the change, shows the screen again, and asks again. It changes GitHub only after `Accept`.
 
 ### Gate each candidate
 
@@ -64,8 +82,12 @@ A milestone contains:
 3. Changes the title prefix from `bug:` to the type of work that ships (`fix:`, `feat:`, and so on).
 4. Assigns the milestone, adds `status:ready`, and removes `triage`.
 5. For an issue the edge-case test scoped down, posts a comment that states the reduced scope. The criteria cover the guard only.
-6. For issues that must land as one PR, posts `Combine into one PR with #A, #B (planned in <version>).` on each issue of the group. The user approves the groups first.
+6. For issues that must land as one PR, posts `Combine into one PR with #A, #B (planned in <version>).` on each issue of the group. The user accepts the groups on the one screen.
 7. Closes a cut candidate that failed all three questions. Any other cut candidate stays in the backlog with one comment that gives the reason.
+
+### Add an issue to a sealed milestone
+
+`/flow:plan-milestone <version> --add <N>` is the one path to add an issue to a sealed milestone. It runs no new gate. It writes the acceptance criteria, gives the title its scoped type, assigns the milestone, adds `status:ready`, and removes `triage`. When the `milestone/<version>` branch exists, it tells the user to add a `WIP:` line for the issue to the release notes. The version check and the unreleased check run first.
 
 ### Planning agents
 
@@ -97,5 +119,5 @@ Count milestones in progress before a new milestone starts.
 - A milestone is in progress when its `milestone/*` branch exists on origin. Open GitHub milestones are plans. They do not count.
 - Run `flow-milestone-count --check`.
 - Limit: 1 for a private repo, 2 for a public repo. At the limit, `/flow:start-milestone` stops.
-- `/flow:release-milestone` removes the `milestone/*` branch after the merge. A branch that stays keeps the count up.
-- An open version milestone with no branch does not count, but `flow-unstarted-milestones` finds it. `/flow:start-milestone` asks before it makes a branch while a lower one has no branch. `/flow:groom-backlog` names a sealed one when it proposes a new milestone.
+- `/flow:ship-milestone` removes the `milestone/*` branch after the merge. A branch that stays keeps the count up.
+- An open version milestone with no branch does not count, but `flow-unstarted-milestones` finds it. `/flow:start-milestone` asks before it makes a branch while a lower one has no branch.

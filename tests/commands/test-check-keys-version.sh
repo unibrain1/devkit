@@ -133,10 +133,10 @@ check_some() {
 
 check_step "finish-milestone Step 3.5 replaces {version} before it runs milestone_checks" \
     "$COMMANDS_DIR/finish-milestone.md" "Step 3.5:" milestone_checks '`$arguments`'
-check_step "review-milestone Step 2 replaces {version} before it runs milestone_checks" \
-    "$COMMANDS_DIR/review-milestone.md" "Step 2:" milestone_checks '`$arguments`'
-check_step "release-milestone Step 4 replaces {version} before it runs release_checks" \
-    "$COMMANDS_DIR/release-milestone.md" "Step 4:" release_checks 'the version'
+check_step "ship-milestone Step 2 replaces {version} before it runs milestone_checks" \
+    "$COMMANDS_DIR/ship-milestone.md" "Step 2:" milestone_checks '`$arguments`'
+check_step "ship-milestone Step 6 replaces {version} before it runs release_checks" \
+    "$COMMANDS_DIR/ship-milestone.md" "Step 6:" release_checks 'the version'
 check_none "ship.md names no flow deploy-sheet check and points to the keys" \
     "$(bad_ship "$SHIP_MD")"
 check_none "project-md.md documents {version} for both check keys" \
@@ -146,19 +146,20 @@ check_none "project-md.md documents {version} for both check keys" \
 
 # A step with no replace sentence fails. Each sed pattern names one key,
 # because BSD sed has no \| in a basic regex.
-for pair in finish-milestone:milestone_checks review-milestone:milestone_checks \
-    release-milestone:release_checks; do
+# ship-milestone holds both keys, so each fixture file name has the key.
+for pair in finish-milestone:milestone_checks ship-milestone:milestone_checks \
+    ship-milestone:release_checks; do
     f="${pair%%:*}" key="${pair#*:}"
     sed "s/[Rr]eplace \`{version}\` in the \`$key\` value/Read the \`$key\` value/" \
-        "$COMMANDS_DIR/$f.md" > "$TMPROOT/$f.md"
+        "$COMMANDS_DIR/$f.md" > "$TMPROOT/$f-$key.md"
 done
 
 check_some "control: finish-milestone without the sentence fails" \
-    "$(bad_step "$TMPROOT/finish-milestone.md" "Step 3.5:" milestone_checks '`$arguments`')" "no 'replace"
-check_some "control: review-milestone without the sentence fails" \
-    "$(bad_step "$TMPROOT/review-milestone.md" "Step 2:" milestone_checks '`$arguments`')" "no 'replace"
-check_some "control: release-milestone without the sentence fails" \
-    "$(bad_step "$TMPROOT/release-milestone.md" "Step 4:" release_checks 'the version')" "no 'replace"
+    "$(bad_step "$TMPROOT/finish-milestone-milestone_checks.md" "Step 3.5:" milestone_checks '`$arguments`')" "no 'replace"
+check_some "control: ship-milestone Step 2 without the sentence fails" \
+    "$(bad_step "$TMPROOT/ship-milestone-milestone_checks.md" "Step 2:" milestone_checks '`$arguments`')" "no 'replace"
+check_some "control: ship-milestone Step 6 without the sentence fails" \
+    "$(bad_step "$TMPROOT/ship-milestone-release_checks.md" "Step 6:" release_checks 'the version')" "no 'replace"
 
 # A replace sentence with the wrong version source fails.
 sed 's/value with `$ARGUMENTS`/value with the hotfix tag/' \
@@ -169,9 +170,9 @@ check_some "control: a replace sentence with the wrong source fails" \
 # A step that runs the raw value after the replace fails.
 # The sentence wraps after "Run the", so change the next line.
 sed 's/^result as a shell command/raw value as a shell command/' \
-    "$COMMANDS_DIR/release-milestone.md" > "$TMPROOT/raw-value.md"
+    "$COMMANDS_DIR/ship-milestone.md" > "$TMPROOT/raw-value.md"
 check_some "control: a step that runs the raw value fails" \
-    "$(bad_step "$TMPROOT/raw-value.md" "Step 4:" release_checks 'the version')" "does not run the result"
+    "$(bad_step "$TMPROOT/raw-value.md" "Step 6:" release_checks 'the version')" "does not run the result"
 
 # A step that runs the command first fails.
 cat > "$TMPROOT/order.md" <<'EOF'

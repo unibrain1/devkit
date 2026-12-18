@@ -3,26 +3,6 @@
 `/flow:groom-backlog` reads one heading of this file when it takes a rare
 branch. Do each step of the heading, then go back to the command.
 
-## groom-backlog Step 3: New milestone number
-
-Pick the version number by the existing scheme: the
-highest major version in use, and the next minor after the highest minor of
-that major, across all milestones, open or closed. This prints the highest
-`<major> <minor>` pair. The new milestone is `v<major>.<minor + 1>.0`:
-
-```bash
-gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
-  --jq '.[].title' | sed -nE 's/^v([0-9]+)\.([0-9]+).*/\1 \2/p' \
-  | sort -k1,1n -k2,2n | tail -1
-```
-
-Numbered milestones are not always chronological. A new theme takes the
-next open minor, not a slot inside an existing sub-sequence.
-
-Before you create the milestone, state the computed number. Check it
-against the full title list that the command printed. Do not skip this
-check.
-
 ## groom-backlog Step 3.5: Age-out
 
 **Exempt issues.** Never age out an issue that has any of these:
