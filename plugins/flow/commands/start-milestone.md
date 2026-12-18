@@ -320,7 +320,7 @@ Remove secondary issues from the working list. The primary carries the full
 combined scope into Step 5.
 
 Then scope each issue that stays. Apply `/flow:plan-milestone` Step 4,
-items 1 to 4, to each issue in the working list. Leave out `--milestone`:
+"Seal", items 1 to 4, to each issue in the working list. Leave out `--milestone`:
 
 ```bash
 gh issue edit NNN --repo $REPO --title "<type>: <description>" \

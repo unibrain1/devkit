@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 #
 # Lists the open GitHub milestones with a lower version than <version> that
-# have no release tag on origin. Such a milestone is not released: its code
-# can be done, but the tag does not exist yet. /flow:plan-milestone runs this
-# script in Step 0c. It stops when the script prints a line or fails, so a
+# have no release tag on origin. /flow:plan-milestone runs this script in
+# Step 0c. The command stops when the script prints a line or fails, so a
 # milestone is planned only after the earlier milestone has its release tag.
 # flow-release-milestone closes the milestone after it pushes the tag. So an
 # open milestone with a tag on origin is only waiting to be closed.

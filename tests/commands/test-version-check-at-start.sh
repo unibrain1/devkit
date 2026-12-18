@@ -12,8 +12,8 @@
 # The test also checks that the "## Step 0b: Check the version" section
 # names the expected form for exit 2 and the last tag for exit 1, that the
 # exit 1 bullet says to stop, and that the exit 2 text has a stop
-# instruction. It also checks that the call quotes its version: plan-milestone.md
-# uses the placeholder "<version>" (it splits $ARGUMENTS in Step 0), and
+# instruction. It also checks that each call quotes its version.
+# plan-milestone.md uses "<version>". It splits $ARGUMENTS in Step 0.
 # start-milestone.md uses "$ARGUMENTS".
 #
 # COMMANDS_DIR points the test at a copy of plugins/flow/commands.

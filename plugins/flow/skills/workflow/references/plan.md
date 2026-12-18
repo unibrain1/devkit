@@ -9,7 +9,7 @@
 `/flow:plan-milestone` plans only the next milestone:
 
 - With no version, it asks for the version with AskUserQuestion. It offers the open milestones above the last tag and the next minor version.
-- `flow-unreleased-milestones <version>` lists each open milestone with a lower version and no release tag. While it lists one, the command stops. Release that milestone first.
+- `flow-unreleased-milestones <version>` lists each open milestone with a lower version and no release tag. While it lists one, the command stops. Release that milestone first, or close it on GitHub.
 
 ### Pick the theme
 

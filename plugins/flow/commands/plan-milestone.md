@@ -94,7 +94,8 @@ example `v2.18.0` after `v2.17.3`). The first option is the lowest open
 milestone above the last tag, or else the next minor version. Add
 `(Recommended)` to its label. The user types another version in `Other`.
 With `--add`, leave out the next minor version: the milestone must exist.
-If the fetch or `git describe` fails, leave out the next minor version too.
+If the fetch or `git describe` fails, leave out the next minor version too,
+and tell the user why.
 If the `gh` call fails, stop and show its stderr. If no option is left,
 ask the same question as plain text.
 
@@ -309,7 +310,9 @@ Then ask one question with AskUserQuestion: "Accept this plan for
 `<version>`?" The options are `Accept (Recommended)` and `Change`. Ask no
 other question in this step. On `Change`, or on text in `Other`, the user
 says what to change. Apply it, show the screen again, and ask the same
-question again. Do not change GitHub before the answer is `Accept`.
+question again. If the change alters the theme or the pick, run Step 3
+again for the changed issues before the screen.
+Do not change GitHub before the answer is `Accept`.
 
 ### Seal
 
@@ -425,7 +428,8 @@ the issue.
    git ls-remote --heads origin "refs/heads/milestone/<version>"
    ```
 
-   If the command fails, stop and show its stderr. If it prints a line, tell the user: "The milestone has started. Add
+   If the command fails, say that the issue is added, then stop and show
+   the stderr. If it prints a line, tell the user: "The milestone has started. Add
    `- WIP: #<N> — <title>` under "Issues Resolved" in the release notes on
    the `milestone/<version>` branch, so `/flow:ship-issue` picks it." This
    command does not change the release notes.
