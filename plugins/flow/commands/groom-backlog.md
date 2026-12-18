@@ -126,8 +126,9 @@ logic. They stay where they are. List each one in the Step 4 table, as
 **KEEP, gate-critical/signal:forced — exempt, no placement change**.
 
 This command never moves an issue into a release milestone. Only
-`/flow:plan-milestone` adds issues to a release, after its gate. The only
-move is out of a release milestone, to no milestone.
+`/flow:plan-milestone` adds issues to a release. It does so after its gate,
+or for one issue with `--add` to a sealed milestone. The only move is out
+of a release milestone, to no milestone.
 
 For each other issue that passes the gate:
 

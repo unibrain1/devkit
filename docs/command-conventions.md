@@ -39,6 +39,11 @@ version before it changes anything. `/flow:plan-milestone` and
 the command. `tests/commands/test-version-check-at-start.sh` checks that
 Step 0b comes before each write command.
 
+`/flow:plan-milestone` also runs Step 0c after Step 0b and before any write command:
+`flow-unreleased-milestones` stops it while an open milestone with a lower
+version has no release tag. `tests/commands/test-plan-milestone-next.sh`
+checks the order.
+
 ## Project facts
 
 - Read a fact with `flow-project-fact <key>`. The keys are in
