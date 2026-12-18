@@ -12,9 +12,8 @@
 #     on finish-milestone Step 6.5 and new-project Steps 2 to 5.
 # A batched step must cite the skill's "Decision rounds" section, name the
 # batched question and the "Accept all recommended" option, and act only
-# after the call. A real-choice step
-# must also state the limit of at most 4 questions in one call, name the
-# "(Recommended)" option, and, when it
+# after the call. A real-choice step must also state the limit of at most
+# 4 questions in one call, name the "(Recommended)" option, and, when it
 # can need more than one call, forbid other work between the calls. No step
 # may ask a follow-up question or offer a `Defer` option. In review-pr
 # Step 6, the "Blocking false positives" paragraph must state its own list.

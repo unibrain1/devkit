@@ -14,7 +14,8 @@ milestone for each issue worth keeping that has no clear release target.
 Unlike `/flow:plan-milestone`, this command does not seal a milestone or
 write acceptance criteria. It closes issues, removes the milestone from
 issues that do not serve their release, and ages out stale issues. It
-never creates a milestone. It never moves an issue into a release milestone (Step 3).
+never creates a milestone and never moves an issue into a release
+milestone (Step 3).
 
 The method is in the `flow:workflow` skill, `references/backlog.md`, "Run
 the sweep".

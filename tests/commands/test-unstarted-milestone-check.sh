@@ -9,7 +9,8 @@
 #   milestone/` lines, and it lets the user stop.
 #
 # /flow:groom-backlog no longer runs the script: it never proposes a new
-# milestone (#271). tests/commands/test-groom-backlog.sh checks that.
+# milestone, so it has no use for the check. tests/commands/test-groom-backlog.sh
+# checks that.
 #
 # Mutated copies prove that the main checks can fail.
 #

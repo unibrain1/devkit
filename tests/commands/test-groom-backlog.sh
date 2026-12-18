@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Tests the report and the single question of /flow:groom-backlog (#271):
+# Tests the report and the single question of /flow:groom-backlog (a new milestone comes only from /flow:plan-milestone):
 #
 # - The report has no new-milestone section. The command makes no new
 #   milestone, it does not run flow-unstarted-milestones, and the branches
@@ -63,7 +63,9 @@ bad_groom() {
     # No new milestone.
     grep -qiE '^#+ .*new milestone' "$f" && echo "the report has a new-milestone section"
     grep -qF '## Planned milestones with no branch' "$f" && echo "the report has a planned-milestone section"
-    grep -qF 'gh api repos/$REPO/milestones -f title=' "$f" && echo "Step 5 creates a milestone"
+    grep -qE 'gh api +repos/\$REPO/milestones' "$f" && echo "Step 5 creates a milestone"
+    grep -qF 'start-milestone' "$f" && echo "the command names /flow:start-milestone"
+    has "$(printf '%s' "$step3" | tr '\n' ' ' | tr -s ' ')" 'Do not propose a new milestone.' "Step 3 does not refuse a new milestone"
     grep -qF 'flow-unstarted-milestones' "$f" && echo "the command runs flow-unstarted-milestones"
     grep -qF 'New milestone number' "$b" && echo "the branches file has the new-milestone heading"
 
@@ -82,6 +84,9 @@ bad_groom() {
     has "$joined" '"groom-backlog Step 3.5: Age-out"' "Step 3.5 does not cite the age-out rule"
     grep -qF '## groom-backlog Step 3.5: Age-out' "$b" || echo "the branches file has no age-out heading"
     has "$step4" '## Age-out |' "the report has no Age-out table"
+    has "$joined" '180 days' "the command has no 180-day rule"
+    has "$joined" '14 days' "the command has no 14-day rule"
+    has "$joined" 'stale-no-demand' "the command has no stale-no-demand close"
     has "$step5" '--body "Marked stale:' "Step 5 has no stale warning"
 
     # One question.
@@ -98,6 +103,10 @@ bad_groom() {
 # expect <label> <want: ok|bad> <command-file> [<branches-file>]
 expect() {
     local out
+    if [ ! -r "$3" ] || [ ! -r "${4:-$BRANCHES}" ]; then
+        fail "$1" "no file to check (a control sed changed nothing)"
+        return
+    fi
     out="$(bad_groom "$3" "${4:-$BRANCHES}")"
     if { [ "$2" = ok ] && [ -z "$out" ]; } || { [ "$2" = bad ] && [ -n "$out" ]; }; then
         pass "$1"
@@ -107,12 +116,15 @@ expect() {
 }
 
 # mutate <name> <source-file> <sed-script>: a copy of the file, edited by
-# the sed script. A control whose sed script changes nothing fails.
+# the sed script. The caller runs it in $(...), so a failure cannot count
+# there. When the sed script changes nothing, mutate prints no path. Then
+# expect fails the control, because it has no file to read.
 mutate() {
     local out="$TMPROOT/$1.md"
     sed "$3" "$2" > "$out"
     if cmp -s "$out" "$2"; then
-        fail "control $1: the sed script changed nothing"
+        echo "control $1: the sed script changed nothing" >&2
+        return 0
     fi
     printf '%s' "$out"
 }
@@ -128,6 +140,12 @@ expect "control: a reworded new-milestone heading fails" bad \
     "$(mutate reword "$CMD" 's/^## Age-out$/## Recommended new milestones\
 \
 ## Age-out/')"
+expect "control: a new milestone as a target fails" bad \
+    "$(mutate target "$CMD" 's/^  propose a new milestone\.$/  propose one./')"
+expect "control: a start-milestone hand-off fails" bad \
+    "$(mutate handoff "$CMD" 's/^- If there is a target milestone, say:/- If there is a planned milestone, type `\/flow:start-milestone`. If there is a target milestone, say:/')"
+expect "control: no 180-day rule fails" bad \
+    "$(mutate no180 "$CMD" 's/180 days/90 days/g')"
 expect "control: a milestone create call fails" bad \
     "$(mutate create "$CMD" 's/^gh issue edit NNN --repo \$REPO --add-label "stale"$/gh api repos\/$REPO\/milestones -f title="x"\
 &/')"
