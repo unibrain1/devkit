@@ -41,7 +41,7 @@ Two kinds of work skip the theme gate: `signal:forced` work, and work that a sta
 
 It never moves an issue into a release milestone. Only `/flow:plan-milestone` adds an issue to a release, after its gate.
 
-For an issue in the backlog, the sweep suggests a target milestone. It ends with a pointer to `/flow:plan-milestone <version>`.
+For an issue in the backlog, the sweep suggests an open target milestone, or no target. It never proposes a new milestone. It ends with a pointer to `/flow:plan-milestone <version>`.
 
 The sweep removes an issue from a milestone only when all of these are true:
 

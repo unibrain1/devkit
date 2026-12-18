@@ -11,10 +11,9 @@
 #   - Real choice: each decision gets its own question. Checked by bad_step
 #     on finish-milestone Step 6.5 and new-project Steps 2 to 5.
 # A batched step must cite the skill's "Decision rounds" section, name the
-# batched question and the "Accept all recommended" (or "Approve all", in
-# groom-backlog) option, and act only after the call. A real-choice step
-# must also state the limit of at most 4 questions in one call, name the
-# "(Recommended)" option, and, when it
+# batched question and the "Accept all recommended" option, and act only
+# after the call. A real-choice step must also state the limit of at most
+# 4 questions in one call, name the "(Recommended)" option, and, when it
 # can need more than one call, forbid other work between the calls. No step
 # may ask a follow-up question or offer a `Defer` option. In review-pr
 # Step 6, the "Blocking false positives" paragraph must state its own list.
@@ -114,7 +113,7 @@ bad_batched() {
         echo "$2: no citation of references/review.md, \"Decision rounds\""
     fi
     printf '%s\n' "$text" | grep -qiE 'one batched question' || echo "$2: no 'one batched question'"
-    printf '%s\n' "$text" | grep -qE 'Accept all recommended|Approve all' || echo "$2: no 'Accept all recommended' option"
+    printf '%s\n' "$text" | grep -qF 'Accept all recommended' || echo "$2: no 'Accept all recommended' option"
     printf '%s\n' "$text" | grep -qiE 'after the (last )?call' || echo "$2: does not act after the call"
     if printf '%s\n' "$text" | grep -qiE 'follow-up (question|`?AskUserQuestion)'; then
         echo "$2: asks a follow-up question"
@@ -364,10 +363,10 @@ expect_fail "review-pr.md with no false-positive round fails" 'Blocking false po
 dir=$(mutate calls finish-milestone.md 's/in one AskUserQuestion call/in three AskUserQuestion calls/')
 expect_fail "finish-milestone.md that asks in three calls fails" 'one AskUserQuestion call' "$dir"
 
-dir=$(mutate groom-each groom-backlog.md 's/^Ask the user about all sections in one batched question with$/Put one section in each question, with/')
+dir=$(mutate groom-each groom-backlog.md 's/^Ask the user about the full report in one batched question with$/Put one section in each question, with/')
 expect_fail "groom-backlog.md that asks one section in each question fails" 'Step 4.*one batched question' "$dir"
 
-dir=$(mutate groom-cite groom-backlog.md 's/"Decision rounds", says\. The question is/says. The question is/')
+dir=$(mutate groom-cite groom-backlog.md 's/"Decision rounds", says\. This is the only/says. This is the only/')
 expect_fail "groom-backlog.md with no Decision rounds citation fails" 'Step 4.*no citation' "$dir"
 
 # The reference file is outside the commands folder, so the fixture edits a copy.
