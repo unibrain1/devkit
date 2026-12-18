@@ -1,21 +1,27 @@
 #!/bin/bash
 #
-# Tests that /flow:ship-issue fully replaces three commands (issue #246):
-# /flow:commit-push-pr, /flow:address-pr-comments and /flow:finish-issue. A
-# prompt or a doc that still names one of them sends the user, or a model,
-# to a command that does not exist.
+# Tests that two commands replace five removed commands. A prompt or a doc
+# that still names a removed command sends the user, or a model, to a
+# command that does not exist.
+#   - Issue #246: /flow:ship-issue replaces /flow:commit-push-pr,
+#     /flow:address-pr-comments and /flow:finish-issue.
+#   - Issue #272: /flow:ship-milestone replaces /flow:review-milestone and
+#     /flow:release-milestone.
 #
 # The test checks that:
-#   a. the three command files and their two branch reference files are
-#      absent.
+#   a. the five command files and the two branch reference files of #246
+#      are absent.
 #   b. no file in plugins/, docs/ (without docs/releases/ and docs/plans/) or
-#      templates/, and not CLAUDE.md, names one of the three commands. The
-#      script flow-commit-push-pr and the plugin command
+#      templates/, and not CLAUDE.md, names a removed command. The scripts
+#      flow-commit-push-pr and flow-release-milestone and the plugin command
 #      commit-commands:commit-push-pr are different things and are allowed.
 #   c. the flow block template, each family CLAUDE.md that has a "per issue:"
-#      line, and CLAUDE.md give the new command order.
+#      line, and CLAUDE.md give the new command order. Each one has the
+#      /flow:finish-milestone → /flow:ship-milestone line too.
 #   d. each place of the hotfix path names /flow:ship-issue, and
 #      ship-issue-branches.md has the hotfix section.
+#   e. the number N in the CLAUDE.md text "The N `/flow:` commands" is the
+#      number of *.md files in plugins/flow/commands/.
 #
 # Each check also runs on a broken copy of the tree, to prove that it can
 # fail.
@@ -36,6 +42,7 @@ ROOT="${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 FLOW=plugins/flow
 REF=$FLOW/skills/workflow/references
 ORDER='per issue: /flow:start-issue → /flow:execute-plan → /flow:review-pr → /flow:ship-issue'
+MILESTONE_ORDER='/flow:finish-milestone → /flow:ship-milestone'
 
 # bad_files <root>: check a. Prints each file that must not exist.
 bad_files() {
@@ -43,6 +50,8 @@ bad_files() {
     for f in "$FLOW/commands/commit-push-pr.md" \
         "$FLOW/commands/address-pr-comments.md" \
         "$FLOW/commands/finish-issue.md" \
+        "$FLOW/commands/review-milestone.md" \
+        "$FLOW/commands/release-milestone.md" \
         "$REF/address-pr-comments-branches.md" \
         "$REF/finish-issue-branches.md"; do
         [ ! -e "$1/$f" ] || echo "exists: $f"
@@ -65,7 +74,8 @@ bad_names() {
                 t = $0
                 gsub(/flow-commit-push-pr/, "", t)
                 gsub(/commit-commands:commit-push-pr/, "", t)
-                if (t ~ /commit-push-pr|address-pr-comments|finish-issue/)
+                gsub(/flow-release-milestone/, "", t)
+                if (t ~ /commit-push-pr|address-pr-comments|finish-issue|review-milestone|release-milestone/)
                     print FILENAME ":" FNR ": " $0
             }'
     )
@@ -78,11 +88,13 @@ bad_order() {
         grep -qF 'per issue:' "$f" 2>/dev/null || continue
         families=$((families + 1))
         grep -qF -- "$ORDER" "$f" || echo "no new order line: ${f#"$1"/}"
+        grep -qF -- "$MILESTONE_ORDER" "$f" || echo "no ship-milestone order line: ${f#"$1"/}"
     done
     # With no family file, the loop above checks nothing.
     [ "$families" -gt 0 ] || echo "no family CLAUDE.md has a 'per issue:' line"
     for f in "$FLOW/templates/claude-block.md" CLAUDE.md; do
         grep -qF -- "$ORDER" "$1/$f" 2>/dev/null || echo "no new order line: $f"
+        grep -qF -- "$MILESTONE_ORDER" "$1/$f" 2>/dev/null || echo "no ship-milestone order line: $f"
     done
 }
 
@@ -101,6 +113,21 @@ bad_hotfix() {
         echo "no heading '## ship-issue Step 9: Hotfix mode': $f"
 }
 
+# bad_count <root>: check e. Prints a reason when the number in CLAUDE.md
+# is not the number of command files.
+bad_count() {
+    local want have
+    want=$(grep -oE 'The [0-9]+ `/flow:` commands' "$1/CLAUDE.md" 2>/dev/null |
+        head -n 1 | grep -oE '[0-9]+')
+    if [ -z "$want" ]; then
+        echo "CLAUDE.md has no text 'The N \`/flow:\` commands'"
+        return
+    fi
+    have=$(find "$1/$FLOW/commands" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
+    [ "$have" -gt 0 ] || { echo "no command file in $FLOW/commands"; return; }
+    [ "$want" = "$have" ] || echo "CLAUDE.md says $want commands, the folder has $have"
+}
+
 # check <label> <function>: the real tree passes <function>.
 check() {
     local out
@@ -117,6 +144,7 @@ check "the replaced command files and their references are absent" bad_files
 check "no prompt or live doc names a replaced command" bad_names
 check "the templates and CLAUDE.md give the new command order" bad_order
 check "the hotfix path names /flow:ship-issue" bad_hotfix
+check "the command count in CLAUDE.md is the number of command files" bad_count
 
 # --- Fixtures: each check can fail ---
 
@@ -173,7 +201,8 @@ edit() {
 
 # a. One fixture for each file.
 for f in "$FLOW/commands/commit-push-pr.md" "$FLOW/commands/address-pr-comments.md" \
-    "$FLOW/commands/finish-issue.md" "$REF/address-pr-comments-branches.md" \
+    "$FLOW/commands/finish-issue.md" "$FLOW/commands/review-milestone.md" \
+    "$FLOW/commands/release-milestone.md" "$REF/address-pr-comments-branches.md" \
     "$REF/finish-issue-branches.md"; do
     copy_tree
     : > "$tree/$f"
@@ -200,6 +229,15 @@ expect_not "docs/releases/ is not searched" bad_names 'docs/releases/zz-fixture.
 expect_not "docs/plans/ is not searched" bad_names 'docs/plans/zz-fixture.md'
 printf 'Type /flow:finish-issue.\n' > "$tree/CLAUDE.md"
 expect "finish-issue in CLAUDE.md fails" bad_names 'CLAUDE.md:1:'
+copy_tree
+printf 'Type /flow:review-milestone.\n' > "$tree/plugins/zz-review.md"
+printf 'one\ntwo\nSee release-milestone Step 5.\n' > "$tree/docs/zz-release.md"
+printf 'Run flow-release-milestone, then /flow:release-milestone.\n' > "$tree/templates/zz-mixed.md"
+printf 'The script flow-release-milestone merges the PR.\n' > "$tree/docs/zz-script.md"
+expect "review-milestone in plugins/ fails" bad_names 'plugins/zz-review.md:1:'
+expect "release-milestone in docs/ fails, with its line number" bad_names 'docs/zz-release.md:3:'
+expect "release-milestone next to flow-release-milestone fails" bad_names 'templates/zz-mixed.md:1:'
+expect_not "the script name flow-release-milestone passes" bad_names 'zz-script.md'
 
 # c. One fixture for each kind of file, and one for a glob that finds nothing.
 for f in "$FLOW/templates/claude-block.md" "$FLOW/templates/web-app/CLAUDE.md" CLAUDE.md; do
@@ -211,6 +249,12 @@ done
 copy_tree
 rm -f "${tree:?}/${FLOW:?}/templates"/*/CLAUDE.md
 expect "a tree with no family CLAUDE.md fails" bad_order "no family CLAUDE.md"
+for f in "$FLOW/templates/claude-block.md" "$FLOW/templates/web-app/CLAUDE.md" CLAUDE.md; do
+    copy_tree
+    label="$f with the old milestone order fails"
+    edit "$label" "$f" 's|/flow:finish-milestone → /flow:ship-milestone|/flow:finish-milestone → /flow:review-milestone|' &&
+        expect "$label" bad_order "no ship-milestone order line: $f"
+done
 
 # d. One fixture for each place.
 for f in "$FLOW/skills/hotfix/SKILL.md" "$REF/interrupts.md" "$REF/found-branches.md"; do
@@ -229,5 +273,18 @@ f="$REF/ship-issue-branches.md"
 label="ship-issue-branches.md with no hotfix heading fails"
 edit "$label" "$f" 's/^## ship-issue Step 9: Hotfix mode$/## ship-issue Step 9: Other/' &&
     expect "$label" bad_hotfix "no heading '## ship-issue Step 9: Hotfix mode'"
+
+# e. A wrong number, a missing text, and a folder with one more file.
+copy_tree
+label="a wrong command count in CLAUDE.md fails"
+edit "$label" CLAUDE.md 's|The [0-9][0-9]* `/flow:` commands|The 99 `/flow:` commands|' &&
+    expect "$label" bad_count "CLAUDE.md says 99 commands"
+copy_tree
+label="a CLAUDE.md with no command count fails"
+edit "$label" CLAUDE.md 's|The [0-9][0-9]* `/flow:` commands|The flow commands|' &&
+    expect "$label" bad_count "no text 'The N"
+copy_tree
+: > "$tree/$FLOW/commands/zz-extra.md"
+expect "a new command file with no count update fails" bad_count "the folder has"
 
 harness_report

@@ -21,8 +21,8 @@ REVIEW_AGENTS = {
     'flow:silent-failure-hunter', 'flow:security-reviewer', 'flow:senior-architect',
     'flow:type-design-analyzer', 'flow:code-simplifier', 'flow:senior-ux-designer',
 }
-MILESTONE = {'plan-milestone', 'start-milestone', 'finish-milestone', 'review-milestone',
-             'release-milestone', 'groom-backlog'}
+MILESTONE = {'plan-milestone', 'start-milestone', 'finish-milestone', 'ship-milestone',
+             'groom-backlog'}
 # Keep the names of removed commands: older transcripts use them.
 ISSUE = {'start-issue', 'execute-plan', 'finish-issue', 'review-pr', 'commit-push-pr',
          'address-pr-comments', 'ship-issue', 'new-issue', 'found'}

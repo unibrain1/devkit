@@ -25,11 +25,9 @@ A command starts the next command only under `SKILL.md`, "Hand-offs between comm
 | Issue merged, every open issue blocked | Remove `status:blocked` from an issue whose blocker closed, then `/flow:start-issue <N>`. If the blocked issues can wait, `/flow:finish-milestone <version>`. | Yes |
 | Issue merged, no open issues remain | `/flow:finish-milestone <version>` | Yes |
 | `/flow:finish-milestone` stopped, or the branch changed | `/flow:finish-milestone <version>`. It skips each step whose result matches the branch tip. | No |
-| `/flow:finish-milestone` done | `/flow:review-milestone <version>` | Yes |
-| `/flow:review-milestone` says the review marker is old | `/flow:finish-milestone <version>` | No |
-| `/flow:review-milestone` stopped after the PR opened | `/flow:review-milestone <version>`. It reuses the open PR. | No |
-| Milestone PR green | `/flow:release-milestone`. `/flow:review-milestone` can start it. If `release_checks` fails, fix it by hand first. Then `/clear`. Then `/flow:release-milestone`. | No |
-| `/flow:release-milestone` stopped before the merge | Fix the cause, then `/flow:release-milestone <version>`. It skips the steps it already completed. | No |
-| `/flow:release-milestone` stopped after the merge | `/flow:release-milestone <version>`. It finds the merged PR and resumes at the tag step. | No |
+| `/flow:finish-milestone` done | `/flow:ship-milestone <version>` | Yes |
+| `/flow:ship-milestone` says the review marker is old | `/flow:finish-milestone <version>` | No |
+| `/flow:ship-milestone` stopped before the merge | Fix the cause, then `/flow:ship-milestone <version>`. It reuses the open PR and skips the steps it already completed. If `release_checks` fails, fix it by hand first. | No |
+| `/flow:ship-milestone` stopped after the merge | `/flow:ship-milestone <version>`. It finds the merged PR and resumes at the tag step. | No |
 | Release created | Deploy with the `deploy` procedure. If `release` is `draft`, publish the draft release at deploy. Then `/flow:plan-milestone` for the next release. | Yes |
 | Production broken | See `interrupts.md`, "Entry points". | After the user saves the work |

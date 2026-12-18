@@ -228,7 +228,7 @@ td code { white-space: nowrap; }
 
 <h3>Problems</h3>
 <ul>
-  <li><strong>Drift.</strong> <code>start-issue</code>, <code>finish-milestone</code>, and <code>release-milestone</code> exist in up to 5 repos, and each copy is different.</li>
+  <li><strong>Drift.</strong> <code>start-issue</code>, <code>finish-milestone</code>, and the release command exist in up to 5 repos, and each copy is different.</li>
   <li><strong>Three generations of Claude CI.</strong> The review workflow is 1,052 lines in Registry, 696 in MyGunLog, and 125 to 212 in the other repos.</li>
   <li><strong>Three secret scanners.</strong> MyGunLog uses gitleaks. BurgessGunWorks and TheSommelier use trufflehog. The other repos use none.</li>
   <li><strong>Commands depend on project scripts.</strong> Registry commands call about 20 scripts in <code>scripts/</code>, for example <code>check-plan-state.sh</code> and <code>resolve-base-branch.sh</code>.</li>
@@ -350,8 +350,8 @@ flowchart LR
   <tr><td><code>release_notes</code></td><td>Optional</td><td>Path pattern for a milestone's release notes. <code>{version}</code> is the milestone version.</td></tr>
   <tr><td><code>ledger</code></td><td>Optional</td><td>A list of deferred cleanup items. Commands show the items for the files that an issue changes.</td></tr>
   <tr><td><code>private_paths</code></td><td>Optional</td><td>Paths that must never go into a commit. A guard hook and <code>ship-issue</code> block them.</td></tr>
-  <tr><td><code>milestone_setup</code>, <code>issue_checks</code>, <code>milestone_checks</code>, <code>release_checks</code></td><td>Optional</td><td>A project command that runs at that point in <code>start-milestone</code>, <code>finish-milestone</code> (and again in <code>review-milestone</code>), or <code>release-milestone</code>. <code>issue_checks</code> runs in <code>execute-plan</code> and again in <code>ship-issue</code>. A non-zero exit stops the shared command. In <code>milestone_checks</code> and <code>release_checks</code>, <code>{version}</code> is the milestone version.</td></tr>
-  <tr><td><code>required_checks</code></td><td>Optional</td><td>CI check names, separated by commas. <code>ship-issue</code> and <code>release-milestone</code> merge only when each listed check passed. A missing or skipped check does not pass. For a repo where GitHub does not require the checks, for example a private repo on GitHub Free.</td></tr>
+  <tr><td><code>milestone_setup</code>, <code>issue_checks</code>, <code>milestone_checks</code>, <code>release_checks</code></td><td>Optional</td><td>A project command that runs at that point in <code>start-milestone</code>, <code>finish-milestone</code>, or <code>ship-milestone</code> (<code>milestone_checks</code> runs in both). <code>issue_checks</code> runs in <code>execute-plan</code> and again in <code>ship-issue</code>. A non-zero exit stops the shared command. In <code>milestone_checks</code> and <code>release_checks</code>, <code>{version}</code> is the milestone version.</td></tr>
+  <tr><td><code>required_checks</code></td><td>Optional</td><td>CI check names, separated by commas. <code>ship-issue</code> and <code>ship-milestone</code> merge only when each listed check passed. A missing or skipped check does not pass. For a repo where GitHub does not require the checks, for example a private repo on GitHub Free.</td></tr>
   <tr><td><code>vault</code></td><td>Optional, v1.1</td><td>The hub note path in the vault. See section 13.</td></tr>
 </table>
 </div>
@@ -392,7 +392,7 @@ flowchart LR
 <ul>
   <li><strong>Count branches, not GitHub milestones.</strong> An open GitHub milestone is a plan. Registry has 13 open milestones (v2.31 to v2.43) and MyGunLog has 2, but neither repo has a <code>milestone/*</code> branch. A count of GitHub milestones would block both repos.</li>
   <li><strong>How to count.</strong> <code>git ls-remote --heads origin 'milestone/*'</code>. A script in <code>flow/bin/</code> runs it, so all commands use the same count.</li>
-  <li><strong>End of a milestone.</strong> <code>/flow:release-milestone</code> deletes the <code>milestone/*</code> branch after the merge. If the branch stays, the count stays too.</li>
+  <li><strong>End of a milestone.</strong> <code>/flow:ship-milestone</code> deletes the <code>milestone/*</code> branch after the merge. If the branch stays, the count stays too.</li>
 </ul>
 
 <h3>The method and setup</h3>
@@ -434,7 +434,7 @@ flowchart LR
     }
   }
 }</code></pre>
-<p>Install <code>flow@devkit</code> and <code>asd-ste100@devkit</code> at user scope. The steps are in <a href="install.md">docs/install.md</a>. <code>stable</code> is a branch that only moves forward. <code>/flow:release-milestone</code> and the hotfix script move it after the tag push. A repo's <code>.claude/settings.json</code> holds no entry for these plugins. <code>flow-plugins --status</code> reports a project-level entry, pin, or install as a <code>conflict</code> with the exact fix. The SessionStart hook and the version gate in <code>flow-project-check</code> print one update line when a plugin is missing or stale. <code>/flow:setup</code> runs the line after approval.</p>
+<p>Install <code>flow@devkit</code> and <code>asd-ste100@devkit</code> at user scope. The steps are in <a href="install.md">docs/install.md</a>. <code>stable</code> is a branch that only moves forward. <code>/flow:ship-milestone</code> and the hotfix script move it after the tag push. A repo's <code>.claude/settings.json</code> holds no entry for these plugins. <code>flow-plugins --status</code> reports a project-level entry, pin, or install as a <code>conflict</code> with the exact fix. The SessionStart hook and the version gate in <code>flow-project-check</code> print one update line when a plugin is missing or stale. <code>/flow:setup</code> runs the line after approval.</p>
 <p>A plugin cannot ship a permission allowlist. Each project copies <code>templates/settings.json</code> one time when it migrates, and then owns its copy.</p>
 
 <h2 id="ci">Shared CI</h2>
@@ -540,7 +540,7 @@ jobs:
 
 <h3>Rules that follow</h3>
 <ul>
-  <li><strong>Edit a caller file only at a milestone boundary, in every repo.</strong> That is after <code>/release-milestone</code> and before <code>/start-milestone</code>, when no milestone or issue branch is open. This covers the migration PR, a new input, and Registry's pin bump. If you edit a caller in the middle of a milestone, each open branch has the old file, and the review skips its PRs.</li>
+  <li><strong>Edit a caller file only at a milestone boundary, in every repo.</strong> That is after <code>/flow:ship-milestone</code> and before <code>/start-milestone</code>, when no milestone or issue branch is open. This covers the migration PR, a new input, and Registry's pin bump. If you edit a caller in the middle of a milestone, each open branch has the old file, and the review skips its PRs.</li>
   <li><strong>In a repo with no milestone branches,</strong> edit a caller when no other PR is open, or update the open branches from <code>main</code> after the merge.</li>
   <li><strong>Dependabot bumps the devkit pin, and a person merges the PR at a milestone boundary.</strong> The <code>unibrain1/*</code> cooldown exclude lets the PR open at the next weekly run after a devkit release. Merge it only at a boundary, or the rule above breaks. Dependabot PRs get no Claude review, because Dependabot runs have no <code>CLAUDE_CODE_OAUTH_TOKEN</code>. Auto-merge must exclude <code>unibrain1/devkit</code>.</li>
   <li><strong>Hotfix PRs are safe.</strong> A hotfix branch starts from <code>main</code>, so its pins match <code>main</code>.</li>
@@ -595,7 +595,7 @@ jobs:
 
 <h3>Evening: release a milestone</h3>
 <ol>
-  <li>You run <code>/flow:release-milestone</code> in TeamCroc. It merges, tags, and publishes the release.</li>
+  <li>You run <code>/flow:ship-milestone</code> in TeamCroc. It merges, tags, and publishes the release.</li>
   <li>Its vault step writes a review note in <code>Reviews/</code> and sets the new status in the TeamCroc hub note.</li>
   <li>Tomorrow, <code>/flow:start-milestone</code> reads that hub note first, so the next milestone starts from the last review.</li>
 </ol>
@@ -706,7 +706,7 @@ jobs:
   <tr><th>Command</th><th>Vault step</th></tr>
   <tr><td><code>/flow:start-milestone</code></td><td>Read the hub note. Write the milestone goal to it.</td></tr>
   <tr><td><code>/flow:start-issue</code></td><td>Search the vault for related decisions and notes.</td></tr>
-  <tr><td><code>/flow:release-milestone</code></td><td>Write a review note in <code>Reviews/</code>. Update the hub status.</td></tr>
+  <tr><td><code>/flow:ship-milestone</code></td><td>Write a review note in <code>Reviews/</code>. Update the hub status.</td></tr>
 </table>
 </div>
 

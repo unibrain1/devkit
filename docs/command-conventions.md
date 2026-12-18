@@ -167,7 +167,7 @@ drift before a session reads the text:
 
 | Rule | Finds |
 | --- | --- |
-| `retired-command` | `/flow:<name>` with no `commands/<name>.md`. A bare `/<name>` for a flow command, for example `/review-milestone`. The one exception is the status text `ready for /execute-plan`, which `flow-check-plan-state` matches. |
+| `retired-command` | `/flow:<name>` with no `commands/<name>.md`. A bare `/<name>` for a flow command, for example `/ship-issue`. The one exception is the status text `ready for /execute-plan`, which `flow-check-plan-state` matches. |
 | `old-path` | `Documents/Developer`. The folder moved to `~/Developer`. |
 | `emphasis-density` | More than 5 of `MUST`, `NEVER`, `ALWAYS`, `IMPORTANT` and `CRITICAL` for each 1000 words (`wc -w`), and more than 2 in the file. Current models over-apply text in capital letters. Write a plain instruction. |
 | `missing-script` | A `flow-<name>` script with no file in `plugins/flow/bin`. |

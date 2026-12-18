@@ -9,7 +9,7 @@ Design: [docs/design.html](docs/design.html).
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The `devkit` marketplace: `flow`, and `asd-ste100` from upstream |
-| `plugins/flow/commands/` | The 15 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
+| `plugins/flow/commands/` | The 14 `/flow:` commands. Rules: [docs/command-conventions.md](docs/command-conventions.md) |
 | `plugins/flow/agents/`, `skills/` | 13 generic agents (stack rules stay in each project). Skills `workflow` and `hotfix` |
 | `plugins/flow/bin/`, `hooks/` | The `flow-*` scripts (on the command path in a session) and the hooks |
 | `plugins/flow/templates/` | `/flow:setup` files, `baseline/` ([docs/baseline.md](docs/baseline.md)), and the family templates ([docs/families.md](docs/families.md)) |
@@ -71,7 +71,7 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
   the milestone branch, then update the PR branch.
 - **Versions:** `plugin.json` has no `version` field, so each commit is a new
   version. Tags `v*` are protected. Plugins follow the `stable` branch.
-  `/flow:release-milestone` moves it after the tag push.
+  `/flow:ship-milestone` moves it after the tag push.
 - **Upstream plugins:** do not copy one. Pin its SHA in `marketplace.json`
   (`upstream-sync.yml` opens the update PR) and record it in
   [docs/sources.md](docs/sources.md).
@@ -88,7 +88,7 @@ issue, to the milestone branch. A hotfix branches from `main` (the
 ```text
 /flow:plan-milestone → /flow:start-milestone
   per issue: /flow:start-issue → /flow:execute-plan → /flow:review-pr → /flow:ship-issue
-/flow:finish-milestone → /flow:review-milestone → /flow:release-milestone
+/flow:finish-milestone → /flow:ship-milestone
 ```
 
 Hand-offs: start the next command through the Skill tool only when both

@@ -48,7 +48,7 @@ expect() {
 
 # expect_stderr <label> <dir> <want-text>
 # Runs the script in <dir>. stderr must contain <want-text>. Step 4 of
-# /flow:review-milestone picks its branch from this text.
+# /flow:ship-milestone picks its branch from this text.
 expect_stderr() {
     local label="$1" dir="$2" want="$3" err
     err="$(cd "$dir" && "$SCRIPT" 2>&1 >/dev/null)"

@@ -78,6 +78,6 @@ note.
 - `groom-backlog` removes an issue from To decide: it sets a milestone, or
   removes `triage` to make a one-off task, or closes the issue.
 - The issue branch name starts with `issue/`. The board finds Doing by it.
-- `release-milestone` closes the milestone. With `release: draft` it makes
+- `ship-milestone` closes the milestone. With `release: draft` it makes
   a draft release. A `push` repo needs this setting. See the `release` row
   in [project-md.md](project-md.md).

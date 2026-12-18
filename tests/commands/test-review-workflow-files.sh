@@ -2,18 +2,19 @@
 #
 # Tests that the flow commands get the review workflow files from
 # flow-review-workflow-files, not from a file name in the command text
-# (issue #76). The old Step 4 of /flow:review-milestone looked only for the
+# (issue #76). The old Step 4 of /flow:review-milestone (now Step 4 of
+# /flow:ship-milestone) looked only for the
 # caller, so it missed a PR that changed devkit's reusable review workflow.
 #
 # The test checks:
 #   - No command file names claude-code-review.yml or claude-review.yml.
 #     A file name is a project fact (devkit CLAUDE.md: "No project facts in
 #     flow").
-#   - Step 4 of review-milestone.md reads the PR file list and greps it with
+#   - Step 4 of ship-milestone.md reads the PR file list and greps it with
 #     the output of flow-review-workflow-files.
 #   - Step 4 has a `gh run list --workflow` command that gets the name from
 #     flow-review-workflow-files.
-#   - Step 4 offers `Proceed without the CI review` or `Stop` for the
+#   - Step 4 offers `A person reviewed the PR — continue` or `Stop` for the
 #     self-review case.
 #   - The exit 4 branch of ship-issue records "no CI review" for the
 #     self-review case and goes on. Two fixtures prove that this check can
@@ -33,10 +34,10 @@ set -u
 
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 COMMANDS_DIR="${COMMANDS_DIR:-$REAL_REPO/plugins/flow/commands}"
-MILESTONE="$COMMANDS_DIR/review-milestone.md"
+MILESTONE="$COMMANDS_DIR/ship-milestone.md"
 
 if [ ! -f "$MILESTONE" ]; then
-    fail "review-milestone.md exists" "missing: $MILESTONE"
+    fail "ship-milestone.md exists" "missing: $MILESTONE"
     harness_report
 fi
 
@@ -55,7 +56,7 @@ fi
 
 STEP4="$(step4 "$MILESTONE")"
 if [ -z "$STEP4" ]; then
-    fail "review-milestone.md has a Step 4 section"
+    fail "ship-milestone.md has a Step 4 section"
     harness_report
 fi
 
@@ -78,10 +79,10 @@ fi
 
 # The self-review case must offer a way past Step 4. Without it, a milestone
 # that changes the review workflow can never finish.
-if grep -qF '`Proceed without the CI review` or `Stop`' <<< "$STEP4"; then
-    pass "Step 4: the self-review case offers Proceed without the CI review or Stop"
+if grep -qF '`A person reviewed the PR — continue` and `Stop`' <<< "$STEP4"; then
+    pass "Step 4: the self-review case offers a person review or Stop"
 else
-    fail "Step 4: the self-review case offers Proceed without the CI review or Stop"
+    fail "Step 4: the self-review case offers a person review or Stop"
 fi
 
 BRANCHES_FILE="${BRANCHES_FILE:-$REAL_REPO/plugins/flow/skills/workflow/references/ship-issue-branches.md}"
@@ -132,9 +133,9 @@ SHIP="$COMMANDS_DIR/ship-issue.md"
 text_has() { # <label> <file> <phrase>
     if tr -s ' \n' '  ' < "$2" | grep -qF -- "$3"; then pass "$1"; else fail "$1" "missing: $3"; fi
 }
-text_has "review-milestone exit 3: stops and says the check fails" "$MILESTONE" 'The review job fails for this tag, so the required check fails (issue #86). Stop.'
-text_has "review-milestone exit 3: says to add the deep-review label" "$MILESTONE" 'Then add the `deep-review` label to the PR'
-text_has "review-milestone exit 4: names the person-reviewed label" "$MILESTONE" 'adds the `person-reviewed` label'
+text_has "ship-milestone exit 3: stops and says the check fails" "$MILESTONE" 'The review job fails for this tag, so the required check fails (issue #86). Stop.'
+text_has "ship-milestone exit 3: says to add the deep-review label" "$MILESTONE" 'Then add the `deep-review` label to the PR'
+text_has "ship-milestone exit 4: names the person-reviewed label" "$MILESTONE" 'adds the `person-reviewed` label'
 text_has "ship-issue exit 3: stops and says the check fails" "$SHIP" 'The review job fails for this tag, so the required check fails (issue #86). Stop.'
 if tr -s ' \n' '  ' < "$SHIP" | grep -qF 'Record "no CI review: the title has'; then
     fail "ship-issue exit 3: no longer records no CI review and goes on"

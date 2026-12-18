@@ -6,7 +6,7 @@
 # /execute-plan fills in each issue's real changes as it implements, and
 # /ship-issue strips that issue's own `WIP:` prefix once its PR merges
 # and the issue closes. A `WIP:` still present by the time
-# finish-milestone.md Step 6 or review-milestone.md Step 1 runs means
+# finish-milestone.md Step 6 or ship-milestone.md Step 1 runs means
 # either that issue's PR never actually merged, or its /ship-issue run
 # skipped the strip step — both callers need the identical match list to
 # ask the user the same question, so this script is the one place that

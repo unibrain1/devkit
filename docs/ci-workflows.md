@@ -41,7 +41,7 @@ the `actions` group. The devkit pin PR is then not in the PR of the other
 action updates, which a person can merge at any time.
 
 A person merges a PR that moves the devkit pin only at a milestone boundary.
-That is after `/flow:release-milestone` and before `/flow:start-milestone`.
+That is after `/flow:ship-milestone` and before `/flow:start-milestone`.
 A caller edit on `main` in the middle of a milestone makes the review gate
 fail on each open milestone and issue PR (main-match rule). In a repo with no
 milestone branches, merge it when no other PR is open. Or update the open
@@ -101,7 +101,7 @@ what to do:
 | A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
 
 `flow-verify-ci-review` exit 3 means the `[skip-review]` or `[WIP]` title. The check
-fails for that PR, so `/flow:ship-issue` and `/flow:review-milestone` stop.
+fails for that PR, so `/flow:ship-issue` and `/flow:ship-milestone` stop.
 
 Each review job has `timeout-minutes`: 30 for `pr-to-milestone-review`, and
 45 for `milestone-review` and `comment-deep-review`. The `claude` job of
@@ -120,8 +120,7 @@ output with no `unread_files` array. It adds one `important` finding for each
 listed file ("Changed file not read"), so the verdict line has `important`
 of 1 or more. A review that did not read a changed file never posts
 `blocking=0 important=0`. The flow scripts treat `important` like
-`blocking` only with `--include-important`. `/flow:review-milestone` and
-`/flow:release-milestone` pass it. `/flow:ship-issue` does not, and it
+`blocking` only with `--include-important`. `/flow:ship-milestone` passes it. `/flow:ship-issue` does not, and it
 reads the finding comment in its Step 5 instead. The `Gate` step still
 fails only on `blocking`.
 
@@ -183,7 +182,7 @@ referential guard in `claude-review.yml` reads it from
 the caller on line 1, then each reusable workflow that the caller calls
 from its own repo (`uses: ./`). claude-code-action compares each of these
 files with the default branch. `flow-verify-ci-review` and
-`/flow:review-milestone` use this list to find a PR that cannot get a
+`/flow:ship-milestone` use this list to find a PR that cannot get a
 review before it merges. `flow-verify-ci-review` compares the blob of each
 file at the PR head with its blob on `main`. The "Check workflow match"
 step compares with the default branch. A file that the PR does not change
@@ -503,7 +502,7 @@ run fixtures.
 ### Roll out a change that couples the workflow and the scripts
 
 The flow scripts ship in the `flow` plugin. Each repo gets them when
-`/flow:release-milestone` moves `stable`. The review workflow does not move
+`/flow:ship-milestone` moves `stable`. The review workflow does not move
 with the plugin, because each repo pins it to a release tag (see "Devkit pin
 rule"). So a change that needs the new workflow and the new scripts together
 (for example the verdict line of issue #89) has a gap. From the release
@@ -689,8 +688,8 @@ at the merge base of the head and the default branch:
     3000 files). A renamed file counts with its old path too.
 
   `Post review` posts no note. The flow scripts still find no verdict line
-  for the PR. `/flow:review-milestone` and `/flow:release-milestone` then
-  ask the user to confirm the person review. The label does not stop the
+  for the PR. `/flow:ship-milestone` then
+  asks the user to confirm the person review. The label does not stop the
   repo owner: the owner can write to the repo and merge a PR with no review.
   It records a person decision.
 - **Only the default branch changed the file.** The PR branch has an old

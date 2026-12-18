@@ -36,7 +36,7 @@ If the branch also exists locally, skip the `checkout -b` line. Run
 
 The repo is at its limit: 1 milestone in progress for a private repo, 2 for
 a public repo. Stop. Show the count from stdout and the reason from stderr.
-Tell the user: "Run `/flow:release-milestone` for a milestone in progress,
+Tell the user: "Run `/flow:ship-milestone` for a milestone in progress,
 then type `/flow:start-milestone $ARGUMENTS`."
 
 ## start-milestone Step 4.4: Read the retrospective

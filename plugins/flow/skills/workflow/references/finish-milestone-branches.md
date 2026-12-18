@@ -137,9 +137,9 @@ exactly this form:
 ```
 
 `<follow-up>` is the follow-up issue as `#<N>`, or `no follow-up`.
-`/flow:review-milestone` Step 3 copies each line unchanged into the PR
+`/flow:ship-milestone` Step 3 copies each line unchanged into the PR
 body's "Accepted Risks" section. Do not go to Step 9.9 until every finding
-is resolved or explicitly accepted. The CI job (`/flow:review-milestone`
+is resolved or explicitly accepted. The CI job (`/flow:ship-milestone`
 Step 4) is a backstop, not a substitute decision point.
 
 ## finish-milestone Step 9.9: Smoke test in a scratch worktree
