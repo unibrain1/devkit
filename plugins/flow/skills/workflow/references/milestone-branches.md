@@ -21,8 +21,9 @@ An earlier run approved the merge in Step 7. The script then removed the release
 3. Record the parent of the removal commit as `<reviewed-sha>`: `git rev-parse <removal-sha>^`. The script accepts its own removal commit on top of the reviewed commit. Then check that `<reviewed-sha>` equals the `sha:` line of `$RELEASES/$ARGUMENTS-review.done`. If it differs, or the marker is missing, stop. Someone pushed a commit that had no review. Tell the user to run `/clear` and type `/flow:finish-milestone $ARGUMENTS`.
 4. Find the milestone number as in Step 5.
 5. Skip the rest of Step 1, and Steps 2 to 6.5.
-6. In Step 7, show the PR, the version, and the remaining steps: wait for the required checks, merge, tag, create the release, close the milestone. Ask with AskUserQuestion: `Stop` or `Merge and release`.
-7. Go to Step 8. The script pushes the branch again and continues.
+6. Run `flow-check-blocking-findings <pr-number> --include-important` and `gh pr checks <pr-number>`. Handle the exit codes as in Step 5. On "No review comment with a verdict", do the file check and the person-review question of Step 4, Exit 4. Do not go on while a finding is open or a required check failed.
+7. In Step 7, show the PR, the version, and the remaining steps: wait for the required checks, merge, tag, create the release, close the milestone. Ask with AskUserQuestion: `Stop` or `Merge and release`.
+8. Go to Step 8. The script pushes the branch again and continues.
 
 ## ship-milestone Step 1: Marker or notes check failed
 
@@ -138,6 +139,7 @@ Stop. Show the output. Do not go to Step 7. End with plain text: fix each failur
 - **Exit 1** — one or more listed checks did not pass. Each output line names a check and its state: `missing`, `skipping`, `pending`, `fail`, or `cancel`. Stop. Show the output. Do not go to Step 7.
   - `pending`: tell the user to wait for the check, then type `/flow:ship-milestone <version>`.
   - Each other state: end with plain text. Fix the cause as a commit on the milestone branch through `/flow:finish-milestone <version>`, then type `/flow:ship-milestone <version>`.
+  - If Step 4 recorded a person review and the failed check is the review check, the cause is a missing `person-reviewed` label. Ask the user as plain text to add the label (remove it and add it again after a push). Then wait for the check and run Step 6.5 again.
 - **Any other exit code** — stop. Show the stderr. Do not go to Step 7. Tell the user that the required checks could not be checked. This is not the same as "the checks passed". Tell them to fix the cause, then type `/flow:ship-milestone <version>`.
 
 The script reads the checks of the PR head when it runs. Step 8 pushes a new head (the release-notes removal), and its wait reads the required checks of `main` and the `required_checks` key on that new head. This step checks the head from before that push.
@@ -146,7 +148,7 @@ The script reads the checks of the PR head when it runs. Step 8 pushes a new hea
 
 - **Exit 1 with "not the reviewed commit"** — a commit landed on the milestone branch after the review. Nothing changed. Stop. End with plain text: run `/clear`, then type `/flow:ship-milestone <version>`. Its Step 1 finds the unreviewed commit.
 - **Exit 2 with "A commit landed after the review"** — during the wait for required checks, the PR head is a commit that the script did not push. Nothing merges. Stop. End with plain text: run `/clear`, then type `/flow:ship-milestone <version>`.
-- **Exit 2, required check failed or timed out** — the output names the check. Nothing merges. Fix the cause, then run the script again. The rerun does not push a second notes removal. If the failed check is `claude-review / milestone-review`, the notes-removal push (a `synchronize` event) made it fail (issue #86). Start a review of the new head: remove the `deep-review` label, add it again, wait for the check to pass, then run the script again. The wait includes the checks of the `required_checks` key. A skipped check counts as passed in this wait. Step 6.5 counts a skipped check from the `required_checks` key as not passed.
+- **Exit 2, required check failed or timed out** — the output names the check. Nothing merges. Fix the cause, then run the script again. The rerun does not push a second notes removal. If the failed check is `claude-review / milestone-review`, the notes-removal push (a `synchronize` event) made it fail (issue #86). Start a review of the new head: remove the `deep-review` label, add it again, wait for the check to pass, then run the script again. If Step 4 recorded a person review, the check has no Claude verdict. Ask the user as plain text to remove the `person-reviewed` label and add it again. Then wait for the check and run the script again. The wait includes the checks of the `required_checks` key. A skipped check counts as passed in this wait. Step 6.5 counts a skipped check from the `required_checks` key as not passed.
 - **Exit 1, branch protection unreadable** — the script changed nothing. Do not guess a merge method.
 - **Any non-zero exit** — report the exact output and stop. Do not do the remaining steps by hand. Find the cause from the output. Ask the user as plain text before you change anything to fix it. Then run the same script command again. If the session ended, the user types `/flow:ship-milestone <version>`: Step 1 finds a merged PR, or a notes removal on the open PR. The script resumes and skips each step whose work is done. Step 7 asks the merge approval again before the resumed run.
 

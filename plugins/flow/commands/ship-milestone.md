@@ -111,9 +111,13 @@ gh pr list --base main --head milestone/$ARGUMENTS --state merged \
   --json number,title,url
 ```
 
+- **The `gh` call failed** — stop and report the error. An empty result from
+  a failed call is not "no merged PR".
 - **One merged PR** — this is a **resume after the merge**. Read
   `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`,
   "ship-milestone Step 1: Resume after the merge", and follow it.
+- **More than one merged PR** — stop and ask the user which PR to use, with
+  AskUserQuestion. Put each PR in an option. Use at most 4 options.
 - **No merged PR** — go on below.
 
 Look for a run that stopped after the script removed the release notes and
@@ -121,15 +125,20 @@ before the merge. The removal is a commit on the milestone branch:
 
 ```bash
 git fetch origin milestone/$ARGUMENTS
-git cat-file -e "origin/milestone/$ARGUMENTS:$NOTES_PATH" 2>/dev/null \
+git cat-file -e "origin/milestone/$ARGUMENTS:$NOTES_PATH" \
   || git log -1 --full-history --format=%H --diff-filter=D \
     origin/milestone/$ARGUMENTS -- "$NOTES_PATH"
 ```
 
+If the fetch fails, stop and report the error. A stale `origin/` ref can
+give a wrong answer.
+
 - **A SHA prints** — this is a **resume before the merge**. Read
   `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`,
   "ship-milestone Step 1: Resume before the merge", and follow it.
-- **Nothing prints** — go on below.
+- **Nothing prints** — go on below. A `fatal:` line on stderr is expected
+  when the notes file is absent. If the command exited non-zero, the branch
+  is not on `origin`, and the next block stops on it.
 
 ```bash
 git branch -a | grep "milestone/$ARGUMENTS"
@@ -308,6 +317,7 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
   limit). Stop. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 4: Exit 1, the script could not check", and follow it.
 - **Exit 2** — comment confirmed, but an unresolved Blocking or Important
   finding remains. Fix it here, before the merge approval. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 4: Exit 2, fix the findings", and follow it.
+- **Any other exit code** — stop. Show the stderr. This is not "clean."
 - **Exit 3** — the PR title carries `[skip-review]` or `[WIP]`. The review job fails
   for this tag, so the required check fails (issue #86). Stop. Tell the
   user: "Remove the tag (`[skip-review]` or `[WIP]`) from the PR title. Then add the
@@ -354,6 +364,14 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
 - **A required check is pending** — wait for it:
   `gh pr checks <pr-number> --watch`, run with the Bash tool
   `timeout: 600000`. Then run `gh pr checks <pr-number>` again.
+- **A check failed, and Step 4 recorded a person review** — the failed check
+  is the review check of the workflow (`milestone-review`). It fails by
+  design until a user who can write to the repo adds the `person-reviewed`
+  label. Ask the user as plain text to add the label, or to remove it and add
+  it again after a push. Then wait for the check
+  (`gh pr checks <pr-number> --watch`, Bash tool `timeout: 600000`) and run
+  `gh pr checks <pr-number>` again. A different failed check goes to the next
+  item.
 - **A check failed** — Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 4: A CI check failed", and follow it.
 
   Do not go to Step 5 until every check is green or skipped by design.
@@ -384,6 +402,7 @@ flow-check-blocking-findings <pr-number> --include-important
   go to Step 7. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 5: Exit 1, unresolved finding", and follow it.
 - **Exit 2** — the script could not check. This is not "clean." Stop and
   report the error. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 5: Exit 2, check failed", and follow it.
+- **Any other exit code** — stop. Show the stderr. This is not "clean."
 
 **Find the milestone number.** The milestone PR often has no milestone set
 (`milestone: null`). Find the number from the open milestone whose title
@@ -532,7 +551,9 @@ After exit 0, check that the milestone branch is gone from `origin`:
 git ls-remote --heads origin milestone/<version>
 ```
 
-If a line prints, the merge did not delete the branch. Read
+If `git ls-remote` exits non-zero, stop and report the error. An empty
+result from a failed call does not show that the branch is gone. If a line
+prints, the merge did not delete the branch. Read
 `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`,
 "ship-milestone Step 8: Branch remains on origin", and follow it.
 
