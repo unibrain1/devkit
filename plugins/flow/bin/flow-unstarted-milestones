@@ -4,7 +4,7 @@
 # branch exists on origin. A sealed milestone with no branch is a plan that
 # waits for /flow:start-milestone. /flow:start-milestone runs this script
 # before it makes a branch, so a later milestone does not start first by
-# mistake. /flow:groom-backlog runs it before it proposes a new milestone.
+# mistake.
 #
 # Usage: flow-unstarted-milestones [<version>]
 #

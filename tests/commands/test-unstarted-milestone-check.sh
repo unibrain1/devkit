@@ -1,15 +1,15 @@
 #!/bin/bash
 #
-# Tests that /flow:start-milestone and /flow:groom-backlog check for an open
-# milestone with no branch:
+# Tests that /flow:start-milestone checks for an open milestone with no
+# branch:
 #
 # - start-milestone.md runs `flow-unstarted-milestones $ARGUMENTS` in the
 #   no-branch path of Step 3. It runs before `flow-milestone-count --check`
 #   and before the `git checkout -b milestone/` and `git push -u origin
 #   milestone/` lines, and it lets the user stop.
-# - groom-backlog.md runs `flow-unstarted-milestones` before Step 5 creates
-#   a milestone, shows the sealed ones in Step 4, and names
-#   /flow:start-milestone for them in Step 6.
+#
+# /flow:groom-backlog no longer runs the script: it never proposes a new
+# milestone (#271). tests/commands/test-groom-backlog.sh checks that.
 #
 # Mutated copies prove that the main checks can fail.
 #
@@ -59,28 +59,6 @@ check_start() {
     grep -qF '**Any other exit code** — stop.' "$TMPROOT/step" || echo "another exit code does not stop in the no-branch path"
 }
 
-# check_groom <file>: print each problem in groom-backlog.md.
-check_groom() {
-    local f="$1" check step4 table step5 create step6 next
-    check="$(grep -nE '^flow-unstarted-milestones$' "$f" | head -n 1 | cut -d: -f1)"
-    step4="$(first_line '## Step 4: Present and confirm once' "$f")"
-    table="$(first_line '## Planned milestones with no branch' "$f")"
-    step5="$(first_line '## Step 5: Execute' "$f")"
-    create="$(first_line 'gh api repos/$REPO/milestones -f title=' "$f")"
-    step6="$(first_line '## Step 6: Output summary' "$f")"
-    next="$(first_line 'type `/flow:start-milestone <version>` for the planned' "$f")"
-    before "$check" "$step4" || echo "check [$check] not before Step 4 [$step4]"
-    before "$step4" "$table" && before "$table" "$step5" || echo "no planned-milestone table in Step 4"
-    before "$check" "$create" || echo "check [$check] not before the create call [$create]"
-    before "$step6" "$next" || echo "Step 6 does not name /flow:start-milestone"
-    grep -qF 'Keep the `sealed` lines.' "$f" || echo "Step 3 does not keep the sealed lines"
-    grep -qF 'exits non-zero, stop before Step 4' "$f" || echo "a failed check does not stop before Step 4"
-    grep -qF '`Approve all, except the new milestone (Recommended)`' "$f" \
-        || echo "the recommended answer creates the new milestone"
-    grep -qF 'skip the new-milestone call below' "$f" || echo "Step 5 does not skip the new milestone"
-    grep -qF 'Without a planned-milestone row,' "$f" || echo "the default options apply with a planned-milestone row"
-}
-
 # expect <label> <check-fn> <file> <want: ok|bad>
 expect() {
     local out
@@ -105,8 +83,6 @@ mutate() {
 
 expect "start-milestone.md: the check runs before the branch and can stop" \
     check_start "$COMMANDS/start-milestone.md" ok
-expect "groom-backlog.md: the check runs before Step 5 and names the planned milestone" \
-    check_groom "$COMMANDS/groom-backlog.md" ok
 
 # Controls.
 expect "control: start-milestone.md with no check fails" check_start \
@@ -116,24 +92,8 @@ expect "control: start-milestone.md with the check after the push fails" check_s
 flow-unstarted-milestones $ARGUMENTS|')" bad
 expect "control: start-milestone.md with no Stop option fails" check_start \
     "$(mutate start-nostop start-milestone.md 's/`Stop — start <lowest version> first` (Recommended)/`Stop`/')" bad
-expect "control: groom-backlog.md with no check fails" check_groom \
-    "$(mutate groom-nocheck groom-backlog.md 's/^flow-unstarted-milestones$/true/')" bad
-expect "control: groom-backlog.md with no planned-milestone table fails" check_groom \
-    "$(mutate groom-notable groom-backlog.md 's/^## Planned milestones with no branch$/## Other/')" bad
-expect "control: groom-backlog.md with no Step 6 line fails" check_groom \
-    "$(mutate groom-nonext groom-backlog.md 's/for the planned$/for it/')" bad
 expect "control: start-milestone.md that continues on a read error fails" check_start \
     "$(mutate start-failopen start-milestone.md 's/a read failed. Stop./a read failed. Go to Step 3./')" bad
-expect "control: groom-backlog.md that keeps the unsealed lines fails" check_groom \
-    "$(mutate groom-unsealed groom-backlog.md 's/Keep the `sealed` lines/Keep the `unsealed` lines/')" bad
-expect "control: groom-backlog.md that continues on a read error fails" check_groom \
-    "$(mutate groom-failopen groom-backlog.md 's/exits non-zero, stop before Step 4/exits non-zero, go to Step 4/')" bad
-expect "control: groom-backlog.md that recommends the new milestone fails" check_groom \
-    "$(mutate groom-approve groom-backlog.md 's/except the new milestone (Recommended)/except nothing/')" bad
-expect "control: groom-backlog.md whose Step 5 always creates the milestone fails" check_groom \
-    "$(mutate groom-step5 groom-backlog.md 's/skip the new-milestone call below/go on/')" bad
-expect "control: groom-backlog.md with unconditional default options fails" check_groom \
-    "$(mutate groom-default groom-backlog.md 's/Without a planned-milestone row,/Always,/')" bad
 
 rm -rf "$TMPROOT"
 harness_report
