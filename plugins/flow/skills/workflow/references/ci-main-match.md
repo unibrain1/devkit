@@ -19,7 +19,7 @@ A change to `.github/workflows/` must end up the same on the working branch and 
 
 A caller file is the file in a project that calls a shared CI workflow.
 
-- Edit a caller only between milestones. That is after `/flow:release-milestone` and before `/flow:start-milestone`.
+- Edit a caller only between milestones. That is after `/flow:ship-milestone` and before `/flow:start-milestone`.
 - A caller edit in the middle of a milestone makes each open branch keep the old file. The review then skips each open PR.
 - In a repo with no milestone branches, edit a caller only when no other PR is open. Or update the open branches from `main` after the merge.
 - A PR that moves the devkit pin (a Dependabot bump) is a caller edit. Merge it only at a milestone boundary. Dependabot opens it at the next weekly run after a devkit release, but a person merges it later.

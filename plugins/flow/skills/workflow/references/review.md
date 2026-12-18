@@ -70,7 +70,7 @@ These steps ask all the items of a list in one batched question:
 - `/flow:deps` Step 4: the needs-decision PRs.
 - `/flow:start-issue` Step 5.5: the classifications of the finds.
 - `/flow:finish-milestone` Step 2 (open issues) and Step 3.6 (leftover plan files).
-- `milestone-branches.md`, "release-milestone Step 2: Scope check exit 1": the release-note mismatches.
+- `milestone-branches.md`, "ship-milestone Step 5: Scope check exit 1": the release-note mismatches.
 
 These steps ask real choices, one decision in each question:
 

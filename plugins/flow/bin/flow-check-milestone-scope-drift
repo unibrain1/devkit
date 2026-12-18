@@ -9,7 +9,7 @@
 # drift from the milestone's current membership.
 #
 # /finish-milestone Step 5.5 runs this script and investigates each
-# mismatch. /release-milestone Step 2 runs it again just before its
+# mismatch. /flow:ship-milestone Step 5 runs it again just before its
 # irreversible merge, because the milestone PR can stay open for hours or
 # days after /finish-milestone ran and an issue's milestone can change in
 # that window.

@@ -1,5 +1,5 @@
 ---
-description: Gate a milestone branch — verify it, review it, and bring documentation up to date before /flow:review-milestone opens a PR
+description: Gate a milestone branch — verify it, review it, and bring documentation up to date before /flow:ship-milestone opens a PR
 model: fable
 argument-hint: "<version>"
 ---
@@ -10,7 +10,7 @@ Keep output brief. Write terse status lines.
 
 Check that a milestone branch is complete, run every review pass, and bring
 release notes up to date. This command ends when the branch is fully vetted.
-No PR exists yet. `/flow:review-milestone` picks up from here.
+No PR exists yet. `/flow:ship-milestone` picks up from here.
 
 The method is in the `flow:workflow` skill, `references/ship.md`, "Finish
 the milestone".
@@ -22,7 +22,7 @@ the milestone".
 ## Important
 
 - Push only `milestone/$ARGUMENTS`, only to `origin`, and only in Step 10.
-  Do not create a PR. That is the job of `/flow:review-milestone`.
+  Do not create a PR. That is the job of `/flow:ship-milestone`.
 - If release notes still have WIP markers, flag this prominently before
   the hand-off.
 - Deployment procedure content belongs in the project's deploy procedure
@@ -79,7 +79,7 @@ Set each task to `in_progress` when you begin it and `completed` on
 success.
 
 Then move the completion marker of an earlier run out of the way.
-`/flow:review-milestone` trusts only `$ARGUMENTS-review.done`, so a run that
+`/flow:ship-milestone` trusts only `$ARGUMENTS-review.done`, so a run that
 stops before Step 10 must not leave the old one in place. The `.prev` copy
 keeps the earlier results for the skip rules in "Running the command
 again":
@@ -535,7 +535,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/finish-milestone-branches
 
 Once clean, go to Step 10.
 
-### Step 10: Push the milestone branch, output summary, and hand off to `/flow:review-milestone`
+### Step 10: Push the milestone branch, output summary, and hand off to `/flow:ship-milestone`
 
 If any step after Step 3.7 committed a code change (not only docs), and the
 `verify` key is present, run its value again (run with the Bash tool
@@ -543,7 +543,7 @@ If any step after Step 3.7 committed a code change (not only docs), and the
 
 Push the milestone branch. The commits of this run (the merge of Step 3
 and the commits of the later steps) are local until now.
-`/flow:review-milestone` opens the PR with `gh pr create --head`, which does
+`/flow:ship-milestone` opens the PR with `gh pr create --head`, which does
 not push:
 
 ```bash
@@ -556,7 +556,7 @@ The status must print nothing and the count must be `0`. If the push is
 rejected or either check fails, stop and report the error. Do not write the
 marker below.
 
-Write a completion marker before the summary. `/flow:review-milestone`
+Write a completion marker before the summary. `/flow:ship-milestone`
 Step 1 checks for it. Without it, a crashed or cancelled run could leave
 clean release notes (written in Step 6) with no review done:
 
@@ -571,9 +571,9 @@ sha: $(git rev-parse origin/milestone/$ARGUMENTS)
 EOF
 ```
 
-The `sha:` line is the pushed tip. `/flow:review-milestone` Step 1 checks
+The `sha:` line is the pushed tip. `/flow:ship-milestone` Step 1 checks
 that it still equals `origin/milestone/$ARGUMENTS`.
-`/flow:review-milestone` Step 4 moves it to each finding fix that it
+`/flow:ship-milestone` Step 4 moves it to each finding fix that it
 verifies and pushes. Any other commit after this tip needs a new run of this
 command. For a step that skipped under "Running the command again", copy its
 line from `$ARGUMENTS-review.prev`. Then delete the old marker:
@@ -608,9 +608,10 @@ Then summarize:
   Write "Skipped steps: none" when no step skipped.
 
 End with plain text, not a menu. Tell the user to run `/clear` first, then
-type `/flow:review-milestone $ARGUMENTS` (it opens the PR, or reuses the
-open one, verifies that the CI review posted, and confirms green). This
-context is very large, and `/flow:review-milestone` reads everything it
+type `/flow:ship-milestone $ARGUMENTS` (it opens the PR, or reuses the
+open one, waits for the CI review, fixes the findings, asks one merge
+approval, and releases). This context is very large, and
+`/flow:ship-milestone` reads everything it
 needs from the repo and the marker file. Do not start it through the Skill
 tool: it declares `model: sonnet`, and a Skill-tool start runs it on this
 command's model (the `flow:workflow` skill, `SKILL.md`, "Hand-offs between

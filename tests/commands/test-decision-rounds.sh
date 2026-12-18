@@ -7,7 +7,7 @@
 #     bad_batched on review-pr Step 6, ship-issue Steps 5 and 6,
 #     deps Step 4, groom-backlog Step 4, start-issue Step 5.5, finish-milestone
 #     Steps 2 and 3.6, execute-plan Steps 3, 6.6 and 8, and the
-#     release-milestone Step 2 section of references/milestone-branches.md.
+#     ship-milestone Step 5 section of references/milestone-branches.md.
 #   - Real choice: each decision gets its own question. Checked by bad_step
 #     on finish-milestone Step 6.5 and new-project Steps 2 to 5.
 # A batched step must cite the skill's "Decision rounds" section, name the
@@ -230,7 +230,7 @@ bad_commands() {
     bad_step "$1/new-project.md" '## Step 5: Ask the commands' many
     bad_false_positives "$1/review-pr.md"
     bad_round_method "$1/start-issue.md"
-    bad_batched "$REFERENCES_DIR/milestone-branches.md" '## release-milestone Step 2: Scope check exit 1'
+    bad_batched "$REFERENCES_DIR/milestone-branches.md" '## ship-milestone Step 5: Scope check exit 1'
     bad_safe_default "$1/finish-milestone.md"
     bad_step8_default "$1/execute-plan.md"
     bad_skip_clause "$1/review-pr.md" '## Step 6: Handle findings'
@@ -375,7 +375,7 @@ mkdir -p "$TMPROOT/refs"
 cp "$REFERENCES_DIR"/*.md "$TMPROOT/refs/"
 sed 's/in one batched question with AskUserQuestion/one at a time with AskUserQuestion/' \
     "$REFERENCES_DIR/milestone-branches.md" > "$TMPROOT/refs/milestone-branches.md"
-out=$(bad_batched "$TMPROOT/refs/milestone-branches.md" '## release-milestone Step 2: Scope check exit 1')
+out=$(bad_batched "$TMPROOT/refs/milestone-branches.md" '## ship-milestone Step 5: Scope check exit 1')
 if printf '%s\n' "$out" | grep -q 'one batched question'; then
     pass "milestone-branches.md with no batched question fails"
 else

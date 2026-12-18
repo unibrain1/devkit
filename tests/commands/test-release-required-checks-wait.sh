@@ -8,7 +8,7 @@
 # The test checks:
 #   - the "Required checks" paragraph of the flow-release-milestone header
 #     names the `required_checks` key.
-#   - Step 6 of release-milestone.md says that the wait includes the
+#   - Step 8 of ship-milestone.md says that the wait includes the
 #     `required_checks` key.
 #
 # COMMANDS_DIR points the test at a copy of plugins/flow/commands.
@@ -24,7 +24,7 @@ set -u
 
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 COMMANDS_DIR="${COMMANDS_DIR:-$REAL_REPO/plugins/flow/commands}"
-RELEASE="$COMMANDS_DIR/release-milestone.md"
+RELEASE="$COMMANDS_DIR/ship-milestone.md"
 SCRIPT="$REAL_REPO/plugins/flow/bin/flow-release-milestone"
 
 for f in "$RELEASE" "$SCRIPT"; do
@@ -46,13 +46,13 @@ else
         "paragraph: [$HEADER]"
 fi
 
-STEP6="$(awk 'index($0, "### Step 6") == 1 { on = 1; print; next } on && /^### / { exit } on' "$RELEASE" \
+STEP8="$(awk 'index($0, "### Step 8") == 1 { on = 1; print; next } on && /^### / { exit } on' "$RELEASE" \
     | tr '\n' ' ')"
-if grep -qF 'the checks in the `required_checks` key on the head that it pushes' <<< "$STEP6"; then
-    pass "release-milestone.md Step 6: the wait includes the required_checks key"
+if grep -qF 'the checks in the `required_checks` key on the head that it pushes' <<< "$STEP8"; then
+    pass "ship-milestone.md Step 8: the wait includes the required_checks key"
 else
-    fail "release-milestone.md Step 6: the wait includes the required_checks key" \
-        "section: [$STEP6]"
+    fail "ship-milestone.md Step 8: the wait includes the required_checks key" \
+        "section: [$STEP8]"
 fi
 
 harness_report

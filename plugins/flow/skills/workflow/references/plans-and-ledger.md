@@ -52,5 +52,5 @@ The `release_notes` key gives the path pattern. `{version}` is the milestone ver
 - `/flow:execute-plan` fills in each issue's real changes.
 - `/flow:ship-issue` removes that issue's `WIP:` prefix when its PR merges.
 - `/flow:execute-plan` keeps the `WIP:` prefix. Only `/flow:ship-issue` removes it.
-- `flow-check-wip-markers` finds any `WIP:` prefix left in the release notes. `/flow:review-milestone` stops when a `WIP:` entry remains.
+- `flow-check-wip-markers` finds any `WIP:` prefix left in the release notes. `/flow:ship-milestone` stops when a `WIP:` entry remains.
 - `flow-check-milestone-scope-drift` compares the release notes with the milestone's current issues.
