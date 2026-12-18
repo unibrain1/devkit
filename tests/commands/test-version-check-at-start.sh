@@ -12,7 +12,9 @@
 # The test also checks that the "## Step 0b: Check the version" section
 # names the expected form for exit 2 and the last tag for exit 1, that the
 # exit 1 bullet says to stop, and that the exit 2 text has a stop
-# instruction. It also checks that the call quotes "$ARGUMENTS".
+# instruction. It also checks that each call quotes its version.
+# plan-milestone.md uses "<version>". It splits $ARGUMENTS in Step 0.
+# start-milestone.md uses "$ARGUMENTS".
 #
 # COMMANDS_DIR points the test at a copy of plugins/flow/commands.
 #
@@ -125,12 +127,16 @@ for f in plan-milestone.md start-milestone.md; do
     else
         fail "$f: Step 0b names the form for exit 2 and the last tag for exit 1" "$bad"
     fi
-    # Without the quotes, an extra word in $ARGUMENTS becomes the last tag.
-    if grep -qF 'flow-check-version-newer "$ARGUMENTS"' "$path" \
-        && ! grep -qF 'flow-check-version-newer $ARGUMENTS' "$path"; then
-        pass "$f: the check quotes \"\$ARGUMENTS\""
+    # Without the quotes, an extra word in the version becomes the last tag.
+    case "$f" in
+        plan-milestone.md) arg='<version>' ;;
+        *) arg='$ARGUMENTS' ;;
+    esac
+    if grep -qF "flow-check-version-newer \"$arg\"" "$path" \
+        && ! grep -qF "flow-check-version-newer $arg" "$path"; then
+        pass "$f: the check quotes \"$arg\""
     else
-        fail "$f: the check quotes \"\$ARGUMENTS\"" "$(grep -n 'flow-check-version-newer' "$path")"
+        fail "$f: the check quotes \"$arg\"" "$(grep -n 'flow-check-version-newer' "$path")"
     fi
 done
 
