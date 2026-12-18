@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Runs the deterministic merge/tag/publish sequence for /flow:ship-milestone
-# Steps 6-14 — release-notes cleanup, main sync, PR merge, tag, GitHub
-# release, milestone close. Everything here is mechanical (fixed command
-# order, no judgment calls); /flow:ship-milestone keeps the human confirmation
-# gate (its own Step 7) before calling this script.
+# (its Step 8 calls this script). The script numbers its own steps 6 to 14:
+# release-notes cleanup, main sync, PR merge, tag, GitHub release, milestone
+# close. Everything here is mechanical (fixed command order, no judgment
+# calls); /flow:ship-milestone keeps the human confirmation gate (its own
+# Step 7) before calling this script.
 #
 # Usage: flow-release-milestone [--dry-run] [--reviewed-sha <sha>] [--checks-timeout <minutes>] <version> <pr-number> <milestone-number>
 #
@@ -59,8 +60,8 @@
 # checks passes on that head. Until GitHub shows the pushed commit as the PR
 # head, every check counts as pending. This applies only while GitHub shows
 # the head from before the push. Any other head stops the run at once with
-# exit 2: a commit landed after the review. A PR that is not open also stops
-# the run with exit 2. A required check with no run yet counts as pending.
+# exit 2: a commit landed after the review. A PR that is not open or merged
+# stops the run with exit 1. A required check with no run yet counts as pending.
 # A skipped check counts as passed. A cancelled check counts as failed. When
 # two runs have the same name, each must pass. It polls `gh pr checks` every
 # FLOW_RELEASE_CHECK_INTERVAL seconds (default 30). The time limit counts

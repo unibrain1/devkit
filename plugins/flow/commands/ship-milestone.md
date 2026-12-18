@@ -214,6 +214,9 @@ git log main..milestone/$ARGUMENTS --oneline
 git diff --stat main..milestone/$ARGUMENTS
 ```
 
+If a command fails, stop and show the error. An empty result from a failed
+call is not "no merged PR". Step 3 builds the `Closes #<N>` lines from it.
+
 Run the milestone checks again. If the `milestone_checks` key is absent, add
 "milestone_checks: no key in .claude/project.md" to the skipped list and go
 to Step 3. Otherwise, replace `{version}` in the `milestone_checks` value with
@@ -230,6 +233,9 @@ Look for an open milestone PR from an earlier run first:
 gh pr list --base main --head milestone/$ARGUMENTS --state open \
   --json number,url,body
 ```
+
+If the `gh` call fails, stop and report the error. An empty result from a
+failed call is not "No PR".
 
 - **One PR** — reuse it. Record its number and URL. Build the body below
   from the data of Step 2. If the "Issues Resolved" or "Accepted Risks"
@@ -317,7 +323,6 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
   limit). Stop. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 4: Exit 1, the script could not check", and follow it.
 - **Exit 2** — comment confirmed, but an unresolved Blocking or Important
   finding remains. Fix it here, before the merge approval. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 4: Exit 2, fix the findings", and follow it.
-- **Any other exit code** — stop. Show the stderr. This is not "clean."
 - **Exit 3** — the PR title carries `[skip-review]` or `[WIP]`. The review job fails
   for this tag, so the required check fails (issue #86). Stop. Tell the
   user: "Remove the tag (`[skip-review]` or `[WIP]`) from the PR title. Then add the
@@ -357,6 +362,7 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
     `gh run list --workflow "$(basename "$(flow-review-workflow-files | head -n 1)")" --branch milestone/$ARGUMENTS --limit 3`.
     End with plain text: wait until that run finishes, or fix the cause
     that its log shows. Then type `/flow:ship-milestone $ARGUMENTS`.
+- **Any other exit code** — stop. Show the stderr. This is not "clean."
 
 **All CI checks must be green, not only the review.** Run
 `gh pr checks <pr-number>`. A check skipped by design is fine.

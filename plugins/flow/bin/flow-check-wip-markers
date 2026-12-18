@@ -27,8 +27,9 @@
 #   0 = ran to completion, zero WIP markers found (see stdout: empty)
 #   1 = one or more WIP markers found (see stdout for the list) — this is
 #       NOT a hard failure, it's the signal callers act on
-#   2 = usage error, or the release notes file does not exist at the
-#       expected path, or .claude/project.md is missing
+#   2 = a bad version, or the release notes file does not exist at the
+#       expected path, or .claude/project.md is missing. A missing version
+#       argument exits 1.
 #   10 = no `release_notes` key in .claude/project.md. The step is skipped.
 set -uo pipefail
 
