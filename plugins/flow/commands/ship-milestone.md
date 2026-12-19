@@ -336,14 +336,20 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
   caller from the work tree:
 
   ```bash
-  files=$(flow-review-workflow-files) \
-    && pr_files=$(gh api "repos/$REPO/pulls/<pr-number>/files" --paginate --jq '.[].filename') \
-    && grep -Fx -f <(printf '%s\n' "$files") <<< "$pr_files"
+  (
+    files=$(flow-review-workflow-files) || exit 2
+    pr_files=$(gh api "repos/$REPO/pulls/<pr-number>/files" --paginate --jq '.[].filename') || exit 2
+    grep -Fx -f <(printf '%s\n' "$files") <<< "$pr_files"
+  )
+  echo "file check exit: $?"
   ```
 
-  - **An error prints, or only a warning prints** — stop.
+  The subshell stops only this check. `exit 2` does not end the session shell. A failed step gives exit 2, the
+  same code as a `grep` error. Only `grep` exit 1 means "no match".
+
+  - **A warning prints, or the exit is not 0 or 1** — stop.
     Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 4: Exit 4, the file check failed", and follow it.
-  - **A file path prints** — the workflow-file guard of the action skips
+  - **Exit 0, a file path prints, and no warning prints** — the workflow-file guard of the action skips
     the review until this change is on `main` (the self-review limit,
     `docs/ci-workflows.md` in devkit, "When the caller file changes"). The
     PR has no Claude verdict, so a person reviews it. Ask with
@@ -358,7 +364,8 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
       on to the CI checks below.
     - On `Stop`, end with plain text: when ready, type
       `/flow:ship-milestone $ARGUMENTS`.
-  - **Nothing prints** — stop. Show the latest `milestone-review` run:
+  - **Exit 1, and no file path or warning prints** — no review workflow
+    file changed. Stop. Show the latest `milestone-review` run:
     `gh run list --workflow "$(basename "$(flow-review-workflow-files | head -n 1)")" --branch milestone/$ARGUMENTS --limit 3`.
     End with plain text: wait until that run finishes, or fix the cause
     that its log shows. Then type `/flow:ship-milestone $ARGUMENTS`.

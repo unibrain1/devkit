@@ -86,8 +86,8 @@ If a finding needs user judgment or access only the user has (for example, a pro
 
 ## ship-milestone Step 4: Exit 4, the file check failed
 
-- **An error prints** (on stderr) — the script or `gh api` failed. The `&&` chain stops at the failed step. Stop and show the message. End with plain text: fix the cause, then type `/flow:ship-milestone $ARGUMENTS`.
-- **Only a warning prints** (on stderr, and no file path on stdout) — the caller file is missing from the work tree. The script exits 0, so the chain continues, but the list has the caller path only. Stop and show the warning. End with plain text: fix the cause, then type `/flow:ship-milestone $ARGUMENTS`.
+- **The exit is not 0 or 1** (usually `file check exit: 2`) — a step failed: `flow-review-workflow-files`, `gh api`, or `grep`. The block stops at the failed step. A failed step can print no message. Stop. Show the exit code and the stderr, if any. End with plain text: fix the cause, then type `/flow:ship-milestone $ARGUMENTS`.
+- **A warning prints** (on stderr) — the caller file is missing from the work tree. `flow-review-workflow-files` exits 0, so the block continues, but the list has the caller path only. The exit code does not count. Stop and show the warning. End with plain text: fix the cause, then type `/flow:ship-milestone $ARGUMENTS`.
 
 ## ship-milestone Step 4: A CI check failed
 
