@@ -24,6 +24,9 @@
 #      description and in its Step 10 section. It does not name
 #      review-milestone or release-milestone. The script name
 #      flow-release-milestone is allowed.
+#   g. ship-milestone.md and milestone-branches.md have no text of the old
+#      notes-removal resume: `Resume before the merge`, `diff-filter=D`,
+#      and `removal-sha`. The script keeps the notes in the repo.
 #
 # Each check also runs on a broken copy, to prove that it can fail.
 #
@@ -76,6 +79,12 @@ flat() {
 line_of() {
     grep -nF -- "$2" "$1" | head -n 1 | cut -d: -f1
 }
+
+MILESTONE_BRANCHES="$REAL_REPO/plugins/flow/skills/workflow/references/milestone-branches.md"
+if [ ! -f "$MILESTONE_BRANCHES" ]; then
+    fail "milestone-branches.md exists" "missing: $MILESTONE_BRANCHES"
+    harness_report
+fi
 
 # --- Checks. Each prints one reason line for each problem. ---
 
@@ -199,6 +208,16 @@ bad_finish() {
     fi
 }
 
+# bad_removal_resume <file>: check g.
+bad_removal_resume() {
+    local text
+    for text in 'Resume before the merge' 'diff-filter=D' 'removal-sha'; do
+        if grep -qF -- "$text" "$1"; then
+            echo "has the old notes-removal text: $text"
+        fi
+    done
+}
+
 # check <label> <function> <file>: the real file passes <function>.
 check() {
     local out
@@ -217,6 +236,8 @@ check "c. the approval options are Stop and Merge and release, none recommended"
 check "d. Step 8 names the tag, the GitHub release, and the stable move" bad_script_step "$SHIP"
 check "e. the person-review question is in Step 4 only" bad_person_review "$SHIP"
 check "f. finish-milestone.md hands off to /flow:ship-milestone only" bad_finish "$FINISH"
+check "g. ship-milestone.md has no notes-removal resume text" bad_removal_resume "$SHIP"
+check "g. milestone-branches.md has no notes-removal resume text" bad_removal_resume "$MILESTONE_BRANCHES"
 
 if [ ! -e "$REAL_REPO/tests/commands/test-release-self-review.sh" ]; then
     pass "the old test-release-self-review.sh is gone"
@@ -271,6 +292,16 @@ insert_after() {
         return 1
     fi
 }
+
+# g. Each old text, added to each real file, makes the check fail.
+for gfile in "$SHIP" "$MILESTONE_BRANCHES"; do
+    for gtext in 'Resume before the merge' 'diff-filter=D' 'removal-sha'; do
+        n=$((n + 1))
+        copy="$TMPROOT/$n.md"
+        { cat "$gfile"; printf '\n%s\n' "A line with $gtext in it."; } > "$copy"
+        expect "g. a copy of $(basename "$gfile") with '$gtext' fails" bad_removal_resume "$copy" "$gtext"
+    done
+done
 
 # a.
 mutate "$SHIP" 's/^model: sonnet$/model: opus/' &&
