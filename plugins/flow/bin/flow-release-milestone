@@ -5,7 +5,7 @@
 # close. The release notes stay in the repo: the script pushes no commit to
 # the milestone branch, so the reviewed commit is the commit that merges.
 # Everything here is mechanical (fixed command order, no judgment
-# calls); /flow:ship-milestone keeps the human confirmation gate (its own
+# calls). /flow:ship-milestone keeps the human confirmation gate (its own
 # Step 7) before calling this script.
 #
 # Usage: flow-release-milestone [--dry-run] [--reviewed-sha <sha>] [--checks-timeout <minutes>] <version> <pr-number> <milestone-number>
@@ -19,11 +19,12 @@
 #   Read-only gh calls still run.
 #
 # --reviewed-sha <sha>: the PR head commit that the review and CI passed.
-#   Before Step 6, the PR head must be this commit. In Step 6, the local
-#   milestone branch must be this commit after the pull. Any other commit
-#   stops the script with exit 1: someone pushed after the review. Step 8
-#   merges with --match-head-commit set to this head, so a push during the
-#   run also fails the merge instead of landing unreviewed code.
+#   While the PR is open, the PR head must be this commit before Step 6.
+#   In Step 6, the local milestone branch must be this commit after the
+#   pull. Any other commit stops the script with exit 1: someone pushed
+#   after the review. Step 8 merges with --match-head-commit set to this
+#   head, so a push during the run also fails the merge instead of landing
+#   unreviewed code.
 #
 # --checks-timeout <minutes>: the time limit of the wait for required checks
 #   (below). Default 30.
@@ -58,9 +59,9 @@
 # The wait uses the union of the three sources. Spaces around a key name have
 # no effect, and an empty key name is dropped. Before Step 8 the script
 # waits until each of those checks passes on the PR head. A PR head other
-# than the head that Step 6 checked stops the run at once with exit 2: a
-# commit landed after the review. A PR that is not open stops the run with
-# exit 2. A required check with no run yet counts as pending.
+# than the head that Step 6 checked stops the run at once with exit 2.
+# That means a commit landed after the review. A PR that is not open stops
+# the run with exit 2. A required check with no run yet counts as pending.
 # A skipped check counts as passed. A cancelled check counts as failed. When
 # two runs have the same name, each must pass. It polls `gh pr checks` every
 # FLOW_RELEASE_CHECK_INTERVAL seconds (default 30). The time limit counts
@@ -109,8 +110,9 @@
 # Exit codes:
 #   0 = all steps completed (or --dry-run printed the plan)
 #   1 = a check stopped the run before the failing step changed anything
-#       (bad args, deploy remote, closed PR, no release notes file in the
-#       reviewed commit, stray local commits on main, flow-repo failed, the
+#       (bad args, deploy remote, closed PR, no release notes file with
+#       text in the head commit of the milestone branch, stray local
+#       commits on main, flow-repo failed, the
 #       branch protection or rules of main cannot be read, a bad
 #       --reviewed-sha, <pr-number>, --checks-timeout or
 #       FLOW_RELEASE_CHECK_INTERVAL, a run from the work tree with no
@@ -132,9 +134,9 @@
 #       (before Step 6, so nothing changed). Also: Step 6 cannot read the
 #       mergeable state of the PR, or the state is still UNKNOWN after 10
 #       reads, 3 s apart.
-#       Also: Step 13 finds no release notes file in the merge commit.
-#       Step 6 gives exit 1 for a missing file. In Step 13 the PR is
-#       already merged, so exit 1 ("nothing changed") does not apply.
+#       Also: Step 13 finds no release notes file in the merge commit, or
+#       the file has no text. Step 6 gives exit 1 for a missing file. In
+#       Step 13 the PR is already merged, so exit 1 ("nothing changed") does not apply.
 
 # -E: the ERR trap below must also fire for a failure inside run().
 set -Eeuo pipefail
@@ -497,7 +499,7 @@ MERGEABLE_INTERVAL=3
 
 # gh_poll_fail <what>
 # Exits 2 with the gh error. The caller can run after Step 6 changed the
-# local branch, so exit 1 ("nothing changed") does not apply.
+# local branch, so exit 1 ("nothing changed") does not fit.
 gh_poll_fail() {
   echo "flow-release-milestone: cannot read the $1 of PR #${PR_NUMBER}. gh said: ${GH_ERR:-nothing (exit ${GH_STATUS})}" >&2
   echo "Nothing merged. Fix the cause, then run the script again." >&2
@@ -532,7 +534,7 @@ else
       NOTES_CHECK="$(git cat-file blob "${NOTES_OBJ}^{blob}" 2>/dev/null || true)"
     fi
     if [ -z "${NOTES_CHECK//[[:space:]]/}" ]; then
-      echo "No ${NOTES_FILE} with text in the head commit of ${BRANCH}. The release needs it. Stop. Nothing changed." >&2
+      echo "No ${NOTES_FILE} with text in the head commit of ${BRANCH}. The release needs it. Stop. Nothing changed on origin." >&2
       exit 1
     fi
   else
@@ -585,8 +587,9 @@ if [ "$PR_STATE" = "OPEN" ]; then
   fi
 fi
 
-# The head is read first, so the checks belong to EXPECTED_HEAD. The merge
-# flag --match-head-commit closes the gap between the two reads.
+# The head is read first. A push between the two reads can still give the
+# checks of a newer head. The merge flag --match-head-commit closes that
+# gap.
 # `gh pr checks` can exit 8 while a check is pending (the
 # help text of gh 2.103.3 says so). The script accepts exit 0 and exit 8,
 # and reads the state of each check from its bucket. Before the first CI
@@ -687,8 +690,8 @@ step "Step 9: pull merge commit"
 run git pull --ff-only origin main
 
 # --- Read the PR head after the merge ---
-# Step 10 compares the local branch tip with this head. The branch is gone
-# after the merge, so GitHub gives the head.
+# Step 10 compares the local branch tip with this head. Step 8 normally
+# deletes the branch, so GitHub gives the head.
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] gh pr view $PR_NUMBER --json headRefOid --jq .headRefOid  # PR_HEAD"
 else
@@ -773,9 +776,9 @@ else
   # empty notes. The `|| exit $?` keeps the ERR trap quiet in the subshell
   # (see gh_capture).
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] git show <MERGE_SHA>:${NOTES_FILE}  # NOTES_BODY, the release text"
+    echo "[dry-run] git cat-file blob <MERGE_SHA>:${NOTES_FILE}  # NOTES_BODY, the release text"
     NOTES_BODY=""
-  elif ! NOTES_BODY="$(git show "${MERGE_SHA}:${NOTES_FILE}" || exit $?)"; then
+  elif ! NOTES_BODY="$(git cat-file blob "${MERGE_SHA}:${NOTES_FILE}" || exit $?)"; then
     echo "Could not read ${NOTES_FILE} from the merge commit ${MERGE_SHA} (see the git error above). The release needs it. Stop. Create the release by hand from the notes, then run the script again." >&2
     exit 2
   fi

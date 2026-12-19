@@ -1,9 +1,9 @@
 #!/bin/bash
 #
-# Tests that the docs of the release wait name the `required_checks` key
+# Tests that the docs of the release wait name the `required_checks` key.
 # The wait of flow-release-milestone covers the required checks of main and
-# the `required_checks` key. A repo with no branch protection must not merge
-# at once.
+# the `required_checks` key. The docs must say so, because a repo with no
+# branch protection gets its checks only from the key.
 #
 # The test checks:
 #   - the "Required checks" paragraph of the flow-release-milestone header

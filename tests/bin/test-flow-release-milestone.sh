@@ -525,7 +525,7 @@ setup_case case5
 BEFORE5="$(git -C "$ORIGIN" for-each-ref)"
 OUT5="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS5=$?
-if [ "$STATUS5" -eq 1 ] && [[ "$OUT5" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed."* ]] \
+if [ "$STATUS5" -eq 1 ] && [[ "$OUT5" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed on origin."* ]] \
     && [ "$BEFORE5" = "$(git -C "$ORIGIN" for-each-ref)" ] \
     && ! grep -q '^pr merge' "$STATE/calls"; then
     pass "Case 5: notes file never on the branch (untracked file in the work tree) -> exit 1, no merge, origin unchanged"
@@ -551,7 +551,7 @@ REVIEWED5B="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
 BEFORE5B="$(git -C "$ORIGIN" for-each-ref)"
 OUT5B="$(run_release --reviewed-sha "$REVIEWED5B" "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS5B=$?
-if [ "$STATUS5B" -eq 1 ] && [[ "$OUT5B" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed."* ]] \
+if [ "$STATUS5B" -eq 1 ] && [[ "$OUT5B" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed on origin."* ]] \
     && [ "$BEFORE5B" = "$(git -C "$ORIGIN" for-each-ref)" ] \
     && ! grep -q '^pr merge' "$STATE/calls" \
     && ! grep -q '^release create' "$STATE/calls"; then
@@ -561,7 +561,8 @@ else
 fi
 
 # --- Case 5c: notes file with only spaces -> 1 -----------------------
-# The notes file is in the head commit with only spaces and newlines. A size test would pass it, so the text test must stop it. The release needs text.
+# The notes file is in the head commit with only spaces and newlines.
+# A size test would pass it. The text test must stop it.
 setup_case case5c
 (
     cd "$WORK" || exit 1
@@ -578,7 +579,7 @@ REVIEWED5C="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
 BEFORE5C="$(git -C "$ORIGIN" for-each-ref)"
 OUT5C="$(run_release --reviewed-sha "$REVIEWED5C" "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS5C=$?
-if [ "$STATUS5C" -eq 1 ] && [[ "$OUT5C" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed."* ]] \
+if [ "$STATUS5C" -eq 1 ] && [[ "$OUT5C" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed on origin."* ]] \
     && [ "$BEFORE5C" = "$(git -C "$ORIGIN" for-each-ref)" ] \
     && ! grep -q '^pr merge' "$STATE/calls" \
     && ! grep -q '^release create' "$STATE/calls"; then
@@ -654,9 +655,9 @@ AFTER="$(git -C "$ORIGIN" for-each-ref)"
 if [ "$STATUS7" -eq 0 ] && [ "$BEFORE" = "$AFTER" ] \
     && ! grep -qE '^(pr merge|release create|api .* -X PATCH)' "$STATE/calls" \
     && ! printf '%s' "$OUT7" | grep -qE '^\[dry-run\] (git rm|git commit|cp |git push origin milestone/)' \
-    && printf '%s' "$OUT7" | grep -qF "[dry-run] git show <MERGE_SHA>:${NOTES_REL}" \
+    && printf '%s' "$OUT7" | grep -qF "[dry-run] git cat-file blob <MERGE_SHA>:${NOTES_REL}" \
     && printf '%s' "$OUT7" | grep -qE '^\[dry-run\] gh release create .* --notes-file - '; then
-    pass "Case 7: dry run -> exit 0, no ref or gh state change, no notes removal, notes read with git show"
+    pass "Case 7: dry run -> exit 0, no ref or gh state change, no notes removal, notes read with git cat-file"
 else
     fail "Case 7: dry run -> exit 0" "exit: $STATUS7 (want 0)" "output: [$OUT7]"
 fi

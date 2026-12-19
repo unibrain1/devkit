@@ -411,7 +411,7 @@ milestone matches. More than one → stop. Ask with AskUserQuestion. Put each
 number in an option. Use at most 4 options. The user types another one in
 `Other`. The scope check below and Step 8 use this `<milestone-number>`.
 
-**The milestone scope must still match the release notes.** The script
+**The milestone scope must still match the release notes.** The scope check
 reads the release notes from the working tree. Step 1 checked out the
 milestone branch. Bring it up to date first, because Step 4 can have pushed
 fixes:
