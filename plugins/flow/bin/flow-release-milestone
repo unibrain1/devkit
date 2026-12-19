@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Runs the deterministic merge/tag/publish sequence for /flow:ship-milestone
 # (its Step 8 calls this script). The script numbers its own steps 6 to 14:
-# release-notes cleanup, main sync, PR merge, tag, GitHub release, milestone
-# close. Everything here is mechanical (fixed command order, no judgment
+# release-notes check, main sync, PR merge, tag, GitHub release, milestone
+# close. The release notes stay in the repo: the script pushes no commit to
+# the milestone branch, so the reviewed commit is the commit that merges.
+# Everything here is mechanical (fixed command order, no judgment
 # calls); /flow:ship-milestone keeps the human confirmation gate (its own
 # Step 7) before calling this script.
 #
@@ -17,12 +19,11 @@
 #   Read-only gh calls still run.
 #
 # --reviewed-sha <sha>: the PR head commit that the review and CI passed.
-#   Before Step 6 changes anything, the PR head must be this commit. On a
-#   rerun, it may also be this script's own release-notes removal commit on
-#   top of it. Any other commit stops the script with exit 1: someone pushed
-#   after the review. Step 8 always merges with --match-head-commit set to
-#   the head that this script pushed, so a push during the run also fails
-#   the merge instead of landing unreviewed code.
+#   Before Step 6, the PR head must be this commit. In Step 6, the local
+#   milestone branch must be this commit after the pull. Any other commit
+#   stops the script with exit 1: someone pushed after the review. Step 8
+#   merges with --match-head-commit set to this head, so a push during the
+#   run also fails the merge instead of landing unreviewed code.
 #
 # --checks-timeout <minutes>: the time limit of the wait for required checks
 #   (below). Default 30.
@@ -55,39 +56,32 @@
 # the names of the optional `required_checks` key in .claude/project.md, so a
 # repo with no branch protection (a private repo on GitHub Free) waits too.
 # The wait uses the union of the three sources. Spaces around a key name have
-# no effect, and an empty key name is dropped. Step 6
-# pushes a new PR head, so before Step 8 the script waits until each of those
-# checks passes on that head. Until GitHub shows the pushed commit as the PR
-# head, every check counts as pending. This applies only while GitHub shows
-# the head from before the push. Any other head stops the run at once with
-# exit 2: a commit landed after the review. A PR that is not open or merged
-# stops the run with exit 1. A required check with no run yet counts as pending.
+# no effect, and an empty key name is dropped. Before Step 8 the script
+# waits until each of those checks passes on the PR head. A PR head other
+# than the head that Step 6 checked stops the run at once with exit 2: a
+# commit landed after the review. A PR that is not open stops the run with
+# exit 2. A required check with no run yet counts as pending.
 # A skipped check counts as passed. A cancelled check counts as failed. When
 # two runs have the same name, each must pass. It polls `gh pr checks` every
 # FLOW_RELEASE_CHECK_INTERVAL seconds (default 30). The time limit counts
 # the sleeps, not the time of the gh calls. A failed check, or no pass in
 # --checks-timeout minutes, stops the run with exit 2 and nothing merges.
 # The skip rule is the same for a name from the key: a skipped check counts
-# as passed. Step 6 pushes a docs-only commit, and a path filter can skip a
-# check on it. `flow-check-required-checks` (Step 6.5 of the command)
-# already counted a skipped key check as not passed on the reviewed head.
-# A check that does not run at all on that commit (for example, its
-# workflow has a `paths` filter that excludes the release notes) stays
-# pending until the time limit. Do not list such a check in the key.
+# as passed. `flow-check-required-checks` (Step 6.5 of the command) already
+# counted a skipped key check as not passed on the same head.
 # With no name from any source, there is no wait. The required check names
 # come from main and the key, not from `gh pr checks --required`.
-# Right after a push, GitHub may report no checks yet, so that list can be
-# empty.
+# Right after a new commit, GitHub may report no checks yet, so that list
+# can be empty.
 #
-# After the Step 6 push, GitHub answers UNKNOWN for the mergeable state
-# until it finishes its check. Step 6 reads the state again while it is
-# UNKNOWN, at most 10 times, 3 s apart.
+# GitHub computes the mergeable state lazily, and answers UNKNOWN until it
+# finishes its check. Step 6 reads the state again while it is UNKNOWN, at
+# most 10 times, 3 s apart.
 #
 # Resume: run the script again with the same arguments after it stops. Each
 # step checks whether an earlier run already did its work, and skips it:
-#   - Step 6 skips when the PR is merged. When the release-notes file is
-#     already removed by a commit on the milestone branch, it pushes the
-#     branch and continues.
+#   - Step 6 skips when the PR is merged. It changes nothing on origin, so
+#     a rerun before the merge does the same checks again.
 #   - The wait for required checks and Step 8 skip when the PR is merged.
 #     A rerun after a failed wait waits again.
 #   - Step 8's gh pr merge --delete-branch normally deletes the local
@@ -99,18 +93,13 @@
 #   - Step 13 skips when the GitHub release exists.
 #   - Steps 7, 9, 12 and 14 are safe to run again. Step 14 reads the
 #     milestone state back and exits 2 if it is not closed.
-# Step 6 saves the release notes to <plans>/releases/<version>-release-notes.md
-# (a private folder, so it is not committed) before it removes them. Step 13
-# creates the release from that copy. If the copy is missing, Step 13 finds
-# the removal commit in the history of the PR head commit, and restores the
-# file from the parent of that commit. This works after a squash merge too.
-# When the head commit is not local, Step 13 first fetches
-# refs/pull/<pr-number>/head.
+# Step 13 reads the release notes from the merge commit of the PR (by SHA,
+# not the tip of main), so a commit on main after the merge cannot change
+# the release text. This works for a merge commit and a squash commit.
 #
 # Reads from .claude/project.md:
 #   release_notes  The release notes path. The text {version} in the value is
 #                  replaced with <version>.
-#   plans          The plan folder. Step 6 keeps the notes in <plans>/releases/.
 #   release        Optional. `publish` (the default when the key is absent):
 #                  Step 13 publishes the release and marks it Latest.
 #                  `draft`: Step 13 creates a draft release.
@@ -120,8 +109,8 @@
 # Exit codes:
 #   0 = all steps completed (or --dry-run printed the plan)
 #   1 = a check stopped the run before the failing step changed anything
-#       (bad args, deploy remote, closed PR, release notes missing with no
-#       removal commit, stray local commits on main, flow-repo failed, the
+#       (bad args, deploy remote, closed PR, no release notes file in the
+#       reviewed commit, stray local commits on main, flow-repo failed, the
 #       branch protection or rules of main cannot be read, a bad
 #       --reviewed-sha, <pr-number>, --checks-timeout or
 #       FLOW_RELEASE_CHECK_INTERVAL, a run from the work tree with no
@@ -130,22 +119,21 @@
 #   2 = a step itself failed (e.g. merge conflict, push rejected, a pull
 #       that is not a fast-forward, tag on the wrong commit, no project.md).
 #       Fix the cause and run the script again. It skips the steps that
-#       already completed. Also: no `release_notes` or no `plans` key in
-#       .claude/project.md. This script cannot release without them, so it
+#       already completed. Also: no `release_notes` key in
+#       .claude/project.md. This script cannot release without it, so it
 #       stops before it changes anything. Also: a `release` value other than
 #       publish or draft. The script stops before it changes anything.
 #       Also: flow-project-fact cannot read the `required_checks` key (before
 #       Step 6, so nothing changed). Also: a required check failed, did not
 #       pass in --checks-timeout minutes, or the PR head or its checks cannot
-#       be read. Also: during
-#       the wait, the PR head is a commit that this script did not push, or
-#       the PR is not open.
+#       be read. Also: during the wait, the PR head is not the commit that
+#       Step 6 checked, or the PR is not open.
 #       Also: the check of the reviewed commit cannot read the PR head
 #       (before Step 6, so nothing changed). Also: Step 6 cannot read the
 #       mergeable state of the PR, or the state is still UNKNOWN after 10
 #       reads, 3 s apart.
-#       Also: Step 13 finds no saved release notes and no removal commit.
-#       Before Step 6 the same condition gives exit 1. In Step 13 the PR is
+#       Also: Step 13 finds no release notes file in the merge commit.
+#       Step 6 gives exit 1 for a missing file. In Step 13 the PR is
 #       already merged, so exit 1 ("nothing changed") does not apply.
 
 # -E: the ERR trap below must also fire for a failure inside run().
@@ -277,8 +265,7 @@ require_fact() {
   elif [ "$status" -ne 0 ]; then
     exit 2
   elif [ -z "$FACT_VALUE" ]; then
-    # An empty value gives a bad path: plans puts the notes copy at
-    # /releases/, and release_notes names no notes file.
+    # An empty release_notes value names no notes file.
     echo "flow-release-milestone: the '${key}' key in .claude/project.md is empty. Give it a value. This script needs it to release." >&2
     exit 2
   fi
@@ -287,8 +274,6 @@ require_fact() {
 BRANCH="milestone/${VERSION}"
 require_fact release_notes
 NOTES_FILE=${FACT_VALUE//\{version\}/${VERSION}}
-require_fact plans
-KEEP_NOTES="${FACT_VALUE%/}/releases/${VERSION}-release-notes.md"
 
 # The optional release key selects publish (the default) or draft. A bad
 # value stops here, before anything changes.
@@ -330,14 +315,6 @@ require_sha() {
   fi
 }
 
-# notes_removal_commit <commit>
-# Prints the commit in <commit>'s history that removed the release-notes
-# file, or nothing. --full-history: when <commit> is a merge, the default
-# history simplification can drop the side that removed the file.
-notes_removal_commit() {
-  git log -1 --full-history --format=%H --diff-filter=D "$1" -- "$NOTES_FILE"
-}
-
 # gh_capture <gh args...>
 # Runs gh and sets GH_STATUS, GH_OUT (stdout) and GH_ERR (stderr). A gh
 # warning on stderr then cannot change the value that the caller matches.
@@ -375,10 +352,10 @@ esac
 
 trap 'echo "flow-release-milestone: a command failed at line ${LINENO}. Fix the cause, then run the script again. It skips the steps that already completed." >&2; exit 2' ERR
 
-# --- Check local main before Step 6 pushes anything ---
-# Exit 1 promises that nothing changed, so this check runs before Step 6
-# pushes the notes removal. On a diverged main, Step 7's pull would also
-# fail with a less clear message.
+# --- Check local main before Step 6 ---
+# Exit 1 promises that nothing changed, so this check runs before any step
+# changes a branch. On a diverged main, Step 7's pull would also fail with a
+# less clear message.
 step "Check local main"
 run git fetch origin --prune
 if [ "$DRY_RUN" -eq 0 ]; then
@@ -391,18 +368,12 @@ else
   echo "[dry-run] git rev-list --count origin/main..main  # expect: 0"
 fi
 
-# Exits 1 unless <commit> is the reviewed commit, or this script's own notes
-# removal directly on top of it (a rerun after Step 6). <where> names the
-# check in the message.
+# Exits 1 unless <commit> is the reviewed commit. <where> names the check
+# in the message.
 require_reviewed() {
-  local commit="$1" where="$2" parent change
+  local commit="$1" where="$2"
   [ -z "$REVIEWED_SHA" ] && return 0
   [ "$commit" = "$REVIEWED_SHA" ] && return 0
-  parent="$(git rev-parse --verify --quiet "${commit}^" || true)"
-  change="$(git diff-tree --no-commit-id --name-status -r "$commit" 2>/dev/null || true)"
-  if [ "$parent" = "$REVIEWED_SHA" ] && [ "$change" = "D	${NOTES_FILE}" ]; then
-    return 0
-  fi
   echo "${where}: ${commit} is not the reviewed commit ${REVIEWED_SHA}. A commit landed after the review. Stop. Review the new commit, then run the release again." >&2
   exit 1
 }
@@ -525,61 +496,53 @@ MERGEABLE_READS=10
 MERGEABLE_INTERVAL=3
 
 # gh_poll_fail <what>
-# Exits 2 with the gh error. Step 6 already pushed, so exit 1 does not apply.
+# Exits 2 with the gh error. The caller can run after Step 6 changed the
+# local branch, so exit 1 ("nothing changed") does not apply.
 gh_poll_fail() {
   echo "flow-release-milestone: cannot read the $1 of PR #${PR_NUMBER}. gh said: ${GH_ERR:-nothing (exit ${GH_STATUS})}" >&2
   echo "Nothing merged. Fix the cause, then run the script again." >&2
   exit 2
 }
 
-# --- Step 6: save release notes, delete the file, push to the milestone branch ---
-OLD_HEAD=""
-step "Step 6: remove release notes from milestone branch"
+# --- Step 6: check the release notes on the milestone branch ---
+# The notes stay in the repo. Step 6 pushes nothing, so the PR head stays
+# the reviewed commit.
+step "Step 6: check release notes on milestone branch"
 if [ "$PR_STATE" = "MERGED" ]; then
   echo "PR #${PR_NUMBER} is already merged — skipping."
 else
   run git checkout "$BRANCH"
   run git pull --ff-only origin "$BRANCH"
-  # OLD_HEAD is the tip of the remote branch before this script pushes.
-  # GitHub can show it as the PR head for a short time after the push. On a
-  # rerun after the push, it is the pushed head, so the wait also counts
-  # the --reviewed-sha commit as the head from before the push.
-  if [ "$DRY_RUN" -eq 0 ]; then
-    OLD_HEAD="$(git rev-parse FETCH_HEAD)"
-  fi
   # The pull can bring a commit that landed after the check above. Check
-  # again on the local branch, before this script commits or pushes.
+  # again on the local branch, before the merge.
   if [ "$DRY_RUN" -eq 0 ]; then
     # An assignment, not an argument: a failed rev-parse then fires the
     # ERR trap instead of passing an empty SHA on.
     LOCAL_HEAD="$(git rev-parse HEAD)"
     require_sha "$LOCAL_HEAD" "head commit of local ${BRANCH}"
     require_reviewed "$LOCAL_HEAD" "Local ${BRANCH} after the pull"
-  fi
-  if [ "$DRY_RUN" -eq 1 ] || [ -f "$NOTES_FILE" ]; then
-    run mkdir -p "$(dirname "$KEEP_NOTES")"
-    run cp "$NOTES_FILE" "$KEEP_NOTES"
-    run git rm "$NOTES_FILE"
-    run git commit -m "chore: remove v${VERSION#v} release notes — published to GitHub Releases"
-    if [ "$DRY_RUN" -eq 0 ]; then
-      LOCAL_HEAD="$(git rev-parse HEAD)"
-      require_sha "$LOCAL_HEAD" "notes removal commit"
-      require_reviewed "$LOCAL_HEAD" "Notes removal commit"
+    # Check the committed tree, not the work tree: an untracked file of
+    # the same name must not pass. The ^{blob} suffix goes on the object
+    # name, so a directory fails. The text test is the one that Step 13
+    # uses, so a notes file that Step 13 would refuse stops here, before
+    # the merge. Step 13 reads the notes from the merge commit.
+    NOTES_OBJ="$(git rev-parse --verify --quiet "HEAD:${NOTES_FILE}" || true)"
+    NOTES_CHECK=""
+    if [ -n "$NOTES_OBJ" ]; then
+      NOTES_CHECK="$(git cat-file blob "${NOTES_OBJ}^{blob}" 2>/dev/null || true)"
     fi
-  else
-    REMOVED_IN="$(notes_removal_commit HEAD)"
-    if [ -z "$REMOVED_IN" ]; then
-      echo "No ${NOTES_FILE} on ${BRANCH}, and no commit on the branch removed it. Stop." >&2
+    if [ -z "${NOTES_CHECK//[[:space:]]/}" ]; then
+      echo "No ${NOTES_FILE} with text in the head commit of ${BRANCH}. The release needs it. Stop. Nothing changed." >&2
       exit 1
     fi
-    echo "${NOTES_FILE} already removed in ${REMOVED_IN} — continuing."
+  else
+    echo "[dry-run] git cat-file blob HEAD:${NOTES_FILE}  # expect: the notes file in the head commit has text"
   fi
-  run git push origin "$BRANCH"
 
   if [ "$DRY_RUN" -eq 0 ]; then
-    # GitHub computes mergeable after a push, and answers UNKNOWN until it
-    # is done. So read it again while it is UNKNOWN, at most
-    # MERGEABLE_READS times.
+    # GitHub computes mergeable lazily, and answers UNKNOWN until it is
+    # done. So read it again while it is UNKNOWN, at most MERGEABLE_READS
+    # times.
     READS=0
     while :; do
       READS=$((READS + 1))
@@ -596,7 +559,7 @@ else
       exit 2
     fi
     if [ "$MERGEABLE" != "MERGEABLE" ]; then
-      echo "PR #${PR_NUMBER} is not cleanly mergeable after Step 6's push (state: ${MERGEABLE}). Resolve it, then run the script again." >&2
+      echo "PR #${PR_NUMBER} is not cleanly mergeable (state: ${MERGEABLE}). Resolve it, then run the script again." >&2
       exit 2
     fi
   else
@@ -610,10 +573,10 @@ run git checkout main
 run git pull --ff-only origin main
 
 # --- Wait for the required checks on the PR head ---
-# EXPECTED_HEAD is the head that this script pushed. The local branch
-# matches origin after Step 6. The wait reads the checks only when the PR
-# shows this head. Step 8 merges only this head, so a push by anyone else
-# since then fails the merge.
+# EXPECTED_HEAD is the head that Step 6 checked: the local branch matches
+# origin after the pull. The wait reads the checks only when the PR shows
+# this head. Step 8 merges only this head, so a push by anyone else since
+# then fails the merge.
 if [ "$PR_STATE" = "OPEN" ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
     EXPECTED_HEAD="<milestone branch HEAD after Step 6>"
@@ -622,9 +585,9 @@ if [ "$PR_STATE" = "OPEN" ]; then
   fi
 fi
 
-# GitHub shows the pushed commit as the PR head some time after the push.
-# Until then, `gh pr checks` shows the checks of the old head, so the head
-# is read first. `gh pr checks` can exit 8 while a check is pending (the
+# The head is read first, so the checks belong to EXPECTED_HEAD. The merge
+# flag --match-head-commit closes the gap between the two reads.
+# `gh pr checks` can exit 8 while a check is pending (the
 # help text of gh 2.103.3 says so). The script accepts exit 0 and exit 8,
 # and reads the state of each check from its bucket. Before the first CI
 # run starts, gh can fail with "no checks reported". The script then counts
@@ -635,7 +598,7 @@ if [ "$PR_STATE" = "MERGED" ]; then
 elif [ -z "$REQUIRED_CHECKS" ]; then
   echo "No required checks on main and no required_checks key — no wait."
 elif [ "$DRY_RUN" -eq 1 ]; then
-  echo "[dry-run] gh pr checks $PR_NUMBER --json name,bucket  # wait until each required check passes on the pushed head, at most ${CHECKS_TIMEOUT_MIN} min"
+  echo "[dry-run] gh pr checks $PR_NUMBER --json name,bucket  # wait until each required check passes on the PR head, at most ${CHECKS_TIMEOUT_MIN} min"
 else
   LIMIT=$((CHECKS_TIMEOUT_MIN * 60))
   ELAPSED=0
@@ -656,14 +619,7 @@ else
       echo "PR #${PR_NUMBER} is ${STATE_NOW}. Nothing merged." >&2
       exit 2
     fi
-    # GitHub can show the head from before the push for a short time. That
-    # is OLD_HEAD, or the reviewed commit on a rerun after the push, when
-    # OLD_HEAD is already the pushed head.
-    if [ "$HEAD_NOW" != "$EXPECTED_HEAD" ] \
-      && { [ "$HEAD_NOW" = "$OLD_HEAD" ] \
-        || { [ -n "$REVIEWED_SHA" ] && [ "$HEAD_NOW" = "$REVIEWED_SHA" ]; }; }; then
-      PENDING="the PR head ${EXPECTED_HEAD} (GitHub shows ${HEAD_NOW})"
-    elif [ "$HEAD_NOW" != "$EXPECTED_HEAD" ]; then
+    if [ "$HEAD_NOW" != "$EXPECTED_HEAD" ]; then
       echo "PR #${PR_NUMBER} has head ${HEAD_NOW}, not ${EXPECTED_HEAD}. A commit landed after the review. Nothing merged. Review the new commit, then run the release again." >&2
       exit 2
     else
@@ -731,8 +687,8 @@ step "Step 9: pull merge commit"
 run git pull --ff-only origin main
 
 # --- Read the PR head after the merge ---
-# Steps 10 and 13 need the final head. Before Step 6 pushed the notes
-# removal, the head was a different commit.
+# Step 10 compares the local branch tip with this head. The branch is gone
+# after the merge, so GitHub gives the head.
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] gh pr view $PR_NUMBER --json headRefOid --jq .headRefOid  # PR_HEAD"
 else
@@ -811,41 +767,30 @@ fi
 if [ "$DRY_RUN" -eq 0 ] && gh release view "${VERSION}" --repo "$REPO" >/dev/null 2>&1; then
   echo "Release ${VERSION} already exists — skipping."
 else
-  if [ "$DRY_RUN" -eq 0 ] && [ ! -f "$KEEP_NOTES" ]; then
-    # Search the PR head, not main: after a squash merge, main never had
-    # the notes file. One path serves each merge method. A fresh clone or
-    # a deleted branch can leave the head commit absent, so fetch it.
-    if ! git cat-file -e "${PR_HEAD}^{commit}" 2>/dev/null; then
-      if ! git fetch origin "refs/pull/${PR_NUMBER}/head" || ! git cat-file -e "${PR_HEAD}^{commit}" 2>/dev/null; then
-        echo "No saved release notes at ${KEEP_NOTES}, and the PR head ${PR_HEAD} is not local. The fetch of refs/pull/${PR_NUMBER}/head did not get it. Restore ${KEEP_NOTES} by hand: take ${NOTES_FILE} from the parent of the notes removal commit on the PR. Then run the script again." >&2
-        exit 2
-      fi
-    fi
-    REMOVED_IN="$(notes_removal_commit "$PR_HEAD")"
-    if [ -z "$REMOVED_IN" ]; then
-      echo "No saved release notes at ${KEEP_NOTES}, and no commit in the history of the PR head ${PR_HEAD} removed ${NOTES_FILE}. Stop." >&2
-      exit 2
-    fi
-    mkdir -p "$(dirname "$KEEP_NOTES")"
-    # Write to a temp file first, so a failed git show leaves no empty copy
-    # for the next run to publish.
-    TMP_NOTES="${KEEP_NOTES}.tmp.$$"
-    if ! git show "${REMOVED_IN}^:${NOTES_FILE}" > "$TMP_NOTES"; then
-      rm -f "$TMP_NOTES"
-      echo "Could not restore ${NOTES_FILE} from ${REMOVED_IN}^. Stop." >&2
-      exit 2
-    fi
-    mv "$TMP_NOTES" "$KEEP_NOTES"
-    echo "Restored release notes from ${REMOVED_IN}^ to ${KEEP_NOTES}."
+  # Read the notes from the merge commit by SHA, not from the tip of main:
+  # a commit on main after the merge must not change the release text.
+  # Read them before the create, so a failed read creates no release with
+  # empty notes. The `|| exit $?` keeps the ERR trap quiet in the subshell
+  # (see gh_capture).
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] git show <MERGE_SHA>:${NOTES_FILE}  # NOTES_BODY, the release text"
+    NOTES_BODY=""
+  elif ! NOTES_BODY="$(git show "${MERGE_SHA}:${NOTES_FILE}" || exit $?)"; then
+    echo "Could not read ${NOTES_FILE} from the merge commit ${MERGE_SHA} (see the git error above). The release needs it. Stop. Create the release by hand from the notes, then run the script again." >&2
+    exit 2
   fi
+  if [ "$DRY_RUN" -eq 0 ] && [ -z "${NOTES_BODY//[[:space:]]/}" ]; then
+    echo "${NOTES_FILE} in the merge commit ${MERGE_SHA} has no text. The release needs it. Stop. Create the release by hand from the notes, then run the script again." >&2
+    exit 2
+  fi
+  # stdin, not an argument: the notes text never goes through a command line.
   run gh release create "${VERSION}" \
     --repo "$REPO" \
     --title "${REPO#*/} ${VERSION}" \
-    --notes-file "$KEEP_NOTES" \
+    --notes-file - \
     --verify-tag \
-    "$RELEASE_FLAG"
+    "$RELEASE_FLAG" <<< "$NOTES_BODY"
 fi
-run rm -f "$KEEP_NOTES"
 
 # --- Step 14: close the GitHub milestone ---
 step "Step 14: close milestone #${MILESTONE_NUMBER}"

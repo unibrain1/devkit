@@ -42,7 +42,6 @@ VERSION="v9.9.9"
 PR=42
 MS=7
 NOTES_REL="docs/releases/RELEASE_NOTES_${VERSION}.md"
-KEEP_REL="docs/plans/releases/${VERSION}-release-notes.md"
 NOTES_TEXT="Release notes body for ${VERSION}."
 
 STUBDIR="$TMPROOT/bin"
@@ -53,11 +52,12 @@ cat > "$STUB_EXTRA" <<'STUB'
 # Exit 3: the call is not for this handler. The shared stub goes on.
 #
 # State files in $STUB_STATE: pr_state, mergeable, merge_sha, calls,
-# release_notes (present once the release exists), release_flag (--latest
-# or --draft, from release create), milestone_state, fail_release
-# (present -> release create fails), push_after_merge (present -> one more
-# commit lands on main right after the merge), pr_head (the PR head saved
-# at merge time, after which the branch is gone), local_delete_fail
+# release_notes (present once the release exists, from stdin of release
+# create), release_flag (--latest or --draft, from release create),
+# milestone_state, fail_release (present -> release create fails),
+# push_after_merge (present -> one more commit lands on main right after
+# the merge, and it also changes the release notes file), pr_head (the PR
+# head saved at merge time, after which the branch is gone), local_delete_fail
 # (present -> pr merge merges, then fails to delete the local branch and
 # keeps the remote branch, as real gh can).
 # Protection answers: linear_classic (classic protection requires linear
@@ -79,8 +79,6 @@ cat > "$STUB_EXTRA" <<'STUB'
 # call after the last file gets the last file. The text NONE gives the
 # "no checks reported" error. checks_n counts the calls. The stub exits 0
 # for a pending check. pending_exit_8 makes it exit 8, as gh can.
-# stale_head_n holds a count: that many headRefOid reads give the parent of
-# the branch head, as GitHub does for a short time after a push.
 # The wait reads the head and the state in one call. poll_head and
 # poll_state replace the head and the state (default OPEN) of that call.
 # An empty poll_state file gives an empty state. A poll_head_only file gives
@@ -103,11 +101,6 @@ pr_head_answer() {
     # GitHub keeps headRefOid after the merge deletes the branch.
     if [ -f "$S/pr_head" ]; then
         cat "$S/pr_head"
-        return 0
-    fi
-    if [ -s "$S/stale_head_n" ] && [ "$(cat "$S/stale_head_n")" -gt 0 ]; then
-        echo $(( $(cat "$S/stale_head_n") - 1 )) > "$S/stale_head_n"
-        git --git-dir="$STUB_ORIGIN" rev-parse "refs/heads/milestone/v9.9.9^"
         return 0
     fi
     git --git-dir="$STUB_ORIGIN" rev-parse "refs/heads/milestone/v9.9.9"
@@ -279,7 +272,8 @@ case "$*" in
             git rev-parse HEAD > "$S/merge_sha"
             if [ -f "$S/push_after_merge" ]; then
                 echo later > later.txt
-                git add later.txt
+                echo "Notes changed after the merge." > docs/releases/RELEASE_NOTES_v9.9.9.md
+                git add later.txt docs/releases/RELEASE_NOTES_v9.9.9.md
                 git commit -q -m "commit after the merge"
                 git push -q origin main || exit 1
             fi
@@ -314,7 +308,9 @@ case "$*" in
         args="$*"
         notes="${args#*--notes-file }"
         notes="${notes%% --verify-tag*}"
-        cp "$notes" "$S/release_notes"
+        # The script sends the notes on stdin (--notes-file -).
+        [ "$notes" = "-" ] || { echo "stub gh: notes file is '$notes', want -" >&2; exit 1; }
+        cat > "$S/release_notes"
         echo "${args##* }" > "$S/release_flag" ;;
     *)
         exit 3 ;;
@@ -367,8 +363,7 @@ build_fixture() {
         git checkout -q -b main
         echo base > README.md
         project_md_write "$work" \
-            'release_notes: `docs/releases/RELEASE_NOTES_{version}.md`' \
-            'plans: `docs/plans`' "$@"
+            'release_notes: `docs/releases/RELEASE_NOTES_{version}.md`' "$@"
         git add README.md .claude/project.md
         git commit -q -m base
         git push -q origin main
@@ -425,52 +420,58 @@ check_released() {
     tag_sha="$(git -C "$ORIGIN" rev-parse "${VERSION}^{commit}" 2>/dev/null)" || { echo "tag not on origin"; return 1; }
     merge_sha="$(cat "$STATE/merge_sha")"
     [ "$tag_sha" = "$merge_sha" ] || { echo "tag not on merge commit"; return 1; }
-    git -C "$ORIGIN" cat-file -e "main:${NOTES_REL}" 2>/dev/null && { echo "notes file still on main"; return 1; }
-    [ ! -e "$WORK/$KEEP_REL" ] || { echo "saved notes copy not removed"; return 1; }
+    git -C "$ORIGIN" cat-file -e "main:${NOTES_REL}" 2>/dev/null || { echo "notes file not on main"; return 1; }
+    # Guards against a return of the removal commit.
+    git -C "$ORIGIN" log --all --format=%s | grep -q 'remove v9.9.9 release notes' && { echo "notes removal commit on origin"; return 1; }
     return 0
 }
 
 # --- Case 1: full run -> 0 ------------------------------------------------
 setup_case case1
+HEAD_BEFORE1="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
 OUT1="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS1=$?
 WHY1="$(check_released)"
-if [ "$STATUS1" -eq 0 ] && [ -z "$WHY1" ]; then
-    pass "Case 1: full run -> exit 0, merged, tagged, released, milestone closed"
+# The notes stay in the repo. The script pushes nothing to the milestone
+# branch, so the head at the merge is the head from before the run.
+if [ "$STATUS1" -eq 0 ] && [ -z "$WHY1" ] \
+    && [ "$(cat "$STATE/pr_head")" = "$HEAD_BEFORE1" ] \
+    && grep -q " --match-head-commit ${HEAD_BEFORE1}\$" "$STATE/calls" \
+    && git -C "$ORIGIN" show "main:${NOTES_REL}" | grep -qxF "$NOTES_TEXT" \
+    && [ "$(git -C "$ORIGIN" log --all --format=%s | grep -c 'remove v9.9.9 release notes')" -eq 0 ]; then
+    pass "Case 1: full run -> exit 0, merged, tagged, released, milestone closed, notes kept on main, no push to the milestone branch"
 else
-    fail "Case 1: full run -> exit 0" "exit: $STATUS1 (want 0)" "check: $WHY1" "output: [$OUT1]"
+    fail "Case 1: full run -> exit 0" "exit: $STATUS1 (want 0)" "check: $WHY1" \
+        "head before: $HEAD_BEFORE1, at merge: $(cat "$STATE/pr_head" 2>/dev/null)" "output: [$OUT1]"
 fi
 
-# --- Case 2: stop after notes removal, then resume -> 0 ------------------
-# The first run removes and pushes the notes, then stops on "not
-# mergeable". The saved copy is deleted too, so the resume must restore it
-# from history.
+# --- Case 2: stop at "not mergeable", then resume -> 0 -------------------
+# The first run stops in Step 6. It pushes nothing, so the milestone branch
+# on origin stays as it was. The rerun merges and adds no removal commit.
 setup_case case2
 echo CONFLICTING > "$STATE/mergeable"
+TIP_BEFORE2="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
 OUT2A="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS2A=$?
-REMOVED_ON_ORIGIN=1
-git -C "$ORIGIN" cat-file -e "milestone/${VERSION}:${NOTES_REL}" 2>/dev/null && REMOVED_ON_ORIGIN=0
-SAVED_COPY=0
-[ "$(cat "$WORK/$KEEP_REL" 2>/dev/null)" = "$NOTES_TEXT" ] && SAVED_COPY=1
-if [ "$STATUS2A" -eq 2 ] && [ "$REMOVED_ON_ORIGIN" -eq 1 ] && [ "$SAVED_COPY" -eq 1 ]; then
-    pass "Case 2a: not mergeable after removal -> exit 2, removal pushed, notes saved in docs/plans/releases/"
+TIP_AFTER2="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
+if [ "$STATUS2A" -eq 2 ] && [ "$TIP_BEFORE2" = "$TIP_AFTER2" ] \
+    && printf '%s' "$OUT2A" | grep -q 'is not cleanly mergeable' \
+    && ! grep -q '^pr merge' "$STATE/calls"; then
+    pass "Case 2a: not mergeable -> exit 2, milestone branch on origin unchanged, no merge"
 else
-    fail "Case 2a: not mergeable after removal -> exit 2" "exit: $STATUS2A (want 2)" \
-        "removed on origin: $REMOVED_ON_ORIGIN, saved copy: $SAVED_COPY" "output: [$OUT2A]"
+    fail "Case 2a: not mergeable -> exit 2" "exit: $STATUS2A (want 2)" \
+        "tip before: $TIP_BEFORE2, after: $TIP_AFTER2" "output: [$OUT2A]"
 fi
-rm -f "$WORK/$KEEP_REL"
 echo MERGEABLE > "$STATE/mergeable"
 OUT2B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS2B=$?
 WHY2="$(check_released)"
-REMOVALS="$(git -C "$ORIGIN" log --full-history --oneline main -- "$NOTES_REL" | grep -c 'remove v9.9.9 release notes')"
-if [ "$STATUS2B" -eq 0 ] && [ -z "$WHY2" ] && [ "$REMOVALS" -eq 1 ] \
-    && printf '%s' "$OUT2B" | grep -q 'already removed in'; then
-    pass "Case 2b: resume -> exit 0, one removal commit, notes restored from history"
+REMOVALS="$(git -C "$ORIGIN" log --all --format=%s | grep -c 'remove v9.9.9 release notes')"
+if [ "$STATUS2B" -eq 0 ] && [ -z "$WHY2" ] && [ "$REMOVALS" -eq 0 ]; then
+    pass "Case 2b: rerun after mergeable -> exit 0, zero removal commits"
 else
-    fail "Case 2b: resume -> exit 0" "exit: $STATUS2B (want 0)" "check: $WHY2" \
-        "removal commits: $REMOVALS (want 1)" "output: [$OUT2B]"
+    fail "Case 2b: rerun -> exit 0" "exit: $STATUS2B (want 0)" "check: $WHY2" \
+        "removal commits: $REMOVALS (want 0)" "output: [$OUT2B]"
 fi
 
 # --- Case 3: release create fails, then resume -> 0 ----------------------
@@ -483,14 +484,14 @@ if [ "$STATUS3A" -eq 2 ] && printf '%s' "$OUT3A" | grep -q 'run the script again
 else
     fail "Case 3a: release create fails -> exit 2" "exit: $STATUS3A (want 2)" "output: [$OUT3A]"
 fi
-rm -f "$STATE/fail_release" "$WORK/$KEEP_REL"
+rm -f "$STATE/fail_release"
 OUT3B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS3B=$?
 WHY3="$(check_released)"
 if [ "$STATUS3B" -eq 0 ] && [ -z "$WHY3" ] \
     && printf '%s' "$OUT3B" | grep -q 'already merged — skipping' \
     && printf '%s' "$OUT3B" | grep -q "Tag ${VERSION} already exists on the merge commit"; then
-    pass "Case 3b: resume -> exit 0, merge and tag skipped, release created from restored notes"
+    pass "Case 3b: resume -> exit 0, merge and tag skipped, release created from the merge commit notes"
 else
     fail "Case 3b: resume -> exit 0" "exit: $STATUS3B (want 0)" "check: $WHY3" "output: [$OUT3B]"
 fi
@@ -516,37 +517,106 @@ setup_case case5
     git add feature.txt
     git commit -q -m "milestone work without notes"
     git push -q -f origin "milestone/${VERSION}"
+    # An untracked file at the notes path: a check of the work tree would
+    # pass it. Only the head commit counts.
+    mkdir -p "$(dirname "$NOTES_REL")"
+    echo "untracked notes" > "$NOTES_REL"
 ) || exit 1
+BEFORE5="$(git -C "$ORIGIN" for-each-ref)"
 OUT5="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS5=$?
-if [ "$STATUS5" -eq 1 ] && printf '%s' "$OUT5" | grep -q 'no commit on the branch removed it' \
+if [ "$STATUS5" -eq 1 ] && [[ "$OUT5" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed."* ]] \
+    && [ "$BEFORE5" = "$(git -C "$ORIGIN" for-each-ref)" ] \
     && ! grep -q '^pr merge' "$STATE/calls"; then
-    pass "Case 5: notes file never on the branch -> exit 1, no merge"
+    pass "Case 5: notes file never on the branch (untracked file in the work tree) -> exit 1, no merge, origin unchanged"
 else
     fail "Case 5: notes file never on the branch -> exit 1" "exit: $STATUS5 (want 1)" "output: [$OUT5]"
+fi
+
+# --- Case 5b: notes file committed but empty -> 1 -----------------------
+# The notes file is in the head commit with 0 bytes. The release needs text.
+setup_case case5b
+(
+    cd "$WORK" || exit 1
+    git checkout -q main
+    git branch -q -D "milestone/${VERSION}"
+    git checkout -q -b "milestone/${VERSION}"
+    mkdir -p "$(dirname "$NOTES_REL")"
+    : > "$NOTES_REL"
+    git add "$NOTES_REL"
+    git commit -q -m "milestone work with empty notes"
+    git push -q -f origin "milestone/${VERSION}"
+) || exit 1
+REVIEWED5B="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
+BEFORE5B="$(git -C "$ORIGIN" for-each-ref)"
+OUT5B="$(run_release --reviewed-sha "$REVIEWED5B" "$VERSION" "$PR" "$MS" 2>&1)"
+STATUS5B=$?
+if [ "$STATUS5B" -eq 1 ] && [[ "$OUT5B" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed."* ]] \
+    && [ "$BEFORE5B" = "$(git -C "$ORIGIN" for-each-ref)" ] \
+    && ! grep -q '^pr merge' "$STATE/calls" \
+    && ! grep -q '^release create' "$STATE/calls"; then
+    pass "Case 5b: notes file empty in the head commit -> exit 1, no merge, no release, origin unchanged"
+else
+    fail "Case 5b: notes file empty -> exit 1" "exit: $STATUS5B (want 1)" "output: [$OUT5B]"
+fi
+
+# --- Case 5c: notes file with only spaces -> 1 -----------------------
+# The notes file is in the head commit with only spaces and newlines. A size test would pass it, so the text test must stop it. The release needs text.
+setup_case case5c
+(
+    cd "$WORK" || exit 1
+    git checkout -q main
+    git branch -q -D "milestone/${VERSION}"
+    git checkout -q -b "milestone/${VERSION}"
+    mkdir -p "$(dirname "$NOTES_REL")"
+    printf ' \n\t\n' > "$NOTES_REL"
+    git add "$NOTES_REL"
+    git commit -q -m "milestone work with whitespace notes"
+    git push -q -f origin "milestone/${VERSION}"
+) || exit 1
+REVIEWED5C="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
+BEFORE5C="$(git -C "$ORIGIN" for-each-ref)"
+OUT5C="$(run_release --reviewed-sha "$REVIEWED5C" "$VERSION" "$PR" "$MS" 2>&1)"
+STATUS5C=$?
+if [ "$STATUS5C" -eq 1 ] && [[ "$OUT5C" == *"No ${NOTES_REL} with text in the head commit of milestone/${VERSION}."*"Nothing changed."* ]] \
+    && [ "$BEFORE5C" = "$(git -C "$ORIGIN" for-each-ref)" ] \
+    && ! grep -q '^pr merge' "$STATE/calls" \
+    && ! grep -q '^release create' "$STATE/calls"; then
+    pass "Case 5c: notes file with only whitespace in the head commit -> exit 1, no merge, no release, origin unchanged"
+else
+    fail "Case 5c: notes file with only whitespace -> exit 1" "exit: $STATUS5C (want 1)" "output: [$OUT5C]"
 fi
 
 # --- Case 6: a missing project fact -> 2, nothing changes ----------
 setup_case case6
 BEFORE6="$(git -C "$ORIGIN" for-each-ref)"
-project_md_write "$WORK" 'plans: `docs/plans`'
+project_md_write "$WORK" 'release: `publish`'
 OUT6A="$(run_release "$VERSION" "$PR" "$MS" 2>&1 >/dev/null)"
 STATUS6A=$?
-project_md_write "$WORK" 'release_notes: `docs/releases/RELEASE_NOTES_{version}.md`'
-OUT6B="$(run_release "$VERSION" "$PR" "$MS" 2>&1 >/dev/null)"
-STATUS6B=$?
 rm -f "$WORK/.claude/project.md"
 run_release "$VERSION" "$PR" "$MS" >/dev/null 2>&1
 STATUS6C=$?
 AFTER6="$(git -C "$ORIGIN" for-each-ref)"
-if [ "$STATUS6A" -eq 2 ] && [ "$STATUS6B" -eq 2 ] && [ "$STATUS6C" -eq 2 ] \
+if [ "$STATUS6A" -eq 2 ] && [ "$STATUS6C" -eq 2 ] \
     && [ "$OUT6A" = "flow-release-milestone: no 'release_notes' key in .claude/project.md. Add it. This script needs it to release." ] \
-    && [ "$OUT6B" = "flow-release-milestone: no 'plans' key in .claude/project.md. Add it. This script needs it to release." ] \
     && [ "$BEFORE6" = "$AFTER6" ] && ! grep -qE '^(pr merge|release create)' "$STATE/calls"; then
-    pass "Case 6: no release_notes key -> 2, no plans key -> 2, no project.md -> 2, nothing changed"
+    pass "Case 6: no release_notes key -> 2, no project.md -> 2, nothing changed"
 else
-    fail "Case 6: missing project facts" "exits: $STATUS6A $STATUS6B $STATUS6C (want 2 2 2)" \
-        "stderr A: [$OUT6A]" "stderr B: [$OUT6B]"
+    fail "Case 6: missing project facts" "exits: $STATUS6A $STATUS6C (want 2 2)" \
+        "stderr A: [$OUT6A]"
+fi
+
+# --- Case 6a: project.md with no plans key -> full release, exit 0 --------
+# The script does not read the plans key.
+setup_case case6a
+project_md_write "$WORK" 'release_notes: `docs/releases/RELEASE_NOTES_{version}.md`'
+OUT6E="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUS6E=$?
+WHY6E="$(check_released)"
+if [ "$STATUS6E" -eq 0 ] && [ -z "$WHY6E" ] && [[ "$OUT6E" != *"plans"* ]]; then
+    pass "Case 6a: no plans key -> exit 0, full release"
+else
+    fail "Case 6a: no plans key -> exit 0" "exit: $STATUS6E (want 0)" "check: $WHY6E" "output: [$OUT6E]"
 fi
 
 # --- Case 6b: flow-repo cannot resolve the repo -> 1, nothing changes ------
@@ -560,24 +630,19 @@ else
     fail "Case 6b: a repo that gh cannot resolve -> exit 1" "exit: $STATUS6D (want 1)" "output: [$OUT6D]"
 fi
 
-# --- Case 6c: an empty project fact -> 2, nothing changes ----------
-# An empty plans value would send the notes copy to /releases/.
+# --- Case 6c: an empty release_notes value -> 2, nothing changes ----------
 setup_case case6c
 BEFORE6C="$(git -C "$ORIGIN" for-each-ref)"
-project_md_write "$WORK" 'release_notes: `docs/releases/RELEASE_NOTES_{version}.md`' 'plans: ``'
-OUT6CA="$(run_release "$VERSION" "$PR" "$MS" 2>&1 >/dev/null)"
-STATUS6CA=$?
-project_md_write "$WORK" 'release_notes: ``' 'plans: `docs/plans`'
+project_md_write "$WORK" 'release_notes: ``'
 OUT6CB="$(run_release "$VERSION" "$PR" "$MS" 2>&1 >/dev/null)"
 STATUS6CB=$?
 AFTER6C="$(git -C "$ORIGIN" for-each-ref)"
-if [ "$STATUS6CA" -eq 2 ] && [ "$STATUS6CB" -eq 2 ] \
-    && [ "$OUT6CA" = "flow-release-milestone: the 'plans' key in .claude/project.md is empty. Give it a value. This script needs it to release." ] \
+if [ "$STATUS6CB" -eq 2 ] \
     && [ "$OUT6CB" = "flow-release-milestone: the 'release_notes' key in .claude/project.md is empty. Give it a value. This script needs it to release." ] \
     && [ "$BEFORE6C" = "$AFTER6C" ] && ! grep -qE '^(pr merge|release create)' "$STATE/calls"; then
-    pass "Case 6c: empty plans -> 2, empty release_notes -> 2, nothing changed"
+    pass "Case 6c: empty release_notes -> 2, nothing changed"
 else
-    fail "Case 6c: empty project fact -> 2" "exits: $STATUS6CA $STATUS6CB (want 2 2)" "plans: [$OUT6CA]" "release_notes: [$OUT6CB]"
+    fail "Case 6c: empty project fact -> 2" "exit: $STATUS6CB (want 2)" "release_notes: [$OUT6CB]"
 fi
 
 # --- Case 7: dry run -> 0, nothing changes -------------------------------
@@ -588,8 +653,10 @@ STATUS7=$?
 AFTER="$(git -C "$ORIGIN" for-each-ref)"
 if [ "$STATUS7" -eq 0 ] && [ "$BEFORE" = "$AFTER" ] \
     && ! grep -qE '^(pr merge|release create|api .* -X PATCH)' "$STATE/calls" \
-    && printf '%s' "$OUT7" | grep -q "\[dry-run\] cp ${NOTES_REL} ${KEEP_REL}"; then
-    pass "Case 7: dry run -> exit 0, no ref or gh state change"
+    && ! printf '%s' "$OUT7" | grep -qE '^\[dry-run\] (git rm|git commit|cp |git push origin milestone/)' \
+    && printf '%s' "$OUT7" | grep -qF "[dry-run] git show <MERGE_SHA>:${NOTES_REL}" \
+    && printf '%s' "$OUT7" | grep -qE '^\[dry-run\] gh release create .* --notes-file - '; then
+    pass "Case 7: dry run -> exit 0, no ref or gh state change, no notes removal, notes read with git show"
 else
     fail "Case 7: dry run -> exit 0" "exit: $STATUS7 (want 0)" "output: [$OUT7]"
 fi
@@ -642,11 +709,17 @@ touch "$STATE/push_after_merge"
 OUT8="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS8=$?
 WHY8="$(check_released)"
-if [ "$STATUS8" -eq 0 ] && [ -z "$WHY8" ]; then
-    pass "Case 8: commit on main after the merge -> exit 0, tag on the merge commit, not HEAD"
+# The extra commit also changes the notes file on main. The release text
+# comes from the merge commit, so it must stay NOTES_TEXT.
+MAIN_NOTES8="$(git -C "$ORIGIN" show "main:${NOTES_REL}")"
+if [ "$STATUS8" -eq 0 ] && [ -z "$WHY8" ] \
+    && [ "$MAIN_NOTES8" = "Notes changed after the merge." ] \
+    && [ "$(cat "$STATE/release_notes")" = "$NOTES_TEXT" ]; then
+    pass "Case 8: commit on main after the merge changes the notes -> exit 0, tag on the merge commit, release text from the merge commit"
 else
     fail "Case 8: commit on main after the merge -> tag on merge commit" "exit: $STATUS8 (want 0)" \
-        "check: $WHY8" "output: [$OUT8]"
+        "check: $WHY8" "notes on main: [$MAIN_NOTES8]" "release text: [$(cat "$STATE/release_notes" 2>/dev/null)]" \
+        "output: [$OUT8]"
 fi
 
 # --- Case 9: local main diverged from origin/main -> 1, no merge ---------
@@ -671,8 +744,7 @@ git clone -q "$ORIGIN" "$OTHER" 2>/dev/null
 ) || exit 1
 OUT9="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS9=$?
-# Exit 1 means "nothing changed", so the check must run before Step 6
-# removes the notes and pushes the milestone branch.
+# Exit 1 means "nothing changed", so the check must run before Step 6.
 NOTES_ON_ORIGIN9=0
 git -C "$ORIGIN" cat-file -e "milestone/${VERSION}:${NOTES_REL}" 2>/dev/null && NOTES_ON_ORIGIN9=1
 if [ "$STATUS9" -eq 1 ] && printf '%s' "$OUT9" | grep -q 'commit(s) not on origin/main' \
@@ -683,21 +755,74 @@ else
         "notes still on origin milestone branch: $NOTES_ON_ORIGIN9 (want 1)" "output: [$OUT9]"
 fi
 
-# --- Case 10: notes restore fails -> 2, no empty notes copy --------------
+# --- Case 10: merge commit has no notes file -> 2, no release ------------
+# The PR is already merged, and its merge commit has no notes file. Step 13
+# must stop with exit 2 and the merge commit name. It must not create a
+# release with empty notes.
 setup_case case10
-touch "$STATE/fail_release"
-run_release "$VERSION" "$PR" "$MS" >/dev/null 2>&1
-rm -f "$STATE/fail_release" "$WORK/$KEEP_REL"
-OUT10="$(cd "$WORK" && PATH="$GITSTUBDIR:$STUBDIR:$PATH" FAIL_GIT_SHOW=1 STUB_STATE="$STATE" \
-    STUB_ORIGIN="$ORIGIN" "$SCRIPT" "$VERSION" "$PR" "$MS" 2>&1)"
+(
+    cd "$WORK" || exit 1
+    git checkout -q "milestone/${VERSION}"
+    git rm -q "$NOTES_REL"
+    git commit -q -m "drop the notes in the branch"
+    git push -q origin "milestone/${VERSION}"
+    git checkout -q main
+) || exit 1
+# The test merges the branch by hand and marks the PR as merged. The script
+# then runs as a rerun after the merge.
+git clone -q "$ORIGIN" "$TMPROOT/case10/merger" 2>/dev/null
+(
+    cd "$TMPROOT/case10/merger" || exit 1
+    git checkout -q main
+    git merge -q --no-ff -m "Merge pull request #${PR}" "origin/milestone/${VERSION}"
+    git push -q origin main
+    git rev-parse HEAD > "$STATE/merge_sha"
+) || exit 1
+git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}" > "$STATE/pr_head"
+echo MERGED > "$STATE/pr_state"
+OUT10="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUS10=$?
-LEFTOVER="$(find "$WORK/docs/plans/releases" -name "${VERSION}-release-notes.md*" 2>/dev/null)"
-if [ "$STATUS10" -eq 2 ] && [ -z "$LEFTOVER" ] && [ ! -f "$STATE/release_notes" ] \
-    && printf '%s' "$OUT10" | grep -q 'Could not restore'; then
-    pass "Case 10: git show fails during restore -> exit 2 with the restore message, no notes copy left behind"
+MERGE10="$(cat "$STATE/merge_sha")"
+if [ "$STATUS10" -eq 2 ] && [ ! -f "$STATE/release_notes" ] \
+    && ! grep -q '^release create' "$STATE/calls" \
+    && [[ "$OUT10" == *"Could not read ${NOTES_REL} from the merge commit ${MERGE10} (see the git error above)."* ]]; then
+    pass "Case 10: merged PR, merge commit has no notes file -> exit 2 naming the merge commit, no release"
 else
-    fail "Case 10: git show fails during restore -> exit 2" "exit: $STATUS10 (want 2)" \
-        "left behind: [$LEFTOVER]" "output: [$OUT10]"
+    fail "Case 10: merge commit has no notes file -> exit 2" "exit: $STATUS10 (want 2)" "output: [$OUT10]"
+fi
+
+# --- Case 10b: merge commit notes file has only whitespace -> 2 ----------
+# The PR is already merged, and the notes file in the merge commit holds
+# only a newline and spaces. Step 13 must stop before gh release create.
+setup_case case10b
+(
+    cd "$WORK" || exit 1
+    git checkout -q "milestone/${VERSION}"
+    printf '\n  \n\n' > "$NOTES_REL"
+    git add "$NOTES_REL"
+    git commit -q -m "blank the notes in the branch"
+    git push -q origin "milestone/${VERSION}"
+    git checkout -q main
+) || exit 1
+git clone -q "$ORIGIN" "$TMPROOT/case10b/merger" 2>/dev/null
+(
+    cd "$TMPROOT/case10b/merger" || exit 1
+    git checkout -q main
+    git merge -q --no-ff -m "Merge pull request #${PR}" "origin/milestone/${VERSION}"
+    git push -q origin main
+    git rev-parse HEAD > "$STATE/merge_sha"
+) || exit 1
+git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}" > "$STATE/pr_head"
+echo MERGED > "$STATE/pr_state"
+OUT10B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
+STATUS10B=$?
+MERGE10B="$(cat "$STATE/merge_sha")"
+if [ "$STATUS10B" -eq 2 ] && [ ! -f "$STATE/release_notes" ] \
+    && ! grep -q '^release create' "$STATE/calls" \
+    && [[ "$OUT10B" == *"${NOTES_REL} in the merge commit ${MERGE10B} has no text."* ]]; then
+    pass "Case 10b: merge commit notes file has only whitespace -> exit 2, no release"
+else
+    fail "Case 10b: whitespace notes -> exit 2" "exit: $STATUS10B (want 2)" "output: [$OUT10B]"
 fi
 
 # --- Case R1: --reviewed-sha is the PR head -> full release -------------
@@ -735,20 +860,28 @@ else
     fail "Case R2: commit after review" "exit: $STATUSR2 (want 1)" "output: [$OUTR2]"
 fi
 
-# --- Case R3: rerun after Step 6 pushed the notes removal -> released ----
+# --- Case R3: a commit that only deletes the notes -> exit 1 --------------
+# A commit on top of the reviewed SHA that deletes the notes file is not the
+# reviewed commit. Only the reviewed commit passes.
 setup_case caseR3
 REVIEWED="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
-echo CONFLICTING > "$STATE/mergeable"
-run_release --reviewed-sha "$REVIEWED" "$VERSION" "$PR" "$MS" >/dev/null 2>&1
-STATUSR3A=$?
-echo MERGEABLE > "$STATE/mergeable"
+(
+    cd "$WORK" || exit 1
+    git checkout -q "milestone/${VERSION}"
+    git rm -q "$NOTES_REL"
+    git commit -q -m "chore: remove v9.9.9 release notes"
+    git push -q origin "milestone/${VERSION}"
+    git checkout -q main
+) || exit 1
+BEFORER3="$(git -C "$ORIGIN" for-each-ref)"
 OUTR3="$(run_release --reviewed-sha "$REVIEWED" "$VERSION" "$PR" "$MS" 2>&1)"
 STATUSR3=$?
-WHYR3="$(check_released)"
-if [ "$STATUSR3A" -eq 2 ] && [ "$STATUSR3" -eq 0 ] && [ -z "$WHYR3" ]; then
-    pass "Case R3: rerun with the script's own notes removal on top -> released"
+if [ "$STATUSR3" -eq 1 ] && [[ "$OUTR3" == *"not the reviewed commit"* ]] \
+    && [ "$BEFORER3" = "$(git -C "$ORIGIN" for-each-ref)" ] \
+    && ! grep -qE '^(pr merge|release create)' "$STATE/calls"; then
+    pass "Case R3: a commit that only deletes the notes is not the reviewed commit -> exit 1, nothing merged, no release"
 else
-    fail "Case R3: rerun after notes removal" "exits: $STATUSR3A $STATUSR3 (want 2 0)" "check: $WHYR3" "output: [$OUTR3]"
+    fail "Case R3: notes-deleting commit on the reviewed SHA" "exit: $STATUSR3 (want 1)" "output: [$OUTR3]"
 fi
 
 # --- Case R4: the milestone does not close -> exit 2 ---------------------
@@ -873,9 +1006,9 @@ STATUSM2=$?
 WHYM2="$(check_released)"
 if [ "$STATUSM2" -eq 0 ] && [ -z "$WHYM2" ] && grep -q "^pr merge $PR --squash " "$STATE/calls" \
     && [ "$(merge_parents "$(cat "$STATE/merge_sha")")" = "1" ] \
-    && ! git -C "$ORIGIN" cat-file -e "$(cat "$STATE/merge_sha"):docs/releases/RELEASE_NOTES_${VERSION}.md" 2>/dev/null \
+    && git -C "$ORIGIN" cat-file -e "$(cat "$STATE/merge_sha"):${NOTES_REL}" 2>/dev/null \
     && [[ "$OUTM2" == *"Merge method: squash (main requires linear history)"* ]]; then
-    pass "Case M2: classic linear history -> exit 0, --squash, tag on the squash commit, notes not on main"
+    pass "Case M2: classic linear history -> exit 0, --squash, tag on the squash commit, notes in the squash commit"
 else
     fail "Case M2: classic linear history -> --squash" "exit: $STATUSM2 (want 0)" "check: $WHYM2" \
         "merge calls: [$(grep '^pr merge' "$STATE/calls")]" "output: [$OUTM2]"
@@ -955,16 +1088,15 @@ else
         "origin head: $RACE_HEADM7" "output: [$OUTM7]"
 fi
 
-# --- Case M8: linear, stop after the merge, notes copy lost -> restore ---
-# After a squash, main never had the notes file. The resume must restore
-# it from the PR head. The test also removes the PR head commit from the
-# local object store, so the script must fetch refs/pull/42/head.
+# --- Case M8: linear, stop after the merge, resume -> release text -----
+# After a squash, the squash commit on main holds the notes file. The first
+# run stops at release create. The test then deletes the local branch and
+# its objects. The resume reads the notes from the squash commit.
 setup_case caseM8
 touch "$STATE/linear_classic" "$STATE/fail_release"
 run_release "$VERSION" "$PR" "$MS" >/dev/null 2>&1
 STATUSM8A=$?
-rm -f "$STATE/fail_release" "${WORK:?}/${KEEP_REL:?}"
-PR_HEADM8="$(cat "$STATE/pr_head" 2>/dev/null)"
+rm -f "$STATE/fail_release"
 (
     cd "$WORK" || exit 1
     git branch -q -D "milestone/${VERSION}" 2>/dev/null
@@ -972,84 +1104,16 @@ PR_HEADM8="$(cat "$STATE/pr_head" 2>/dev/null)"
     git reflog expire --expire=now --all
     git gc -q --prune=now
 )
-HEAD_LOCALM8=1
-git -C "$WORK" cat-file -e "${PR_HEADM8}^{commit}" 2>/dev/null || HEAD_LOCALM8=0
 OUTM8="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUSM8=$?
 WHYM8="$(check_released)"
-if [ "$STATUSM8A" -eq 2 ] && [ -n "$PR_HEADM8" ] && [ "$HEAD_LOCALM8" -eq 0 ] \
+if [ "$STATUSM8A" -eq 2 ] && [ "$(merge_parents "$(cat "$STATE/merge_sha")")" = "1" ] \
     && [ "$STATUSM8" -eq 0 ] && [ -z "$WHYM8" ] \
-    && [[ "$OUTM8" == *"Restored release notes from"* ]]; then
-    pass "Case M8: linear, resume after the merge with no notes copy -> notes restored from the PR head"
+    && [ "$(cat "$STATE/release_notes")" = "$NOTES_TEXT" ]; then
+    pass "Case M8: linear, resume after the squash merge -> release text from the squash commit"
 else
-    fail "Case M8: linear, restore from the PR head" "exits: $STATUSM8A $STATUSM8 (want 2 0)" \
-        "PR head: [$PR_HEADM8], local before resume: $HEAD_LOCALM8 (want 0)" "check: $WHYM8" \
-        "output: [$OUTM8]"
-fi
-
-# --- Case F1a: PR head ref gone on origin -> exit 2 with Restore message ---
-# Same start as Case M8. Before the resume, the test deletes
-# refs/pull/42/head on origin, so the fetch of the PR head fails.
-setup_case caseF1a
-touch "$STATE/linear_classic" "$STATE/fail_release"
-run_release "$VERSION" "$PR" "$MS" >/dev/null 2>&1
-STATUSF1AA=$?
-rm -f "$STATE/fail_release" "${WORK:?}/${KEEP_REL:?}"
-PR_HEADF1A="$(cat "$STATE/pr_head" 2>/dev/null)"
-(
-    cd "$WORK" || exit 1
-    git branch -q -D "milestone/${VERSION}" 2>/dev/null
-    git update-ref -d "refs/remotes/origin/milestone/${VERSION}" 2>/dev/null
-    git reflog expire --expire=now --all
-    git gc -q --prune=now
-)
-git -C "$ORIGIN" update-ref -d "refs/pull/${PR}/head"
-HEAD_LOCALF1A=1
-git -C "$WORK" cat-file -e "${PR_HEADF1A}^{commit}" 2>/dev/null || HEAD_LOCALF1A=0
-OUTF1A="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
-STATUSF1A=$?
-LEFTF1A="$(find "$WORK/docs/plans/releases" -name "${VERSION}-release-notes.md*" 2>/dev/null)"
-if [ "$STATUSF1AA" -eq 2 ] && [ -n "$PR_HEADF1A" ] && [ "$HEAD_LOCALF1A" -eq 0 ] \
-    && [ "$STATUSF1A" -eq 2 ] && [[ "$OUTF1A" == *"Restore"* ]] \
-    && [ "$(grep -c '^release create' "$STATE/calls")" -eq 1 ] && [ -z "$LEFTF1A" ]; then
-    pass "Case F1a: PR head ref missing on origin -> exit 2 with the Restore message, no release, no notes copy"
-else
-    fail "Case F1a: PR head fetch fails" "exits: $STATUSF1AA $STATUSF1A (want 2 2)" \
-        "PR head: [$PR_HEADF1A], local before resume: $HEAD_LOCALF1A (want 0)" \
-        "release creates: $(grep -c '^release create' "$STATE/calls") (want 1)" "left behind: [$LEFTF1A]" \
-        "output: [$OUTF1A]"
-fi
-
-# --- Case F1b: PR head ref points at another commit -> exit 2 -------------
-# The fetch works, but the PR head commit is still absent after it.
-setup_case caseF1b
-touch "$STATE/linear_classic" "$STATE/fail_release"
-run_release "$VERSION" "$PR" "$MS" >/dev/null 2>&1
-STATUSF1BA=$?
-rm -f "$STATE/fail_release" "${WORK:?}/${KEEP_REL:?}"
-PR_HEADF1B="$(cat "$STATE/pr_head" 2>/dev/null)"
-(
-    cd "$WORK" || exit 1
-    git branch -q -D "milestone/${VERSION}" 2>/dev/null
-    git update-ref -d "refs/remotes/origin/milestone/${VERSION}" 2>/dev/null
-    git reflog expire --expire=now --all
-    git gc -q --prune=now
-)
-git -C "$ORIGIN" update-ref "refs/pull/${PR}/head" "$(git -C "$ORIGIN" rev-parse refs/heads/main)"
-HEAD_LOCALF1B=1
-git -C "$WORK" cat-file -e "${PR_HEADF1B}^{commit}" 2>/dev/null || HEAD_LOCALF1B=0
-OUTF1B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
-STATUSF1B=$?
-LEFTF1B="$(find "$WORK/docs/plans/releases" -name "${VERSION}-release-notes.md*" 2>/dev/null)"
-if [ "$STATUSF1BA" -eq 2 ] && [ -n "$PR_HEADF1B" ] && [ "$HEAD_LOCALF1B" -eq 0 ] \
-    && [ "$STATUSF1B" -eq 2 ] && [[ "$OUTF1B" == *"Restore"* ]] \
-    && [ "$(grep -c '^release create' "$STATE/calls")" -eq 1 ] && [ -z "$LEFTF1B" ]; then
-    pass "Case F1b: PR head ref on another commit -> exit 2 with the Restore message, no release, no notes copy"
-else
-    fail "Case F1b: PR head still absent after the fetch" "exits: $STATUSF1BA $STATUSF1B (want 2 2)" \
-        "PR head: [$PR_HEADF1B], local before resume: $HEAD_LOCALF1B (want 0)" \
-        "release creates: $(grep -c '^release create' "$STATE/calls") (want 1)" "left behind: [$LEFTF1B]" \
-        "output: [$OUTF1B]"
+    fail "Case M8: linear, resume after the squash merge" "exits: $STATUSM8A $STATUSM8 (want 2 0)" \
+        "check: $WHYM8" "output: [$OUTM8]"
 fi
 
 # --- Case M9: linear, gh cannot delete the local branch -> Step 10 -D -----
@@ -1256,7 +1320,7 @@ setup_case caseM15
 touch "$STATE/fail_release"
 run_release "$VERSION" "$PR" "$MS" >/dev/null 2>&1
 STATUSM15A=$?
-rm -f "$STATE/fail_release" "$WORK/$KEEP_REL"
+rm -f "$STATE/fail_release"
 touch "$STATE/protection_403"
 CALLS_BEFOREM15="$(wc -l < "$STATE/calls")"
 OUTM15="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
@@ -1363,7 +1427,7 @@ if [ "$STATUSW2A" -eq 2 ] && ! grep -q '^pr merge' "$STATE/calls" \
 else
     fail "Case W2a: failed check -> exit 2" "exit: $STATUSW2A (want 2)" "output: [$OUTW2A]"
 fi
-# The rerun pushes no second notes-removal commit, and it waits again: the
+# The rerun adds no notes-removal commit, and it waits again: the
 # first poll is pending, so a rerun that skips the wait merges too early.
 rm -f "$STATE"/checks.* "$STATE/checks_n"
 printf 'lint\tpending\ntest (macos-15)\tpass\n' > "$STATE/checks.1"
@@ -1371,14 +1435,15 @@ printf 'lint\tpass\ntest (macos-15)\tpass\n' > "$STATE/checks.2"
 OUTW2B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUSW2B=$?
 WHYW2="$(check_released)"
-REMOVALSW2="$(git -C "$ORIGIN" log --full-history --oneline main -- "$NOTES_REL" | grep -c 'remove v9.9.9 release notes')"
-if [ "$STATUSW2B" -eq 0 ] && [ -z "$WHYW2" ] && [ "$REMOVALSW2" -eq 1 ] \
+# Guards against a return of the removal commit.
+REMOVALSW2="$(git -C "$ORIGIN" log --all --format=%s | grep -c 'remove v9.9.9 release notes')"
+if [ "$STATUSW2B" -eq 0 ] && [ -z "$WHYW2" ] && [ "$REMOVALSW2" -eq 0 ] \
     && [ "$(cat "$STATE/checks_n")" -eq 2 ] && pr_merge_after_checks \
     && printf '%s' "$OUTW2B" | grep -q 'Waiting for: lint'; then
-    pass "Case W2b: rerun -> waits again, exit 0, one notes-removal commit"
+    pass "Case W2b: rerun -> waits again, exit 0, zero notes-removal commits"
 else
     fail "Case W2b: rerun -> exit 0" "exit: $STATUSW2B (want 0)" "check: $WHYW2" \
-        "removal commits: $REMOVALSW2 (want 1)" \
+        "removal commits: $REMOVALSW2 (want 0)" \
         "polls: $(cat "$STATE/checks_n" 2>/dev/null) (want 2)" "output: [$OUTW2B]"
 fi
 
@@ -1469,13 +1534,14 @@ printf 'lint\tpass\n' > "$STATE/checks.2"
 OUTKW2B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
 STATUSKW2B=$?
 WHYKW2="$(check_released)"
-REMOVALSKW2="$(git -C "$ORIGIN" log --full-history --oneline main -- "$NOTES_REL" | grep -c 'remove v9.9.9 release notes')"
-if [ "$STATUSKW2B" -eq 0 ] && [ -z "$WHYKW2" ] && [ "$REMOVALSKW2" -eq 1 ] \
+# Guards against a return of the removal commit.
+REMOVALSKW2="$(git -C "$ORIGIN" log --all --format=%s | grep -c 'remove v9.9.9 release notes')"
+if [ "$STATUSKW2B" -eq 0 ] && [ -z "$WHYKW2" ] && [ "$REMOVALSKW2" -eq 0 ] \
     && [ "$(cat "$STATE/checks_n")" -eq 2 ] && pr_merge_after_checks; then
-    pass "Case KW2b: rerun -> waits again, exit 0, one notes-removal commit"
+    pass "Case KW2b: rerun -> waits again, exit 0, zero notes-removal commits"
 else
     fail "Case KW2b: rerun -> exit 0" "exit: $STATUSKW2B (want 0)" "check: $WHYKW2" \
-        "removal commits: $REMOVALSKW2 (want 1)" \
+        "removal commits: $REMOVALSKW2 (want 0)" \
         "polls: $(cat "$STATE/checks_n" 2>/dev/null) (want 2)" "output: [$OUTKW2B]"
 fi
 
@@ -1591,23 +1657,6 @@ else
         "output: [$OUTW8B] [$OUTW8C] [$OUTW8D] [$OUTW8E]"
 fi
 
-# --- Case W9: GitHub still shows the old head -> pending, then the wait ---
-# The checks of the old head all pass. The wait must not take them.
-setup_case caseW9
-echo lint > "$STATE/required_classic"
-echo 1 > "$STATE/stale_head_n"
-printf 'lint\tpass\n' > "$STATE/checks.1"
-OUTW9="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
-STATUSW9=$?
-WHYW9="$(check_released)"
-if [ "$STATUSW9" -eq 0 ] && [ -z "$WHYW9" ] && [ "$(cat "$STATE/checks_n")" -eq 1 ] \
-    && [ "$(wc -l < "$STATE/sleeps" | tr -d ' ')" -eq 1 ] \
-    && printf '%s' "$OUTW9" | grep -q 'Waiting for: the PR head'; then
-    pass "Case W9: old PR head first -> no checks read for it, one sleep, then merge"
-else
-    fail "Case W9: old PR head is pending" "exit: $STATUSW9 (want 0)" "check: $WHYW9" "output: [$OUTW9]"
-fi
-
 # --- Case W10: gh pr checks fails for another cause -> exit 2 -----------
 # With no checks.<n> file, the stub fails with its own message.
 setup_case caseW10
@@ -1664,8 +1713,8 @@ else
 fi
 
 # --- Case W14: a third PR head during the wait -> exit 2 at once ---------
-# The head is not the old head and not the pushed head: a commit landed
-# after the review. The wait must not run to the time limit.
+# The head is not the head that Step 6 checked: a commit landed after the
+# review. The wait must not run to the time limit.
 setup_case caseW14
 echo lint > "$STATE/required_classic"
 printf 'lint\tpass\n' > "$STATE/checks.1"
@@ -1713,64 +1762,6 @@ if [ "$STATUSW15B" -eq 2 ] && ! grep -q '^pr merge' "$STATE/calls" \
     pass "Case W15b: PR merged by someone else during the wait -> exit 2, no merge call"
 else
     fail "Case W15b: merged PR -> exit 2" "exit: $STATUSW15B (want 2)" "output: [$OUTW15B]"
-fi
-
-# --- Case W16: rerun after a failed Step 6 push -> old head is pending ---
-# Run 1 commits the notes removal, but origin rejects the push. Run 2
-# pushes the local commit. FETCH_HEAD is then the old head, not the local
-# HEAD, so the old head that GitHub shows first counts as pending.
-setup_case caseW16
-echo lint > "$STATE/required_classic"
-printf 'lint\tpass\n' > "$STATE/checks.1"
-HOOKW16="$ORIGIN/hooks/pre-receive"
-printf '#!/bin/sh\necho "push rejected (test hook)" >&2\nexit 1\n' > "$HOOKW16"
-chmod +x "$HOOKW16"
-OUTW16A="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
-STATUSW16A=$?
-cp "$STATE/calls" "$STATE/calls.w16a"
-rm -f "$HOOKW16"
-echo 1 > "$STATE/stale_head_n"
-OUTW16B="$(run_release "$VERSION" "$PR" "$MS" 2>&1)"
-STATUSW16B=$?
-WHYW16="$(check_released)"
-REMOVALSW16="$(git -C "$ORIGIN" log --full-history --oneline main -- "$NOTES_REL" | grep -c 'remove v9.9.9 release notes')"
-if [ "$STATUSW16A" -ne 0 ] && ! grep -q '^pr merge' "$STATE/calls.w16a" \
-    && printf '%s' "$OUTW16A" | grep -q 'push rejected (test hook)' \
-    && [ "$STATUSW16B" -eq 0 ] && [ -z "$WHYW16" ] && [ "$REMOVALSW16" -eq 1 ] \
-    && [ "$(wc -l < "$STATE/sleeps" | tr -d ' ')" -eq 1 ] \
-    && printf '%s' "$OUTW16B" | grep -q 'Waiting for: the PR head'; then
-    pass "Case W16: rerun after a failed push -> old head pending, one sleep, one notes-removal commit"
-else
-    fail "Case W16: rerun after a failed push" "exits: $STATUSW16A $STATUSW16B (want non-zero 0)" \
-        "check: $WHYW16" "removal commits: $REMOVALSW16 (want 1)" \
-        "sleeps: $(wc -l < "$STATE/sleeps" 2>/dev/null) (want 1)" \
-        "output 1: [$OUTW16A]" "output 2: [$OUTW16B]"
-fi
-
-# --- Case W17: rerun after the push, GitHub shows the reviewed SHA -------
-# Run 1 pushes the notes removal, then the first poll fails. On run 2,
-# FETCH_HEAD is the pushed head. GitHub still shows the reviewed commit:
-# the Step 5 check reads it, and so does the first poll. It is pending.
-setup_case caseW17
-echo lint > "$STATE/required_classic"
-printf 'lint\tpass\n' > "$STATE/checks.1"
-REVIEWEDW17="$(git -C "$ORIGIN" rev-parse "refs/heads/milestone/${VERSION}")"
-touch "$STATE/poll_fail"
-OUTW17A="$(run_release --reviewed-sha "$REVIEWEDW17" "$VERSION" "$PR" "$MS" 2>&1)"
-STATUSW17A=$?
-rm -f "$STATE/poll_fail"
-echo 2 > "$STATE/stale_head_n"
-OUTW17B="$(run_release --reviewed-sha "$REVIEWEDW17" "$VERSION" "$PR" "$MS" 2>&1)"
-STATUSW17B=$?
-WHYW17="$(check_released)"
-if [ "$STATUSW17A" -eq 2 ] && printf '%s' "$OUTW17A" | grep -q 'cannot read the head commit of PR #42' \
-    && [ "$STATUSW17B" -eq 0 ] && [ -z "$WHYW17" ] \
-    && [ "$(wc -l < "$STATE/sleeps" | tr -d ' ')" -eq 1 ] \
-    && printf '%s' "$OUTW17B" | grep -q "Waiting for: the PR head [0-9a-f]\{40\} (GitHub shows ${REVIEWEDW17})"; then
-    pass "Case W17: rerun after the push, reviewed SHA shown -> pending, one sleep, then merge"
-else
-    fail "Case W17: reviewed SHA is pending on a rerun" "exits: $STATUSW17A $STATUSW17B (want 2 0)" \
-        "check: $WHYW17" "output 1: [$OUTW17A]" "output 2: [$OUTW17B]"
 fi
 
 # --- Case W18: a null or empty head, or an empty or missing state -------
@@ -1975,13 +1966,14 @@ fi
 
 # --- Case T7: resume after the merge, script in the work tree -> exit 0 -
 # The first run stops after the merge, which deletes the milestone branch.
-# The resume gives the PR head after the merge (the notes-removal commit)
-# as --reviewed-sha, as the command's "Resume after the merge" says.
+# The resume gives the PR head after the merge (the reviewed commit, as the
+# script pushes nothing) as --reviewed-sha, as the command's "Resume after
+# the merge" says.
 setup_in_tree_case caseT7
 touch "$STATE/fail_release"
 OUTT7A="$(run_in_tree --reviewed-sha "$(git -C "$WORK" rev-parse HEAD)" "$VERSION" "$PR" "$MS" 2>&1)"
 STATUST7A=$?
-rm -f "$STATE/fail_release" "$STATE/ran_from" "$WORK/$KEEP_REL"
+rm -f "$STATE/fail_release" "$STATE/ran_from"
 HEADT7="$(cat "$STATE/pr_head")"
 OUTT7B="$(run_in_tree --reviewed-sha "$HEADT7" "$VERSION" "$PR" "$MS" 2>&1)"
 STATUST7B=$?
