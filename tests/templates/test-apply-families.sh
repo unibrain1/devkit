@@ -14,8 +14,10 @@
 #   - flow-template --leftover exits 0.
 #   - flow-project-check passes, and flow-project-fact test returns the
 #     sample. "other" has no project.md, because the command writes it.
-#   - deploy_on is the value of the family, and private_paths is
-#     docs/plans (not "other").
+#   - deploy_on and private_paths are the fixed template values, not the
+#     sample. deploy_on is image (container-ghcr), push (ios-app), or merge
+#     (the others, with HOST cloudflare-pages). private_paths is docs/plans.
+#     The "other" family has no project.md, so it has no check.
 #   - other: .claude/settings.json is the starter templates/settings.json.
 #   - flow-baseline --status shows no missing file.
 #   - ios-app: the allow rule holds the exact test command.
@@ -75,7 +77,8 @@ fi
 # because project.md holds the value between backticks.
 sample() {
     # flow-project-check refuses a deploy_on value outside merge, image, and
-    # push, so this key gets a real value. HOST is cloudflare-pages: merge.
+    # push, so this key gets a real value. The web-app family uses HOST, and
+    # cloudflare-pages maps to merge. Change this value if HOST changes.
     if [ "$1" = deploy_on ]; then
         printf 'merge'
         return
