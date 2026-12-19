@@ -17,6 +17,9 @@ milestone.
 | Ops | `HomeLab` | A milestone (a feature group, not a version), or one issue for a one-off task or a major dependency update |
 | Ideas | None. Ideas are in the vault | One row of `Ideas.md` |
 
+In the To decide column, a Code or Ops card is one repo. In the other
+columns, a card is a milestone or one issue, as the table says.
+
 Each row has its own work in progress (WIP) limit. The limit counts the
 cards in Doing. In the Ideas row, the limit counts the ideas in Shaping. A
 card that has a start date in the future does not count.
@@ -25,11 +28,15 @@ card that has a start date in the future does not count.
 
 | Column | Code and Ops card is in this column when |
 | --- | --- |
-| To decide | An open issue has the `triage` label and no milestone, and is 14 days old or less. Older issues show as one count with a link to GitHub |
+| To decide | One card for each repo that has open `triage` issues with no milestone. The card shows the number of these issues, the number that are 14 days old or less, and the age of the oldest issue. It links to the GitHub issues page for these issues |
 | Next | An open milestone has no `issue/` branch and no closed issue. At most one Next milestone for each repo |
 | Doing | An open milestone has an `issue/` branch or a closed issue. Also an open hotfix or task issue with a branch |
 | Ready, not live | See [Deploy models](#deploy-models). `merge` repos skip this column |
 | Live | See [Deploy models](#deploy-models). The board shows Live cards for 7 days |
+
+The paired board change for the To decide row is
+unibrain1/GitHubDashboard#184. Make it in the same milestone as this
+contract change.
 
 A milestone card shows the number of closed issues, and a badge for each PR
 that waits for the owner's merge. No column holds PRs.
