@@ -131,6 +131,13 @@ claude --plugin-dir /tmp/devkit/plugins/flow
      [Set the repo secret](#set-the-repo-secret).
 4. [Reload the plugins](#reload-the-plugins).
 
+When a devkit release changes the flow block, the block revision goes up.
+In each flow repo with the old block, the SessionStart check then says
+"Run /flow:setup", and `/flow:setup --check` reports the block as old, for
+example `old (rev 4, current rev 5)`. Run `/flow:setup` in the repo and
+approve the block diff. It replaces the flow block, with its markers, and
+changes nothing outside the block.
+
 ## Trust the project
 
 The first session in a repo shows a trust prompt for the project. Accept

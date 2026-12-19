@@ -78,7 +78,7 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
 - **Docs:** update docs in the same PR as the change. Write docs, comments,
   and command text in ASD-STE100 style.
 
-<!-- flow:begin rev 4 -->
+<!-- flow:begin rev 5 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each
