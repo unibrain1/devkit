@@ -1,9 +1,9 @@
 #!/bin/bash
 #
-# Tests that the docs of the release wait name the `required_checks` key
-# (issue #193). Before the fix, flow-release-milestone waited only for the
-# required checks of main. A repo with no branch protection merged at once
-# after the notes-removal push.
+# Tests that the docs of the release wait name the `required_checks` key.
+# The wait of flow-release-milestone covers the required checks of main and
+# the `required_checks` key. The docs must say so, because a repo with no
+# branch protection gets its checks only from the key.
 #
 # The test checks:
 #   - the "Required checks" paragraph of the flow-release-milestone header
@@ -48,7 +48,7 @@ fi
 
 STEP8="$(awk 'index($0, "### Step 8") == 1 { on = 1; print; next } on && /^### / { exit } on' "$RELEASE" \
     | tr '\n' ' ')"
-if grep -qF 'the checks in the `required_checks` key on the head that it pushes' <<< "$STEP8"; then
+if grep -qF 'the checks in the `required_checks` key on the PR head' <<< "$STEP8"; then
     pass "ship-milestone.md Step 8: the wait includes the required_checks key"
 else
     fail "ship-milestone.md Step 8: the wait includes the required_checks key" \

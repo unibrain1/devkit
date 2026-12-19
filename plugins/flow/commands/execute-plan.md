@@ -89,7 +89,7 @@ empty. It finds `<plans>/issues/issue-<NUMBER>-*.md` (or the older
 - **Exit 2** — plan file found but not approved. Proceed to Step 2, which
   resumes an `Implemented` plan and stops on any other status.
 - **Exit 3** — no issue number (no `$ARGUMENTS`, and the branch name does
-  not match `issue/`, `bug/`, or `feature/`). Ask the user, as plain text,
+  not match `issue/`, or the legacy `bug/` or `feature/`). Ask the user, as plain text,
   for the issue number or plan file path.
 - **Exit 10** — no `plans` key. Step 0 stops on this case already.
 

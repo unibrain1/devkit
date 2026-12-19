@@ -33,7 +33,7 @@ Do not use `/flow:found` when no issue is in progress. It is for finds made duri
 - It stops before the branch when an open milestone or a `milestone/*` branch on `origin` has the next patch version. `flow-release-hotfix` runs the same check (`flow-check-hotfix-version`) at the tag step.
 - The plan gate applies.
 - The `Paused for hotfix: #<N>` line in a hotfix issue body names the paused issue. `/flow:start-issue` does not treat it as a combine group or a scope-down.
-- The branch name uses the milestone-mode prefixes (`bug/`, `feature/`, `issue/`). The PR base `main` marks the hotfix, not the prefix.
+- The branch name is `issue/NNN-slug`, as in milestone mode. The PR base `main` marks the hotfix, not the prefix.
 - The issue gets no release-notes entry.
 - The plan records `none (hotfix)` as the milestone and `main` as the PR base.
 - The command skips the readiness check.

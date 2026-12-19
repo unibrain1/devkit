@@ -93,7 +93,7 @@ FAMILIES="ios-app container-ghcr web-app static-site-cloudflare static-site-host
 
 # Keep this list the same as the "Placeholders" table in docs/families.md.
 # tests/bin/test-flow-template.sh compares the two.
-KNOWN_KEYS="site_name site_description package_name app_name app_description deployment test test_quick typecheck lint verify milestone_setup release_checks stack_ecosystem"
+KNOWN_KEYS="site_name site_description package_name app_name app_description deployment test test_quick typecheck lint verify milestone_setup release_checks stack_ecosystem deploy_on"
 
 usage() {
     {

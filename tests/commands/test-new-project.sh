@@ -338,6 +338,11 @@ bad_new_project() {
     # docs/baseline.md: a list with only one of them leaves a gap.
     grep -F 'secrets-scan / trufflehog' "$1" | grep -vF 'semgrep-cloud-platform/scan, GitGuardian Security Checks' \
         | grep -q . && echo "a required_checks list does not name Semgrep and GitGuardian"
+    # The web-app template holds {{deploy_on}}. Step 7 fills it from the
+    # host, and the value must match the deploy model of that host.
+    section "$1" '## Step 7: Copy the template files' | tr '\n' ' ' | tr -s ' ' \
+        | grep -qF 'Give `deploy_on=merge` for the host `cloudflare-pages` and `deploy_on=push` for the host `a2-tag`.' ||
+        echo "Step 7 does not map cloudflare-pages to merge and a2-tag to push"
     grep -q 'Step 0' "$1" && echo "has a Step 0"
     awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } /^model:/ { print "has a model: key" }' "$1"
 }
@@ -501,6 +506,9 @@ expect_fail "new-project.md that pushes with --force fails" "$(fenced_force "$f"
 
 f=$(broken pin.md "$NEW" 's/flow-template --pin/flow-template --pinned/g')
 expect_fail "new-project.md with no --pin fails" "$(bad_new_project "$f")"
+
+f=$(broken deploy-on.md "$NEW" 's/`deploy_on=push` for the host `a2-tag`/`deploy_on=merge` for the host `a2-tag`/')
+expect_fail "new-project.md with a2-tag given deploy_on=merge fails" "$(bad_new_project "$f")"
 
 f=$(broken step0.md "$NEW" 's/^## Step 1: Check the folder$/## Step 0: Project facts/')
 expect_fail "new-project.md with a Step 0 fails" "$(bad_new_project "$f")"

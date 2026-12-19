@@ -37,7 +37,7 @@ deploy. If the site has Pages Functions in `functions/`, set
 - Do not commit `.env` or a secret.
 - Do not push to `main` directly. Use a PR.
 
-<!-- flow:begin rev 4 -->
+<!-- flow:begin rev 5 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each

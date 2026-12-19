@@ -13,5 +13,7 @@ backticks. The keys are in
 - plans: `docs/plans`
 - release_notes: `docs/releases/{version}.md`
 - deploy: `See the Deployment section in CLAUDE.md.`
+- deploy_on: `{{deploy_on}}`
+- private_paths: `docs/plans`
 - milestone_setup: `{{milestone_setup}}`
 - release_checks: `{{release_checks}}`

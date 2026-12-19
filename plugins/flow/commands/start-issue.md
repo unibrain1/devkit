@@ -316,12 +316,13 @@ In milestone mode, the user must already be on a `milestone/*` branch
      one you want to work on, then type `/flow:start-issue ISSUE_NUMBER`
      again."
 
-4. **Branch naming**: Use the issue labels to determine the branch prefix:
-   - `bug` -> `bug/ISSUE_NUMBER-short-description`
-   - `enhancement` or `feature` -> `feature/ISSUE_NUMBER-short-description`
-   - All other labels (including `tech-debt`) -> `issue/ISSUE_NUMBER-short-description`
+4. **Branch naming**: Name every issue branch
+   `issue/ISSUE_NUMBER-short-description`, whatever the labels. This also
+   applies in hotfix mode. The board finds Doing by the `issue/` prefix
+   (`docs/board-contract.md` in devkit, "Rules for the flow commands"). Do
+   not use `bug/` or `feature/`.
 
-   Do not ask the user to confirm the name. State it: "Creating branch `PREFIX/ISSUE_NUMBER-short-description` from
+   Do not ask the user to confirm the name. State it: "Creating branch `issue/ISSUE_NUMBER-short-description` from
    `milestone/vX.Y.Z`" (or "from `origin/main`" in hotfix mode). If the
    derived name collides with an existing local or remote branch, ask the
    user with AskUserQuestion. The options are `Add a -2 suffix`

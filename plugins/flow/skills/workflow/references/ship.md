@@ -53,7 +53,7 @@ Then the command checks these items before it merges:
 - If the `release_checks` key exists, the command passes. `{version}` in the value is the milestone version.
 - If the `required_checks` key exists, `flow-check-required-checks` passes on the milestone PR. A skipped check does not pass.
 
-The command asks one merge approval: `Stop` or `Merge and release`. After the user approves, `flow-release-milestone` merges the PR, tags the merge commit, creates a GitHub release, and closes the milestone. In devkit, it moves `stable` to the release commit after the tag push. It removes the `milestone/*` branch. Before the merge, it waits until the required checks of `main` and the checks in the `required_checks` key pass on the PR head that it pushed.
+The command asks one merge approval: `Stop` or `Merge and release`. After the user approves, `flow-release-milestone` merges the PR, tags the merge commit, creates a GitHub release, and closes the milestone. In devkit, it moves `stable` to the release commit after the tag push. It removes the `milestone/*` branch. Before the merge, it waits until the required checks of `main` and the checks in the `required_checks` key pass on the PR head. The release text comes from the notes file in the merge commit. The notes file stays in the repo.
 
 The script reads the branch protection and the rulesets of `main` to choose the merge method:
 
@@ -76,7 +76,6 @@ Deploy with the procedure from `flow-project-fact deploy`. If the key is missing
 - `/flow:finish-milestone` starts at the top after a stop or a branch change. It skips each step whose result exists for the current branch tip. A new commit runs the review steps again. The retrospective is not redone.
 - `/flow:ship-milestone` reuses an open PR, and the release script skips the work it already completed.
 - If the script stopped after the merge, the milestone branch is gone. `/flow:ship-milestone <version>` finds the merged PR and resumes at the tag step.
-- If the script stopped after it removed the release notes and before the merge, `/flow:ship-milestone <version>` finds the removal commit and resumes at the merge.
 
 ## Retrospective
 

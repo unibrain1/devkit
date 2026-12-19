@@ -481,9 +481,11 @@ EOF
         fail "container-ghcr: flow-project-check passes on project.md" "exit: $rc" "$got"
     fi
     got=""
-    for rel in test test_quick lint plans release_notes deploy; do
+    for rel in test test_quick lint plans release_notes deploy deploy_on private_paths; do
         f="$(cd "$repo" && "$FLOW_BIN/flow-project-fact" "$rel" 2>/dev/null)" && [ -n "$f" ] || got="$got $rel"
     done
+    f="$(cd "$repo" && "$FLOW_BIN/flow-project-fact" deploy_on 2>/dev/null)"
+    [ "$f" = image ] || got="$got deploy_on=[$f],want-image"
     if [ -z "$got" ]; then
         pass "container-ghcr: project.md has each needed key"
     else

@@ -63,8 +63,8 @@ Step 1 finds a PR that an earlier run merged. Step 3 reuses an open PR.
    `plans`, `release_notes`, `milestone_checks`, `verify`, `release_checks`,
    `required_checks`, `release`, `deploy`.
 3. If `plans` or `release_notes` is absent, stop. Tell the user: "This
-   command reads the review marker in the `plans` folder, and
-   `flow-release-milestone` needs the `plans` and `release_notes` keys. Add
+   command reads the review marker in the `plans` folder and needs the
+   `plans` key. `flow-release-milestone` needs the `release_notes` key. Add
    them to `.claude/project.md`."
 4. Call `<plans>/releases` the `RELEASES` folder. Replace `{version}` in the
    `release_notes` value with `$ARGUMENTS`. Call the result `NOTES_PATH`.
@@ -119,26 +119,6 @@ gh pr list --base main --head milestone/$ARGUMENTS --state merged \
 - **More than one merged PR** — stop and ask the user which PR to use, with
   AskUserQuestion. Put each PR in an option. Use at most 4 options.
 - **No merged PR** — go on below.
-
-Look for a run that stopped after the script removed the release notes and
-before the merge. The removal is a commit on the milestone branch:
-
-```bash
-git fetch origin milestone/$ARGUMENTS
-git cat-file -e "origin/milestone/$ARGUMENTS:$NOTES_PATH" \
-  || git log -1 --full-history --format=%H --diff-filter=D \
-    origin/milestone/$ARGUMENTS -- "$NOTES_PATH"
-```
-
-If the fetch fails, stop and report the error. A stale `origin/` ref can
-give a wrong answer.
-
-- **A SHA prints** — this is a **resume before the merge**. Read
-  `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`,
-  "ship-milestone Step 1: Resume before the merge", and follow it.
-- **Nothing prints** — go on below. A `fatal:` line on stderr is expected
-  when the notes file is absent. If the command exited non-zero, the branch
-  is not on `origin`, and the next block stops on it.
 
 ```bash
 git branch -a | grep "milestone/$ARGUMENTS"
@@ -336,14 +316,20 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
   caller from the work tree:
 
   ```bash
-  files=$(flow-review-workflow-files) \
-    && pr_files=$(gh api "repos/$REPO/pulls/<pr-number>/files" --paginate --jq '.[].filename') \
-    && grep -Fx -f <(printf '%s\n' "$files") <<< "$pr_files"
+  (
+    files=$(flow-review-workflow-files) || exit 2
+    pr_files=$(gh api "repos/$REPO/pulls/<pr-number>/files" --paginate --jq '.[].filename') || exit 2
+    grep -Fx -f <(printf '%s\n' "$files") <<< "$pr_files"
+  )
+  echo "file check exit: $?"
   ```
 
-  - **An error prints, or only a warning prints** — stop.
+  The subshell stops only this check. `exit 2` does not end the session shell. A failed step gives exit 2, the
+  same code as a `grep` error. Only `grep` exit 1 means "no match".
+
+  - **A warning prints, or the exit is not 0 or 1** — stop.
     Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 4: Exit 4, the file check failed", and follow it.
-  - **A file path prints** — the workflow-file guard of the action skips
+  - **Exit 0, a file path prints, and no warning prints** — the workflow-file guard of the action skips
     the review until this change is on `main` (the self-review limit,
     `docs/ci-workflows.md` in devkit, "When the caller file changes"). The
     PR has no Claude verdict, so a person reviews it. Ask with
@@ -358,7 +344,8 @@ flow-verify-ci-review <pr-number> 30 300 --trigger=label \
       on to the CI checks below.
     - On `Stop`, end with plain text: when ready, type
       `/flow:ship-milestone $ARGUMENTS`.
-  - **Nothing prints** — stop. Show the latest `milestone-review` run:
+  - **Exit 1, and no file path or warning prints** — no review workflow
+    file changed. Stop. Show the latest `milestone-review` run:
     `gh run list --workflow "$(basename "$(flow-review-workflow-files | head -n 1)")" --branch milestone/$ARGUMENTS --limit 3`.
     End with plain text: wait until that run finishes, or fix the cause
     that its log shows. Then type `/flow:ship-milestone $ARGUMENTS`.
@@ -424,7 +411,7 @@ milestone matches. More than one → stop. Ask with AskUserQuestion. Put each
 number in an option. Use at most 4 options. The user types another one in
 `Other`. The scope check below and Step 8 use this `<milestone-number>`.
 
-**The milestone scope must still match the release notes.** The script
+**The milestone scope must still match the release notes.** The scope check
 reads the release notes from the working tree. Step 1 checked out the
 milestone branch. Bring it up to date first, because Step 4 can have pushed
 fixes:
@@ -459,8 +446,8 @@ result as a shell command from the repo root, on the milestone branch.
 
 A repo without branch protection (for example a private repo on GitHub
 Free) has no required status checks. This step checks the names in the
-`required_checks` key on the milestone PR head from before Step 8. The
-Step 8 wait checks them again on the head that the script pushes:
+`required_checks` key on the milestone PR head. The Step 8 wait checks
+them again on the same PR head:
 
 ```bash
 flow-check-required-checks <pr-number>
@@ -528,7 +515,7 @@ The script merges the PR, tags the merge commit, pushes the tag, creates the
 GitHub release, and closes the milestone. In the devkit repo, it moves
 `stable` to the release commit after the tag push (Step 12b of the script).
 It waits for the required checks of `main` and the checks in the
-`required_checks` key on the head that it pushes. `--checks-timeout
+`required_checks` key on the PR head. `--checks-timeout
 <minutes>` sets the time limit of the wait. The default is 30.
 
 The header of `plugins/flow/bin/flow-release-milestone` lists each step

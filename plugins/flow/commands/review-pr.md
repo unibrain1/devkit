@@ -43,7 +43,8 @@ The review reads only committed history (Step 2), and the fingerprint
 - **No output from `git status`, or only the file that the `ledger` key
   names** — go to Step 1. An uncommitted ledger edit is allowed: an earlier
   run of Step 6 may have deferred an item to the ledger.
-- **Other files, on an `issue/`, `bug/`, or `feature/` branch** — run the
+- **Other files, on an `issue/` branch, or a legacy `bug/` or `feature/`
+  branch** — run the
   `commit-commands:commit` skill through the Skill tool. It is the `/commit`
   command. Then run `git status --porcelain` again. If it still prints
   another file, or the skill is not available, stop as below.
