@@ -16,6 +16,8 @@
 #                       STUB_PAGE1 is set. Page 2 is read only with
 #                       --paginate, as real gh does.
 #   STUB_PR_JSON        JSON file for `gh pr view`.
+#   STUB_PR_FILES       JSON file for `gh api repos/*/pulls/*/files`: an
+#                       array of {filename: ...}. Unset: the call fails.
 #   STUB_MAIN_BLOB      The .sha for `gh api repos/*/contents/*?ref=main`.
 #   STUB_HEAD_BLOB      The .sha for the same call with any other ref,
 #                       except $STUB_MERGE_BASE_SHA.
@@ -158,6 +160,14 @@ case "${positional[0]:-}" in
                 else
                     printf '%s\n' "$json"
                 fi
+                exit $?
+                ;;
+            repos/*/pulls/*/files)
+                if [ -z "${STUB_PR_FILES:-}" ]; then
+                    echo "gh: no PR files fixture (stub)" >&2
+                    exit 1
+                fi
+                emit_file "$STUB_PR_FILES"
                 exit $?
                 ;;
             repos/*/compare/*)

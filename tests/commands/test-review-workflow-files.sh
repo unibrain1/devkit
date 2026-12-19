@@ -12,6 +12,8 @@
 #     flow").
 #   - Step 4 of ship-milestone.md reads the PR file list and greps it with
 #     the output of flow-review-workflow-files.
+#   - The Exit 4 file check of Step 4 runs with stubs. It prints its exit
+#     code: 0 for a match, 1 for no match, 2 for a failed step (issue #280).
 #   - Step 4 has a `gh run list --workflow` command that gets the name from
 #     flow-review-workflow-files.
 #   - Step 4 offers `A person reviewed the PR — continue` or `Stop` for the
@@ -143,5 +145,75 @@ else
     pass "ship-issue exit 3: no longer records no CI review and goes on"
 fi
 text_has "ship-issue exit 4: names the person-reviewed label" "$BRANCHES_FILE" 'adds the `person-reviewed` label'
+
+# Issue #280: run the Exit 4 file check of ship-milestone Step 4, not only
+# grep its text. The old `&&` chain printed nothing both for "no match" and
+# for a failed step, so a failed check read as "no review workflow file
+# changed". The block must print its exit code, and a failed step must not
+# give exit 1.
+# shellcheck source=/dev/null
+. "$(dirname "$0")/../lib/gh-stub.sh"
+
+# The bash fence of Step 4 that reads the PR file list.
+FILE_CHECK="$(awk '
+    /^ *```bash$/ { on = 1; block = ""; next }
+    on && /^ *```$/ { on = 0; if (block ~ /pulls\/<pr-number>\/files/) { printf "%s", block; exit } next }
+    on { block = block $0 "\n" }' <<< "$STEP4")"
+if [ -n "$FILE_CHECK" ]; then
+    pass "Step 4: the Exit 4 file check block exists"
+else
+    fail "Step 4: the Exit 4 file check block exists"
+    harness_report
+fi
+printf '%s\n' "${FILE_CHECK//<pr-number>/7}" > "$TMPROOT/file-check.sh"
+
+STUBS="$TMPROOT/stubs"
+gh_stub_install "$STUBS"
+# A fake flow-review-workflow-files. STUB_WF_EXIT set: exit with it and
+# print nothing, as a silent failure does.
+cat > "$STUBS/flow-review-workflow-files" <<'STUB'
+#!/usr/bin/env bash
+[ -n "${STUB_WF_EXIT:-}" ] && exit "$STUB_WF_EXIT"
+printf '%s\n' .github/workflows/claude-code-review.yml .github/workflows/claude-review.yml
+STUB
+chmod +x "$STUBS/flow-review-workflow-files"
+# A grep that fails as on a read error (exit 2), in its own folder so that
+# only the grep-error case puts it first in PATH.
+mkdir -p "$TMPROOT/badgrep"
+printf '#!/usr/bin/env bash\nexit 2\n' > "$TMPROOT/badgrep/grep"
+chmod +x "$TMPROOT/badgrep/grep"
+
+jq -n '[{filename: "README.md"}, {filename: ".github/workflows/claude-code-review.yml"}]' > "$TMPROOT/match.json"
+jq -n '[{filename: "README.md"}]' > "$TMPROOT/nomatch.json"
+
+# file_check <label> <expected stdout> <env assignment>...
+# Runs the extracted block with the stubs and compares its stdout.
+file_check() {
+    local label="$1" want="$2" got
+    shift 2
+    got="$(env PATH="$STUBS:$PATH" REPO=example-org/example-repo "$@" \
+        bash "$TMPROOT/file-check.sh" 2>/dev/null)"
+    if [ "$got" = "$want" ]; then
+        pass "$label"
+    else
+        fail "$label" "want [$want], got [$got]"
+    fi
+}
+
+file_check "file check: a match prints the path and exit 0" \
+    "$(printf '%s\n%s' .github/workflows/claude-code-review.yml 'file check exit: 0')" \
+    STUB_PR_FILES="$TMPROOT/match.json"
+file_check "file check: no match prints exit 1 only" \
+    'file check exit: 1' \
+    STUB_PR_FILES="$TMPROOT/nomatch.json"
+file_check "file check: a silent flow-review-workflow-files failure prints exit 2" \
+    'file check exit: 2' \
+    STUB_PR_FILES="$TMPROOT/match.json" STUB_WF_EXIT=1
+file_check "file check: a gh api failure prints exit 2" \
+    'file check exit: 2' \
+    STUB_PR_FILES="$TMPROOT/match.json" STUB_GH_FAIL=1
+file_check "file check: a grep error prints exit 2" \
+    'file check exit: 2' \
+    PATH="$TMPROOT/badgrep:$STUBS:$PATH" STUB_PR_FILES="$TMPROOT/nomatch.json"
 
 harness_report
