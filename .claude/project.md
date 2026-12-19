@@ -5,3 +5,4 @@
 - plans: `docs/plans`
 - release_notes: `docs/releases/{version}.md`
 - private_paths: `docs/plans`
+- deploy: see docs/install.md
