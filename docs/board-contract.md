@@ -35,8 +35,8 @@ card that has a start date in the future does not count.
 | Live | See [Deploy models](#deploy-models). The board shows Live cards for 7 days |
 
 The paired board change for the To decide row is
-unibrain1/GitHubDashboard#184. Make it in the same milestone as this
-contract change.
+unibrain1/GitHubDashboard#184. Make it in the dashboard milestone that pairs
+with the devkit release of this contract change.
 
 A milestone card shows the number of closed issues, and a badge for each PR
 that waits for the owner's merge. No column holds PRs.
