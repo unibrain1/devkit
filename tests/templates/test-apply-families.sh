@@ -14,6 +14,8 @@
 #   - flow-template --leftover exits 0.
 #   - flow-project-check passes, and flow-project-fact test returns the
 #     sample. "other" has no project.md, because the command writes it.
+#   - deploy_on is the value of the family, and private_paths is
+#     docs/plans (not "other").
 #   - other: .claude/settings.json is the starter templates/settings.json.
 #   - flow-baseline --status shows no missing file.
 #   - ios-app: the allow rule holds the exact test command.
@@ -72,6 +74,12 @@ fi
 # sample <key>: the hostile sample value of a key. It has no backtick,
 # because project.md holds the value between backticks.
 sample() {
+    # flow-project-check refuses a deploy_on value outside merge, image, and
+    # push, so this key gets a real value. HOST is cloudflare-pages: merge.
+    if [ "$1" = deploy_on ]; then
+        printf 'merge'
+        return
+    fi
     printf '%s "q" \\ & | / $HOME '"'z'"'%send' "$1" "$TAB"
 }
 
@@ -263,6 +271,19 @@ for F in $families; do
             fail "$F: flow-project-check passes, and flow-project-fact test returns the sample or the fixed command" \
                 "check exit: $rc [$out]" "fact: [$fact]"
         fi
+        case "$F" in
+            container-ghcr) want=image ;;
+            ios-app) want=push ;;
+            *) want=merge ;;
+        esac
+        got="$("$FLOW_BIN/flow-project-fact" deploy_on 2>&1)"
+        fact="$("$FLOW_BIN/flow-project-fact" private_paths 2>&1)"
+        if [ "$got" = "$want" ] && [ "$fact" = docs/plans ]; then
+            pass "$F: project.md sets deploy_on $want and private_paths docs/plans"
+        else
+            fail "$F: project.md sets deploy_on $want and private_paths docs/plans" \
+                "deploy_on: [$got]" "private_paths: [$fact]"
+        fi
     fi
 
     out="$("$FLOW_BIN/flow-baseline" --status 2>&1)"
@@ -315,6 +336,21 @@ if [ "${APPLY_NO_CONTROLS:-}" != "1" ]; then
         pass "control no-escape: the YAML and JSON round trips fail"
     else
         fail "control no-escape: the YAML and JSON round trips fail" "exit: $rc" \
+            "$(printf '%s\n' "$out" | grep '^FAIL' | head -5)"
+    fi
+
+    BADDEPLOY="$TMPROOT/plugin-baddeploy"
+    cp -R "$CLEAN" "$BADDEPLOY"
+    sed 's/^- deploy_on: `push`$/- deploy_on: `merge`/' "$CLEAN/templates/ios-app/.claude/project.md" \
+        > "$BADDEPLOY/templates/ios-app/.claude/project.md"
+    out="$(run_copy "$BADDEPLOY")"
+    rc=$?
+    if cmp -s "$CLEAN/templates/ios-app/.claude/project.md" "$BADDEPLOY/templates/ios-app/.claude/project.md"; then
+        fail "control bad-deploy-on: the sed changed the template copy"
+    elif [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qF "FAIL: ios-app: project.md sets deploy_on push"; then
+        pass "control bad-deploy-on: an ios-app template with deploy_on merge fails"
+    else
+        fail "control bad-deploy-on: an ios-app template with deploy_on merge fails" "exit: $rc" \
             "$(printf '%s\n' "$out" | grep '^FAIL' | head -5)"
     fi
 fi

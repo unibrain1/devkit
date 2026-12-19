@@ -477,7 +477,9 @@ EOF
     repo="$TMPROOT/pc"
     scratch_git "$repo"
     mkdir -p "$repo/.claude"
-    cp "$WEB_APP/.claude/project.md" "$repo/.claude/project.md" 2>/dev/null
+    # /flow:new-project fills {{deploy_on}} from the host. flow-project-check
+    # refuses the raw placeholder, so the copy gets a host value.
+    sed 's/`{{deploy_on}}`/`push`/' "$WEB_APP/.claude/project.md" > "$repo/.claude/project.md" 2>/dev/null
     got="$(cd "$repo" && "$FLOW_BIN/flow-project-check" 2>&1)"; rc=$?
     if [ "$rc" -eq 0 ]; then
         pass "web-app: flow-project-check passes on project.md"
@@ -485,9 +487,12 @@ EOF
         fail "web-app: flow-project-check passes on project.md" "exit: $rc" "$got"
     fi
     got=""
-    for rel in test test_quick lint verify plans release_notes deploy milestone_setup release_checks; do
+    for rel in test test_quick lint verify plans release_notes deploy deploy_on private_paths milestone_setup release_checks; do
         f="$(cd "$repo" && "$FLOW_BIN/flow-project-fact" "$rel" 2>/dev/null)" && [ -n "$f" ] || got="$got $rel"
     done
+    grep -qF -- '- deploy_on: `{{deploy_on}}`' "$WEB_APP/.claude/project.md" || got="$got deploy_on-not-placeholder"
+    f="$(cd "$repo" && "$FLOW_BIN/flow-project-fact" private_paths 2>/dev/null)"
+    [ "$f" = docs/plans ] || got="$got private_paths=[$f]"
     if [ -z "$got" ]; then
         pass "web-app: project.md has each needed key"
     else
