@@ -65,7 +65,7 @@ After that, the app does not open. Run it from Xcode again.
 - Do not push with `--no-verify`. The pre-push hook runs the tests.
 - Do not push to `main` directly. Use a PR.
 
-<!-- flow:begin rev 4 -->
+<!-- flow:begin rev 5 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each

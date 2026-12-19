@@ -44,7 +44,7 @@ agree.
 - Do not change the production database by hand.
 - Do not push to `main` directly. Use a PR.
 
-<!-- flow:begin rev 4 -->
+<!-- flow:begin rev 5 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each

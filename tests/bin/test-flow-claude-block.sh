@@ -85,6 +85,11 @@ else
 fi
 status_is "after replace -> current" 0 "current"
 
+# A repo that missed one release has the revision just before the current one.
+PREV=$((REV - 1))
+printf '<!-- flow:begin rev %s -->\nprevious block text\n<!-- flow:end -->\n' "$PREV" > CLAUDE.md
+status_is "block at the previous rev -> old" 1 "old (rev ${PREV}, current rev ${REV})"
+
 printf '<!-- flow:begin rev 1 -->\nno end\n' > CLAUDE.md
 "$SCRIPT" --status >/dev/null 2>&1
 assert_rc=$?
@@ -126,6 +131,25 @@ if [ "$REV" -ge 2 ] && grep -qE '^Commit messages: ' "$TEMPLATE" && grep -qF 'Ne
     pass "the template has the commit message rule, at rev 2 or later"
 else
     fail "the template has the commit message rule, at rev 2 or later" "rev: [$REV]"
+fi
+
+# --status compares only the revision, so a body change with no rev bump
+# reaches no installed repo (#284). The pin ties the body to its revision.
+# When the body changes, bump the rev on line 1 of the template, then set
+# both values below. Never change the hash without a rev bump.
+PINNED_REV=5
+PINNED_BODY_HASH=7402e7872af9f4066add8fc17175f3e2ecc8781f
+BODY_HASH="$(tail -n +2 "$TEMPLATE" | git hash-object --stdin)"
+if [ "$REV" -eq "$PINNED_REV" ] && [ "$BODY_HASH" = "$PINNED_BODY_HASH" ]; then
+    pass "the template body matches the pinned hash for its rev"
+elif [ "$REV" -le "$PINNED_REV" ]; then
+    fail "the template body matches the pinned hash for its rev" \
+        "the template body changed at rev ${REV}: bump the rev on line 1, then update PINNED_REV and PINNED_BODY_HASH" \
+        "body hash: ${BODY_HASH}"
+else
+    fail "the template body matches the pinned hash for its rev" \
+        "the template is at rev ${REV}, the pin is at rev ${PINNED_REV}: update PINNED_REV and PINNED_BODY_HASH" \
+        "body hash: ${BODY_HASH}"
 fi
 
 # devkit follows its own rule: its CLAUDE.md block must match the template.
