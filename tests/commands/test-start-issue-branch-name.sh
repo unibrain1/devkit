@@ -1,19 +1,20 @@
 #!/bin/bash
 #
-# Tests the branch naming rule in plugins/flow/commands/start-issue.md,
-# Step 3 item 4. The board finds Doing by the `issue/` prefix
-# (docs/board-contract.md), so every issue branch must be
-# `issue/ISSUE_NUMBER-short-description`, whatever the labels. Issue #275:
-# a `bug` issue got `bug/` and an `enhancement` issue got `feature/`, and the
-# board did not show them as Doing.
+# Tests the **Branch naming** rule in Step 3 of
+# plugins/flow/commands/start-issue.md. The board finds Doing by the `issue/`
+# prefix (docs/board-contract.md), so every issue branch must be
+# `issue/ISSUE_NUMBER-short-description`, whatever the labels. A label must
+# not change the prefix, because the board does not find a `bug/` or
+# `feature/` branch.
 #
 # The test takes the rule block from the command text. The block must name
-# `issue/ISSUE_NUMBER-short-description`, and must not mention a label by
-# name. A rule that names no label gives the same prefix to a `bug` issue
-# and an `enhancement` issue.
+# `issue/ISSUE_NUMBER-short-description`, and must not name the labels `bug`,
+# `enhancement`, `feature` or `tech-debt`. A rule that names no label gives
+# the same prefix to a `bug` issue and an `enhancement` issue.
 #
-# START_ISSUE, BOARD_CONTRACT and INTERRUPTS point the test at copies of the
-# files.
+# START_ISSUE, BOARD_CONTRACT and INTERRUPTS name the files to test. They
+# default to the files of this repo. A caller can set them to other files, for
+# example a copy that has the old text.
 #
 # Usage: bash tests/commands/test-start-issue-branch-name.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
@@ -39,10 +40,12 @@ if [ -z "$RULE" ]; then
 fi
 
 # check_label <label>: the rule does not branch on this label, so an issue
-# with it gets the one issue/ name.
+# with it gets the one issue/ name. The block is checked without the
+# sentence that forbids `bug/` and `feature/`, which holds those two words.
 check_label() {
     local label="$1" bad
-    bad="$(printf '%s\n' "$RULE" | grep -F -- "\`$label\`" || true)"
+    bad="$(printf '%s\n' "$RULE" | sed -e 's/`bug\/`//g' -e 's/`feature\/`//g' \
+        | grep -iwF -- "$label" || true)"
     if [ -z "$bad" ] && printf '%s\n' "$RULE" | grep -qF -- '`issue/ISSUE_NUMBER-short-description`'; then
         pass "a \`$label\` issue gets issue/ISSUE_NUMBER-short-description"
     else
@@ -54,6 +57,7 @@ check_label() {
 check_label bug
 check_label enhancement
 check_label feature
+check_label tech-debt
 
 # The rule gives no bug/ or feature/ branch name template.
 if printf '%s\n' "$RULE" | grep -qE -- '(bug|feature)/(ISSUE_NUMBER|NNN|<)'; then
@@ -63,22 +67,30 @@ else
     pass "the rule gives no bug/ or feature/ branch name template"
 fi
 
-# The rule says that the labels do not change the prefix.
+# The rule says that the labels do not change the prefix, also in hotfix mode.
 if printf '%s\n' "$RULE" | grep -qF -- 'whatever the labels'; then
     pass "the rule applies whatever the labels"
 else
     fail "the rule applies whatever the labels" "no 'whatever the labels' text in the rule"
 fi
 
+if printf '%s\n' "$RULE" | grep -qF -- 'applies in hotfix mode'; then
+    pass "the rule applies in hotfix mode"
+else
+    fail "the rule applies in hotfix mode" "no 'applies in hotfix mode' text in the rule"
+fi
+
 # The board contract states the same rule.
 if grep -qF -- '- The issue branch name starts with `issue/`.' "$BOARD_CONTRACT" \
-    && grep -qF -- '`start-issue` names every issue branch `issue/NNN-slug`' "$BOARD_CONTRACT"; then
+    && grep -qF -- '`start-issue` names every issue branch `issue/NNN-slug`' "$BOARD_CONTRACT" \
+    && grep -qF -- 'A legacy `bug/` or `feature/` branch does not show as Doing.' "$BOARD_CONTRACT"; then
     pass "board-contract.md states the issue/ rule for start-issue"
 else
     fail "board-contract.md states the issue/ rule for start-issue" "rule text not found in $BOARD_CONTRACT"
 fi
 
-# The hotfix rule uses the same name.
+# The hotfix rule uses the same name. The old wording said "milestone-mode
+# prefixes". It must not return.
 if grep -qF -- 'The branch name is `issue/NNN-slug`, as in milestone mode.' "$INTERRUPTS" \
     && ! grep -qF -- 'milestone-mode prefixes' "$INTERRUPTS"; then
     pass "interrupts.md: a hotfix branch is issue/NNN-slug"
