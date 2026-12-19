@@ -110,7 +110,7 @@
 # Exit codes:
 #   0 = all steps completed (or --dry-run printed the plan)
 #   1 = a check stopped the run before the failing step changed anything
-#       (bad args, deploy remote, closed PR, no release notes file with
+#       (bad args, closed PR, no release notes file with
 #       text in the head commit of the milestone branch, stray local
 #       commits on main, flow-repo failed, the
 #       branch protection or rules of main cannot be read, a bad
