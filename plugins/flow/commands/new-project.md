@@ -193,8 +193,10 @@ For `ios-app`, read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/new-projec
      name), `site_description` (the description), and `package_name` (the
      name in lowercase, with no spaces).
    - `web-app`: `--host <host>`, `app_name`, `app_description`, `test`,
-     `test_quick`, `typecheck`, `lint`, `verify`, `milestone_setup`, and
-     `release_checks`. Do not give `test_quick` if fast tests is `No`.
+     `test_quick`, `typecheck`, `lint`, `verify`, `milestone_setup`,
+     `release_checks`, and `deploy_on`. Give `deploy_on=merge` for the
+     host `cloudflare-pages` and `deploy_on=push` for the host `a2-tag`.
+     Do not give `test_quick` if fast tests is `No`.
      Do not give `typecheck` if type check is `No`. Step 8 removes those
      placeholders.
    - `container-ghcr`: `app_name`, `app_description`, `test`,
