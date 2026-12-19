@@ -160,6 +160,8 @@ bad_resume() {
     need "$text" 'select(.isCrossRepository | not)' "Step 1 can use a PR from a fork"
     need "$text" 'stop unless it is `main` or matches `^milestone/[A-Za-z0-9._-]+$`' "Step 1 takes a base branch that is not safe in a shell"
     need "$text" '--state all' "Step 1 does not list PRs of every state"
+    need "$text" '(issue|bug|feature)/<issue-number>-' "Step 1 PR filter does not accept the legacy branch names"
+    need "$text" 'The legacy names `bug/<number>-*`' "Step 1 does not name bug/ and feature/ as legacy"
     for row in '| No PR | Step 2 |' 'The script in Step 3 reuses the PR |' \
         '| Open PR, nothing to push | Step 4 |' '| Merged PR | Step 8.' \
         '| Closed PR that did not merge, and no open PR | Stop.'; do
@@ -184,7 +186,7 @@ bad_review_commit() {
     local text
     text=$(section "$1" '## Step 0.5:')
     need "$text" '`commit-commands:commit` skill through the Skill tool' "Step 0.5 does not run the commit skill"
-    need "$text" 'on an `issue/`, `bug/`, or `feature/` branch' "Step 0.5 does not limit the branch"
+    need "$text" 'on an `issue/` branch, or a legacy `bug/` or `feature/`' "Step 0.5 does not limit the branch"
     need "$text" 'Then run `git status --porcelain` again.' "Step 0.5 does not check the status again"
     need "$text" 'on any other branch** — stop' "Step 0.5 does not stop on another branch"
 }

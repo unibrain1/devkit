@@ -166,8 +166,8 @@ add the issue to the open milestone. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow
 #### Defer
 
 Defer receives only defects (Step 3b). Prefix `CONCISE_TITLE` with `bug:`.
-Add the `bug` label. `/flow:start-issue` uses it to choose the `bug/`
-branch prefix and to add the Bug Escape Analysis to the plan.
+Add the `bug` label. `/flow:start-issue` uses it to add the Bug Escape
+Analysis to the plan.
 
 ```bash
 gh issue create \

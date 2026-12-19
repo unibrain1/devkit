@@ -36,8 +36,9 @@ instructions.
 
 1. Set `<issue-number>`. If `$ARGUMENTS` is a number, use it. Otherwise take
    it from the branch name that `git branch --show-current` prints. The
-   branch must match `issue/<number>-*`, `bug/<number>-*`, or
-   `feature/<number>-*`. If it does not, ask the user as plain text for the
+   branch must match `issue/<number>-*`, the name that `/flow:start-issue`
+   gives every new branch. The legacy names `bug/<number>-*` and
+   `feature/<number>-*` also match. If the branch matches none, ask the user as plain text for the
    issue number. Do not use `$ARGUMENTS` after this step.
 2. List the PRs of this issue. `gh pr list` returns 30 PRs by default, so
    `--limit` is needed:
