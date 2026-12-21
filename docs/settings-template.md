@@ -3,6 +3,7 @@
 A plugin cannot ship a permission allowlist. So each project copies
 `templates/settings.json` to `.claude/settings.json` one time, when it
 migrates. After that, the project owns its copy (design section 5).
+`/flow:setup` later adds each missing allow entry to that copy.
 
 ## What the template holds
 
@@ -23,12 +24,17 @@ before each run:
 - `flow-labels --create`
 - `flow-baseline --apply` (writes the baseline files). The template allows
   `flow-baseline --status`, which only reads.
+- `flow-settings --apply` (writes `.claude/settings.json`). The template
+  allows `flow-settings --status`, which only reads.
 - `flow-repo-settings --apply-security`, `--apply-checks`, and
   `--set-secret` (they write repo settings and the repo secret). The
   template allows `flow-repo-settings --status`, which only reads.
 
 `tests/templates/test-settings-template.sh` fails if one of them goes into
 the allowlist, or if the allowlist names a script that does not exist.
+
+The template has no `flow-*` wildcard. A wildcard would also allow each
+write script with no prompt.
 
 The template allows `flow-run-key`. It runs the command of the `test`,
 `test_quick`, or `lint` key from the checked-in `.claude/project.md`. It
@@ -43,6 +49,34 @@ The template allows `flow-plugins --status`, not all of `flow-plugins`.
 `--status` is its only mode today. `/flow:setup` and `/flow:new-project`
 start it with `--status`. The narrow rule makes Claude ask before a mode
 that a later version adds.
+
+## Update an existing file
+
+A new version of the template can have more allow entries. The script reads
+the `other` family copy, `plugins/flow/templates/other/.claude/settings.json`.
+A test keeps it the same as `templates/settings.json`. `/flow:setup` runs
+`flow-settings --status`. It prints one `missing` line for each allow
+entry of the template that the project file does not hold. After the user
+approves, `/flow:setup` runs `flow-settings --apply`. The script adds the
+missing entries to the end of `permissions.allow`. It keeps all other keys
+and the order of the entries.
+
+An entry in `permissions.ask` or `permissions.deny` counts as present. A
+rule counts as present only when the text is the same. A broader rule of the
+project, such as `Bash(flow-*)`, does not count, so the script still adds the
+narrow entry. This does no harm.
+
+An old project file has no `Bash(flow-settings --status:*)` entry yet. So
+Claude asks once before the first `flow-settings --status`. After
+`--apply`, the entry is present.
+
+The script does not:
+
+- add or change `permissions.deny` entries
+- change a key other than `permissions.allow`
+- remove an entry that the template no longer has
+- add the extra entries of a family template
+- keep a custom indent, because it writes the file with a 2-space indent
 
 ## After you copy it
 

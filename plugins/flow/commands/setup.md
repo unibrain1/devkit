@@ -1,5 +1,5 @@
 ---
-description: Set up this repo for the flow commands. Creates .claude/project.md, adds or updates the flow block in CLAUDE.md, creates the missing labels, adds the missing baseline files, installs the pre-commit hook, adds .claude/settings.json, installs or updates the enabled plugins, and sets the repo secret and the repo settings.
+description: Set up this repo for the flow commands. Creates .claude/project.md, adds or updates the flow block in CLAUDE.md, creates the missing labels, adds the missing baseline files, installs the pre-commit hook, adds or updates .claude/settings.json, installs or updates the enabled plugins, and sets the repo secret and the repo settings.
 argument-hint: "[--check]"
 ---
 
@@ -77,7 +77,13 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
      normal result. Show each line with its fix.
    - Exit 2, or any other exit code: an error. Show its stderr. Record
      the machine check as failed.
-8. Check if `.claude/settings.json` exists. Keep the result.
+8. Check if `.claude/settings.json` exists. Keep the result. If it
+   exists, run `flow-settings --status`. Keep each `missing` line.
+   - Exit 0: no allow entry is missing.
+   - Exit 1: one or more `missing` lines. This is a normal result.
+   - Exit 2, or any other exit code: an error. Show its stderr. Record
+     the settings file as failed.
+   With `--check`, the report shows each `missing` line (see below).
 9. Run `git rev-parse --git-path hooks/pre-commit`. Check if that file
    exists and holds the word `pre-commit`. If it does, the hook is
    installed. Keep the result.
@@ -98,6 +104,7 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
 
 If `$ARGUMENTS` has `--check`, report the results of items 1 to 11 and
 stop. A `missing` or `stale` line marks the plugins result as `failed`.
+Show each `flow-settings` `missing` line under the settings file result.
 
 ## Step 3: Create `.claude/project.md`
 
@@ -185,9 +192,13 @@ Do this step only if Step 2 found that the hook is not installed.
 
 ## Step 6c: Add `.claude/settings.json`
 
-Do this step only if Step 2 found no `.claude/settings.json`. The file
-holds the commands that flow runs with no prompt. It has no marketplace
+The file holds the commands that flow runs with no prompt. It has no marketplace
 entry and no `enabledPlugins`: the plugins install at user level (Step 7).
+
+If Step 2 recorded the settings file as failed, skip this step. Report it
+as failed, with the stderr.
+
+If Step 2 found no `.claude/settings.json`:
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/templates/other/.claude/settings.json`.
    Show its full content.
@@ -196,6 +207,19 @@ entry and no `enabledPlugins`: the plugins install at user level (Step 7).
 3. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the
    user approves, copy the file to `.claude/settings.json`. Make the
    `.claude` folder first if it does not exist. If not, skip this step.
+
+If Step 2 found the file and one or more `missing` lines:
+
+1. Show each `missing` line. Tell the user that `flow-settings --apply`
+   adds these allow entries to the end of `permissions.allow`. It keeps
+   all other keys and the order of the entries.
+2. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the
+   user approves, run `flow-settings --apply`. If not, skip this step.
+3. If `flow-settings --apply` exits with any code other than 0, show its
+   stderr. Report the settings file as failed. If it exits with 0, report
+   the count from its stdout.
+
+If Step 2 found the file and no `missing` line, skip this step.
 
 ## Step 7: Install or update the plugins, and report conflicts
 
@@ -313,7 +337,8 @@ Print a short report:
   each `stale-running` line with its fix, and each `conflict` line with
   its fix.
 - Machine check: no problem, or each line with its fix.
-- `.claude/settings.json`: added, already present, or skipped.
+- `.claude/settings.json`: added, entries added (with the count), already
+  current, failed (with the error), or skipped.
 - Pre-commit hook: installed, already installed, or skipped (with the
   reason).
 - Repo secret: set, already present, or skipped (with the reason).

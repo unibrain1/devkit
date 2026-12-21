@@ -104,7 +104,8 @@ name_check() {
 for name in 'flow-machine-check' 'flow-repo-settings --status' \
     '--apply-security' '--apply-checks' '--set-secret' 'pre-commit install' \
     'templates/other/.claude/settings.json' \
-    'and no `enabledPlugins`: the plugins install at user level'; do
+    'and no `enabledPlugins`: the plugins install at user level' \
+    'flow-settings --status' 'flow-settings --apply'; do
     name_check "$name" "$name"
 done
 
@@ -135,6 +136,9 @@ security_approval() {
 checks_approval() {
     approved_before "$1" "$S7B" 'Ask for approval of the list' 'run `flow-repo-settings --apply-checks'
 }
+settings_merge_approval() {
+    approved_before "$1" "$S6C" 'Show each `missing` line' 'run `flow-settings --apply`'
+}
 private_approval() {
     approved_before "$1" "$S7B" 'show the new line for `.claude/project.md`' 'edit `.claude/project.md`'
 }
@@ -142,6 +146,8 @@ private_approval() {
 run_check "pre-commit install has an AskUserQuestion approval before the run" hook_approval \
     '/^## Step 6b/,/^## Step 6c/s/AskUserQuestion/the chat/'
 run_check "the settings.json copy has an AskUserQuestion approval before the write" settings_approval \
+    '/^## Step 6c/,/^## Step 7:/s/AskUserQuestion/the chat/'
+run_check "flow-settings --apply has an AskUserQuestion approval before the run" settings_merge_approval \
     '/^## Step 6c/,/^## Step 7:/s/AskUserQuestion/the chat/'
 run_check "--set-secret has an AskUserQuestion approval before the run" secret_approval \
     '/^2\. If Step 2 found `secret missing`/,/^3\. Run `flow-repo --visibility`/s/AskUserQuestion/the chat/'

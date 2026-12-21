@@ -1,9 +1,11 @@
 #!/bin/bash
 #
 # Tests for templates/settings.json: the starter settings that each project
-# copies one time (design section 5). The allowlist must name only flow
-# scripts that exist and that change nothing, so a rename or a new write
-# script cannot slip into every project.
+# copies once (design section 5). /flow:setup later adds the missing allow
+# entries with flow-settings, which writes the file, so it is a write script
+# (WRITE_SCRIPTS below) and only its --status mode is allowed. The allowlist
+# must name only flow scripts that exist and that change nothing, so a rename
+# or a new write script cannot slip into every project.
 #
 # Usage: bash tests/templates/test-settings-template.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
@@ -27,11 +29,11 @@ fi
 
 # Scripts that push, merge, write files, or start workflows. A person must
 # approve each run, so they never go in the starter allowlist.
-WRITE_SCRIPTS="flow-baseline flow-claude-block flow-commit-push-pr flow-release-hotfix flow-release-milestone flow-repo-settings flow-template flow-verify-ci-review"
+WRITE_SCRIPTS="flow-baseline flow-claude-block flow-commit-push-pr flow-release-hotfix flow-release-milestone flow-repo-settings flow-settings flow-template flow-verify-ci-review"
 
 # A write script that has a read mode can have one rule for that mode
 # only. The rule ends in ":*" after the mode, so the write mode stays out.
-READ_MODE_RULES=("Bash(flow-baseline --status:*)" "Bash(flow-labels --missing:*)" "Bash(flow-repo-settings --status:*)")
+READ_MODE_RULES=("Bash(flow-baseline --status:*)" "Bash(flow-labels --missing:*)" "Bash(flow-repo-settings --status:*)" "Bash(flow-settings --status:*)")
 
 # write_rules <allow-rule>...: print each rule that lets a write script run.
 write_rules() {
@@ -48,14 +50,28 @@ write_rules() {
     done
 }
 
-missing=""
+# missing_scripts <allow-rule>...: print each flow script name that a rule
+# names and that is not in plugins/flow/bin. A wildcard rule such as
+# Bash(flow-*) names no script, so it counts as missing.
+missing_scripts() {
+    local rule name
+    for rule in "$@"; do
+        case "$rule" in
+            "Bash(flow-"*) ;;
+            *) continue ;;
+        esac
+        name="$(printf '%s' "$rule" | sed -nE 's/^Bash\((flow-[a-z-]+).*/\1/p')"
+        if [ -z "$name" ] || [ ! -x "$BIN/$name" ]; then
+            printf ' %s' "${name:-$rule}"
+        fi
+    done
+}
+
 allow_rules=()
 while IFS= read -r rule; do
     allow_rules+=("$rule")
-    name="$(printf '%s' "$rule" | sed -nE 's/^Bash\((flow-[a-z-]+).*/\1/p')"
-    [ -z "$name" ] && continue
-    [ -x "$BIN/$name" ] || missing="$missing $name"
 done < <(jq -r '.permissions.allow[]' "$TEMPLATE")
+missing="$(missing_scripts "${allow_rules[@]}")"
 writes="$(write_rules "${allow_rules[@]}")"
 
 if [ -z "$missing" ]; then
@@ -75,11 +91,22 @@ fi
 for bad in "Bash(flow-baseline --apply:*)" "Bash(flow-baseline:*)" "Bash(flow-baseline --status --apply:*)" \
     "Bash(flow-labels --create:*)" "Bash(flow-labels:*)" "Bash(flow-claude-block:*)" \
     "Bash(flow-template:*)" "Bash(flow-template --apply:*)" \
-    "Bash(flow-repo-settings:*)" "Bash(flow-repo-settings --set-secret:*)" "Bash(flow-repo-settings --apply-checks:*)"; do
+    "Bash(flow-repo-settings:*)" "Bash(flow-repo-settings --set-secret:*)" "Bash(flow-repo-settings --apply-checks:*)" \
+    "Bash(flow-settings --apply:*)" "Bash(flow-settings:*)"; do
     if [ -n "$(write_rules "Bash(flow-repo:*)" "$bad")" ]; then
         pass "control: the check finds $bad"
     else
         fail "control: the check finds $bad"
+    fi
+done
+
+# Negative control: a wildcard rule would allow every write script, so the
+# existence check must reject it.
+for bad in "Bash(flow-*)" "Bash(flow-*:*)"; do
+    if [ -n "$(missing_scripts "Bash(flow-repo:*)" "$bad")" ]; then
+        pass "control: the existence check rejects $bad"
+    else
+        fail "control: the existence check rejects $bad"
     fi
 done
 
@@ -233,5 +260,43 @@ for edit in '.permissions.allow += ["Bash(flow-plugins:*)"]' \
     fi
 done
 rm -f "$CONTROL"
+
+# A family template starts from the "other" template. A family allowlist must
+# hold each allow rule of "other", or a new project misses a new rule that
+# /flow:setup adds later to an old project.
+OTHER_ALLOW="$(jq -c '.permissions.allow' "$OTHER")"
+for f in "${SETTINGS_FILES[@]}"; do
+    rel="${f#"$REAL_REPO"/}"
+    lost="$(jq -r --argjson o "$OTHER_ALLOW" '$o - .permissions.allow | .[]' "$f")"
+    if [ -z "$lost" ]; then
+        pass "$rel holds each allow rule of the other template"
+    else
+        fail "$rel holds each allow rule of the other template" "missing: $lost"
+    fi
+done
+CONTROL="$(mktemp)"
+jq '.permissions.allow -= ["Bash(flow-repo:*)"]' "$OTHER" > "$CONTROL"
+if [ -n "$(jq -r --argjson o "$OTHER_ALLOW" '$o - .permissions.allow | .[]' "$CONTROL")" ]; then
+    pass "control: a family copy without one rule fails the check"
+else
+    fail "control: a family copy without one rule fails the check"
+fi
+rm -f "$CONTROL"
+
+# The doc says how the merge works and why the template has no wildcard.
+# doc_has <file> <text>: true when the file holds the text on one line.
+doc_has() { grep -qF -- "$2" "$1"; }
+for text in '## Update an existing file' 'flow-settings --apply' 'The template has no `flow-*` wildcard.'; do
+    if doc_has "$DOC" "$text"; then
+        pass "docs/settings-template.md has: $text"
+    else
+        fail "docs/settings-template.md has: $text"
+    fi
+done
+if doc_has /dev/null 'flow-settings --apply'; then
+    fail "control: an empty doc fails the check"
+else
+    pass "control: an empty doc fails the check"
+fi
 
 harness_report
