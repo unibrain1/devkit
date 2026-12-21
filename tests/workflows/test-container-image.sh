@@ -7,14 +7,15 @@
 #   - expr: the Tags run: text holds no ${{ }} expression
 #   - events: the real Tags run: block runs for each event case with
 #     GITHUB_OUTPUT set to a scratch file. A pull request gives push=false,
-#     no tags, and the revision label only. A push to main gives exactly
+#     no tags, and the source and revision labels only. A push to main gives exactly
 #     edge and sha-<7>. A vX.Y.Z tag gives exactly X.Y.Z, X.Y, and latest. A
 #     vX.Y.Z-rc.N tag gives exactly X.Y.Z-rc.N. Each push also gets the
-#     version label (edge, X.Y.Z, or X.Y.Z-rc.N) and the revision label with
-#     the full SHA. The image name is lowercase, and an image input wins over
-#     the repo name.
-#   - rejects: each other event, ref, SHA, or image exits 1 with an error,
-#     and the step writes nothing to GITHUB_OUTPUT
+#     version label (edge, X.Y.Z, or X.Y.Z-rc.N). Each build gets the
+#     revision label with the full SHA and the source label with the repo
+#     URL. The image name is lowercase, and an image input wins over the
+#     repo name. The source label keeps the repo name and its case.
+#   - rejects: each other event, ref, SHA, image, or repository exits 1
+#     with an error, and the step writes nothing to GITHUB_OUTPUT
 #   - structure: workflow_call, inputs and defaults, jobs hadolint and build,
 #     build needs hadolint, packages: write on build only, and the login and
 #     build-push steps read the Tags outputs. build-push reads the
@@ -135,7 +136,7 @@ SHA2="fedcba9876543210fedcba9876543210fedcba98"
 # <version>
 # <tags> is one tag on each line, in any order. <version> is the wanted
 # version label. Empty means no version label. The revision label must be
-# the full <sha>.
+# the full <sha>. The source label must be https://github.com/<repository>.
 expect_ok() {
     local want
     run_case "$SCRIPT" "$2" "$3" "$4" "$5" "$6"
@@ -146,7 +147,8 @@ expect_ok() {
     want="$(printf '%s' "$8" | LC_ALL=C sort)"
     [ "$TAGS" = "$want" ] || { echo "case $1: tags are [$(echo "$TAGS" | tr '\n' ' ')], wanted [$(echo "$want" | tr '\n' ' ')]"; return 1; }
     printf '%s\n' "$RAW" | grep -q '^labels<<LABELS_EOF$' || { echo "case $1: no labels key"; return 1; }
-    want="org.opencontainers.image.revision=$4"
+    want="org.opencontainers.image.revision=$4
+org.opencontainers.image.source=https://github.com/$6"
     if [ -n "$9" ]; then
         want="$want
 org.opencontainers.image.version=$9"
@@ -235,6 +237,12 @@ check_rejects() {
     expect_reject "image with a tag" push refs/heads/main "$SHA1" ghcr.io/a/b:1 "$repo" || return 1
     expect_reject "image with a newline" push refs/heads/main "$SHA1" $'ghcr.io/a/b\nx' "$repo" || return 1
     expect_reject "image with a space" pull_request refs/pull/7/merge "$SHA1" "ghcr.io/a b" "$repo" || return 1
+    # With an image input, the image name check never sees REPOSITORY.
+    # These cases pass an image input, so they test the repository check
+    # alone.
+    expect_reject "repository with a newline" pull_request refs/pull/7/merge "$SHA1" ghcr.io/a/b $'unibrain1/monitoring\nx' || return 1
+    expect_reject "repository with no owner" push refs/heads/main "$SHA1" ghcr.io/a/b monitoring || return 1
+    expect_reject "empty repository" push refs/heads/main "$SHA1" ghcr.io/a/b "" || return 1
     return 0
 }
 
@@ -316,7 +324,8 @@ check_doc() {
     done
     printf '%s\n' "$sec" | grep -qE '^\| `build-args` \| string \| `""` \|' \
         || { echo "build-args input row missing"; return 1; }
-    for row in org.opencontainers.image.version org.opencontainers.image.revision; do
+    for row in org.opencontainers.image.version org.opencontainers.image.revision \
+        org.opencontainers.image.source; do
         printf '%s\n' "$sec" | grep -qF "\`$row\`" || { echo "label name missing: $row"; return 1; }
     done
     printf '%s\n' "$sec" | grep -qF 'The host must pull `latest` or a version tag' \
@@ -339,7 +348,7 @@ run_real() {
 run_real "tags step: one Tags step with id tags and run: text" check_tags_step "$CONTAINER_IMAGE_YML"
 run_real "expr: no expression in the Tags run: text" check_no_expr "$CONTAINER_IMAGE_YML"
 run_real "events: PR, main, vX.Y.Z, and vX.Y.Z-rc.N give the exact push flag, tags, and labels" check_events "$CONTAINER_IMAGE_YML"
-run_real "rejects: each other event, ref, SHA, or image exits 1 with no output" check_rejects "$CONTAINER_IMAGE_YML"
+run_real "rejects: each other event, ref, SHA, image, or repository exits 1 with no output" check_rejects "$CONTAINER_IMAGE_YML"
 run_real "structure: trigger, inputs, jobs, permissions, Tags outputs, build-args" check_structure "$CONTAINER_IMAGE_YML"
 run_real "pins: each uses: is a 40-hex SHA with a version comment" check_pins "$CONTAINER_IMAGE_YML"
 run_real "doc: build-args row, tag table, labels, host pull-tag rule, Monitoring example, caller example" check_doc "$CI_DOC"
@@ -412,7 +421,15 @@ mutate "main version label is main" check_events "case main: labels are" "$Y" \
 mutate "version label gets a v" check_events "case main: labels are" "$Y" \
     'org.opencontainers.image.version=$version"' 'org.opencontainers.image.version=v$version"'
 mutate "revision label short SHA" check_events "labels are" "$Y" \
-    'labels="org.opencontainers.image.revision=$SHA"' 'labels="org.opencontainers.image.revision=${SHA:0:7}"'
+    '"org.opencontainers.image.revision=$SHA"' '"org.opencontainers.image.revision=${SHA:0:7}"'
+mutate "source label dropped" check_events "case pull request: labels are" "$Y" \
+    'labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"' 'labels=""'
+mutate "source label from the image" check_events "labels are" "$Y" \
+    'labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"' 'labels="org.opencontainers.image.source=https://github.com/${image#ghcr.io/}"'
+mutate "source label lowercase" check_events "case uppercase owner: labels are" "$Y" \
+    'labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"' 'labels="org.opencontainers.image.source=https://github.com/${REPOSITORY,,}"'
+mutate "repository not checked" check_rejects "reject case repository with a newline" "$Y" \
+    '[[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]' '[[ -n "$REPOSITORY" || -z "$REPOSITORY" ]]'
 mutate "PR gets a version label" check_events "case pull request: labels are" "$Y" \
     '            push=false
             tags=""' '            push=false
@@ -511,6 +528,8 @@ mutate "doc drops the build-args row" check_doc "build-args input row missing" "
     '| `build-args` | string |' '| `args` | string |'
 mutate "doc drops the version label" check_doc "label name missing: org.opencontainers.image.version" "$D" \
     '`org.opencontainers.image.version`' '`version`'
+mutate "doc drops the source label" check_doc "label name missing: org.opencontainers.image.source" "$D" \
+    '`org.opencontainers.image.source`' '`source`'
 mutate "doc caller group per ref" check_doc "concurrency group is not shared" "$D" \
     "\${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}" '${{ github.ref }}'
 # check_doc reads only the section. Without its heading, the rows in the

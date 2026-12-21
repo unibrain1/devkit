@@ -241,8 +241,9 @@ Dockerfile with hadolint and builds the image. A PR only builds the image.
 A push to `main` pushes the tags `edge` and `sha-<7 hex>`. A tag `vX.Y.Z`
 pushes `X.Y.Z`, `X.Y`, and `latest`. A pre-release tag `vX.Y.Z-rc.N`
 pushes `X.Y.Z-rc.N` only. Each pushed image gets the OCI labels
-`org.opencontainers.image.version` and `org.opencontainers.image.revision`.
-A PR build gets the revision label only.
+`org.opencontainers.image.version`, `org.opencontainers.image.revision`,
+and `org.opencontainers.image.source`. A PR build gets the revision and
+source labels only.
 The optional `build-args` input gives build args to the build. The host
 pulls `latest` or a version tag, never `edge`, a `sha-` tag, or `main`.
 
