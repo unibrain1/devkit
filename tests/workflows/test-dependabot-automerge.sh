@@ -156,8 +156,16 @@ case "$all" in
         base64 < "$T/pm.md" | fold -w 40
         exit 0 ;;
     "pr checks"*"--required"*)
+        # $T/req holds the JSON of gh. Run the --jq text of the call on it,
+        # as gh does, so that a wrong join shows.
         [ -f "$T/req" ] || exit 1
-        cat "$T/req"
+        filter=""
+        while [ "$#" -gt 0 ]; do
+            [ "$1" = "--jq" ] && { filter="$2"; break; }
+            shift
+        done
+        [ -n "$filter" ] || exit 1
+        jq -r "$filter" < "$T/req" || { echo "stub: jq failed on: $filter" >&2; exit 1; }
         exit 0 ;;
     "pr checks"*"--json name,bucket"*)
         [ -n "${FAIL_JSON:-}" ] && { echo "gh: simulated failure" >&2; exit 1; }
@@ -175,7 +183,7 @@ exit 3
 EXTRA
 chmod +x "$TMPROOT/extra"
 
-# merge_case <name> <project.md text|-> <required names|-> <checks json 1> [checks json 2 ...]
+# merge_case <project.md text|-> <branch protection JSON|-> <checks json 1> [checks json 2 ...]
 # Sets MERGE_RC and prints nothing. The stub log is in $TMPROOT/gh.log.
 MERGE_RC=0
 merge_case() {
@@ -201,6 +209,8 @@ not_merged() { [ "$MERGE_RC" -eq 0 ] && ! merged; }
 
 PASS_ALL='[{"name":"lint","bucket":"pass"},{"name":"secrets-scan / trufflehog","bucket":"pass"},{"name":"other","bucket":"fail"}]'
 PM_LINE='- required_checks: `lint, secrets-scan / trufflehog`'
+COMMA_REQ='[{"name":"Build, Java lint & API tests"},{"name":"JS, HTML, CSS & Markdown"}]'
+COMMA_PASS='[{"name":"Build, Java lint & API tests","bucket":"pass"},{"name":"JS, HTML, CSS & Markdown","bucket":"pass"}]'
 
 # check_merge <yml>
 check_merge() {
@@ -250,11 +260,21 @@ check_merge() {
     FAIL_JSON=1 TIMEOUT_MINUTES=0 merge_case "$PM_LINE" - "$PASS_ALL" || return 1
     time_limit_hit || { echo "gh pr checks fails: wanted exit 1 and no merge, got exit $MERGE_RC"; return 1; }
     # No project.md: use the names of the branch protection.
-    merge_case - 'lint,secrets-scan / trufflehog' "$PASS_ALL" || return 1
+    merge_case - '[{"name":"lint"},{"name":"secrets-scan / trufflehog"}]' "$PASS_ALL" || return 1
     merged_ok || { echo "branch protection names: no merge"; return 1; }
     # A project.md with no required_checks key: use the branch protection.
-    merge_case '- test: `x`' 'lint' '[{"name":"lint","bucket":"pass"}]' || return 1
+    merge_case '- test: `x`' '[{"name":"lint"}]' '[{"name":"lint","bucket":"pass"}]' || return 1
     merged || { echo "no key, protection names: no merge"; return 1; }
+    # A branch protection name can hold a comma (mock-brevo#108). It stays
+    # one name.
+    merge_case - "$COMMA_REQ" "$COMMA_PASS" || return 1
+    merged_ok || { echo "protection names with a comma: no merge (rc $MERGE_RC): $(cat "$TMPROOT/wait.log")"; return 1; }
+    merge_case - "$COMMA_REQ" '[{"name":"Build, Java lint & API tests","bucket":"pass"},{"name":"JS, HTML, CSS & Markdown","bucket":"fail"}]' || return 1
+    not_merged || { echo "protection names with a comma, one failed: merged or exit $MERGE_RC"; return 1; }
+    # A broken filter also gives no merge. The log must show that the job saw
+    # both names and stopped at the failed check.
+    grep -q "JS, HTML, CSS & Markdown' did not pass" "$TMPROOT/wait.log" \
+        || { echo "protection names with a comma, one failed: no 'did not pass' notice: $(cat "$TMPROOT/wait.log")"; return 1; }
     # No name from either source: no merge, exit 0.
     merge_case - - "$PASS_ALL" || return 1
     not_merged || { echo "no names: merged or exit $MERGE_RC"; return 1; }
@@ -293,7 +313,7 @@ check_doc() {
     section="$(awk '/^## `dependabot-automerge.yml`/ { on = 1; next } on && /^## / { exit } on' "$1")"
     [ -n "$section" ] || { echo "no section for dependabot-automerge.yml"; return 1; }
     local term
-    for term in exclude required_checks 'starts no other workflow' 'upstream-sync' 'unibrain1/devkit' 'dependabot-merge.yml'; do
+    for term in exclude required_checks comma 'starts no other workflow' 'upstream-sync' 'unibrain1/devkit' 'dependabot-merge.yml'; do
         printf '%s\n' "$section" | grep -q -- "$term" || { echo "doc section does not name: $term"; return 1; }
     done
     return 0
@@ -395,6 +415,10 @@ mutate_sed "merge with no names" check_merge "no names: merged" \
     -e 's/^          if \[ "\${#required_names\[@\]}" -eq 0 \]; then$/          if false; then/'
 mutate_sed "no time limit" check_merge "time limit" \
     -e 's/if \[ "\$SECONDS" -ge "\$deadline" \]; then/if false; then/'
+# A comma join makes one long name of the list, so the first protection case
+# fails. The old comma split fails the comma case: see issue #307.
+mutate_sed "comma join of protection names" check_merge "branch protection names: no merge" \
+    -e 's/join("\\n")/join(",")/'
 
 # Devkit caller control: the caller sets a short exclude list of its own.
 { cat "$DEVKIT_CALLER"; printf '    with:\n      exclude: "unibrain1/devkit*"\n'; } > "$BROKEN"

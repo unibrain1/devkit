@@ -1130,8 +1130,12 @@ the `exclude` input.
 The job takes the required check names from the `required_checks` key of
 `.claude/project.md` on the base branch. A PR cannot change its own gate.
 With no key, the names come from the branch protection (`gh pr checks
---required`). With no name from either source, nothing merges. The job
-polls `gh pr checks` every 30 seconds:
+--required`). With no name from either source, nothing merges. A name from
+the branch protection can hold a comma, for example
+`Build, Java lint & API tests`. A name in the `required_checks` key cannot,
+because the key is a list separated by commas (see
+[project-md.md](project-md.md)). The job polls `gh pr checks` every 30
+seconds:
 
 - All names pass: `gh pr merge --squash --match-head-commit <head SHA>`. A
   push after the wait stops the merge.
