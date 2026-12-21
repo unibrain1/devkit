@@ -28,7 +28,7 @@ card that has a start date in the future does not count.
 
 | Column | Code and Ops card is in this column when |
 | --- | --- |
-| To decide | One card for each repo that has open `triage` issues with no milestone. The card shows the number of these issues, the number that are 14 days old or less, and the age of the oldest issue. It links to the GitHub issues page for these issues |
+| To decide | One card for each repo that has open `triage` issues with no milestone. The card shows the number of these issues, the number that are 14 days old or less, and the age of the oldest issue. It links to the GitHub issues page for these issues. The card also shows the count of open issues with no milestone. This count includes issues with and without the `triage` label |
 | Next | An open milestone has no `issue/` branch and no closed issue. At most one Next milestone for each repo |
 | Doing | An open milestone has an `issue/` branch or a closed issue. Also an open hotfix or task issue with a branch |
 | Ready, not live | See [Deploy models](#deploy-models). `merge` repos skip this column |
