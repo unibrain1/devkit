@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+#
+# Compares the allow list of .claude/settings.json in the repo with the
+# allow list of the flow "other" template, and adds the missing entries.
+# /flow:setup runs it so a repo gets each new allow entry of the template
+# without a hand edit.
+#
+# A rule is a match only when the strings are the same. A template rule counts
+# as present when it is in permissions.allow, permissions.ask, or
+# permissions.deny of the repo file. A project that moved a rule to ask or
+# deny keeps that choice. Each other key, and the order of the entries that
+# exist, stay the same. The script refuses a symbolic link at the file or at
+# the .claude folder. It checks again just before it writes.
+#
+# Usage: flow-settings --status | --apply
+#   --status  Print "missing <rule>" for each template allow rule that is in
+#             none of the three lists. The order is the template order.
+#   --apply   Add each missing rule at the end of permissions.allow, and make
+#             permissions and allow when they are absent. The script checks
+#             all input before it writes. With no missing rule, it does not
+#             write, and the file stays byte for byte the same. Otherwise it
+#             writes with jq (2-space indent) through a temp file in the
+#             .claude folder, then moves the temp file over the file.
+#
+# Exit codes:
+#   0  --status: no rule is missing. --apply: done.
+#   1  --status: one or more rules are missing.
+#   2  Usage error, jq is not installed, not in a git repo, the template is
+#      missing or is not valid JSON or has no allow array of strings, the repo
+#      file is missing or is not valid JSON, permissions is not an object,
+#      allow, ask, or deny is not an array, or the path has a symbolic link.
+#   3  --apply: the write failed after the checks. The file is not changed.
+
+set -euo pipefail
+
+prog="$(basename "$0")"
+
+usage() {
+    echo "Usage: ${prog} --status | --apply" >&2
+    exit 2
+}
+
+[ "$#" -eq 1 ] || usage
+mode="$1"
+case "$mode" in
+    --status|--apply) ;;
+    *) usage ;;
+esac
+
+if ! command -v jq >/dev/null 2>&1; then
+    echo "${prog}: jq is not installed." >&2
+    exit 2
+fi
+
+if ! top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+    echo "${prog}: not in a git repository." >&2
+    exit 2
+fi
+
+# The command path can hold a symbolic link to this script. Resolve each
+# link, so the script finds the template folder next to the real script.
+# "readlink -f" is a GNU flag that old macOS lacks, so the loop resolves one
+# link at a time.
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+    src_dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    case "$src" in
+        /*) ;;
+        *) src="${src_dir}/${src}" ;;
+    esac
+done
+plugin_root="$(cd -P "$(dirname "$src")/.." && pwd)"
+template="${plugin_root}/templates/other/.claude/settings.json"
+
+dir="${top}/.claude"
+target="${dir}/settings.json"
+
+if [ ! -f "$template" ]; then
+    echo "${prog}: template ${template} is missing." >&2
+    exit 2
+fi
+if ! jq -e '.permissions.allow | type == "array" and all(.[]; type == "string")' \
+    "$template" >/dev/null 2>&1; then
+    echo "${prog}: template ${template} is not valid JSON with a permissions.allow array of strings." >&2
+    exit 2
+fi
+
+# A link at .claude or at the file could point outside the repo.
+check_link() {
+    if [ -L "$dir" ] || [ -L "$target" ]; then
+        echo "${prog}: ${target}: the path has a symbolic link. The script does not follow it." >&2
+        exit 2
+    fi
+}
+check_link
+
+if [ ! -f "$target" ]; then
+    echo "${prog}: ${target} does not exist. Copy the template instead." >&2
+    exit 2
+fi
+# The file must hold one JSON object. permissions must be an object or absent.
+# allow, ask, and deny must be arrays or absent. The slurp makes a file with
+# two documents fail here, with exit 2, and not later in the compare.
+if ! jq -e -s '
+    length == 1 and (.[0]
+    | type == "object"
+      and ((.permissions | type) as $p | $p == "null" or $p == "object")
+      and ([(.permissions // {}) | (.allow, .ask, .deny) | type]
+           | all(. == "null" or . == "array")))
+' "$target" >/dev/null 2>&1; then
+    echo "${prog}: ${target} is not valid JSON, or permissions is not an object, or allow, ask, or deny is not an array." >&2
+    exit 2
+fi
+
+# The template rules once each, in template order, that are in none of the
+# three lists. The "// []" default is for a file with no such list.
+# shellcheck disable=SC2016 # $have, $tpl, $r are jq variables
+missing_filter='
+    ((.permissions // {}) | [(.allow // [])[], (.ask // [])[], (.deny // [])[]]) as $have
+    | $tpl[0].permissions.allow
+    | reduce .[] as $r ([]; if any(.[]; . == $r) then . else . + [$r] end)
+    | map(. as $r | select(any($have[]; . == $r) | not))
+'
+if ! missing="$(jq -c --slurpfile tpl "$template" "$missing_filter" "$target" 2>/dev/null)"; then
+    echo "${prog}: cannot compare ${target} with ${template}." >&2
+    exit 2
+fi
+count="$(printf '%s' "$missing" | jq 'length')"
+
+if [ "$mode" = "--status" ]; then
+    printf '%s' "$missing" | jq -r '.[] | "missing " + .'
+    [ "$count" -eq 0 ] || exit 1
+    exit 0
+fi
+
+if [ "$count" -eq 0 ]; then
+    exit 0
+fi
+
+tmp=""
+trap 'if [ -n "$tmp" ]; then rm -f "$tmp"; fi' EXIT
+
+write_failed() {
+    echo "${prog}: could not write ${target}. The file is not changed." >&2
+    exit 3
+}
+
+# A link could appear after the checks above. Check again before the write.
+check_link
+tmp="$(mktemp "${dir}/.settings.XXXXXX")" || write_failed
+# cp -p gives the temp file the mode of the file. The jq output then fills it.
+cp -p "$target" "$tmp" || write_failed
+jq --indent 2 --argjson add "$missing" \
+    '.permissions.allow = ((.permissions.allow // []) + $add)' \
+    "$target" > "$tmp" || write_failed
+mv "$tmp" "$target" || write_failed
+tmp=""
+echo "${prog}: added ${count} rule(s) to ${target}."
