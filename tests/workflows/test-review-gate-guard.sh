@@ -179,10 +179,10 @@ if [ "$steps_ok" = 1 ]; then
         fi
 
         if printf '%s\n' "$mtext" | grep -qx '        id: match' \
-            && printf '%s\n' "$mtext" | grep -qx '        if: always()'; then
-            pass "$job: match step has id: match and if: always()"
+            && printf '%s\n' "$mtext" | grep -qxE "        if: always\\(\\)( && env\\.LOOKUP_ONLY != 'true')?"; then
+            pass "$job: match step has id: match and if: always() (with or without the #269 lookup guard)"
         else
-            fail "$job: match step has id: match and if: always()"
+            fail "$job: match step has id: match and if: always() (with or without the #269 lookup guard)"
         fi
 
         if printf '%s\n' "$mtext" | grep -q 'continue-on-error'; then

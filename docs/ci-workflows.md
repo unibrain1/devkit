@@ -80,8 +80,8 @@ A Claude Code review on a pull request, and on demand from a comment.
 
 | Job ID | Runs for |
 | --- | --- |
-| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. |
-| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. |
+| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. An unrelated label runs the job, and the job copies the last result (see the label row below). |
+| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. Each other label runs the job, and the job copies the last result (see the label row below). |
 | `comment-deep-review` | A `@claude deep-review` comment from the repo owner (OWNER), an org member (MEMBER), or a collaborator (COLLABORATOR). |
 
 ### Skipped reviews and limits
@@ -97,8 +97,26 @@ what to do:
 | `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
 | A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
 | A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
-| A label event | `pr-to-milestone-review`, `milestone-review` | The job runs only for the `person-reviewed` label, and for `deep-review` on a milestone PR. Another label is skipped. |
+| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. Another label (an unrelated label) runs only the steps before the model review (the stop steps and `Check extra_allowed_tools`) and `Check the last review` (issue #269). That step copies the result of the newest completed, non-skipped run of the job on the head: the check passes only when that run passed. No model review starts. With no such run, the check fails. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
 | A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
+
+An unrelated label must not skip the job. Each label event makes a new check
+run of each job on the head, and the check rollup shows only the newest run
+of a name. A skipped run would hide a failed run, and GitHub counts the skip
+as a pass. `Check the last review` reads the check runs, so the two jobs and
+each caller job need `checks: read`. A caller that does not grant it fails at
+startup. Add it to the caller job when you move the pin to v1.10.0 or later.
+A failed or cancelled lookup run is a completed run too, so the next
+unrelated label copies its result. To end a copied failure, re-run the last
+run that did a review, or push a new commit.
+
+On a Dependabot PR, `pr-to-milestone-review` skips an unrelated label. A
+person can push to a Dependabot PR and get a failed review. A later
+unrelated label is skipped, so it can hide that failure. This risk is
+accepted.
+
+`comment-deep-review` runs only on `issue_comment`. Its check runs go to the
+default branch, not to the PR head, so a label does not change its result.
 
 `flow-verify-ci-review` exit 3 means the `[skip-review]` or `[WIP]` title. The check
 fails for that PR, so `/flow:ship-issue` and `/flow:ship-milestone` stop.
@@ -165,6 +183,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: read
+      checks: read
       id-token: write
     uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:

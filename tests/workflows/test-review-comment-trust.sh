@@ -87,7 +87,10 @@ read_filter() {
 #     the first command of run: is "set -euo pipefail", and a command runs
 #     jq with "$TRUSTED_COMMENTS_JQ" into comments.jsonl. No command has
 #     "||", "set +", or "exit 0". The step has no if: and no
-#     continue-on-error.
+#     continue-on-error. One if: is allowed: exactly
+#     "if: env.LOOKUP_ONLY != 'true'" (issue #269). It skips the step on a
+#     label that is not a review label, and it keeps the implicit success(),
+#     so the step never runs after a failed step.
 #   - The Claude step does not read comments.jsonl and pr.json, or lacks a
 #     role rule of the trust text. The rebuttal-weight sentence must follow
 #     the `person` rule, and no copy of it may come before that rule.
@@ -95,7 +98,8 @@ read_filter() {
 #     this group", or it has "gh pr view", "gh pr list", "gh api", or
 #     "--comments" anywhere.
 #   - The Claude step has an if: or continue-on-error, so the model could
-#     run after the fetch step fails.
+#     run after the fetch step fails. The lookup guard of the fetch step is
+#     allowed here too, with the same text.
 #   - The Claude step has a with: key other than claude_code_oauth_token,
 #     allowed_bots, claude_args, and prompt. test-review-allowed-bots.sh
 #     checks the allowed_bots value. Or a claude_args line is not one of
@@ -131,11 +135,16 @@ check_file() {
         function deny_flat(text, what) {
             if (index(flat, text)) print file ":" c " Claude step has " what
         }
+        # unguard: the text without the one allowed if: line (issue #269).
+        function unguard(t) {
+            sub(/\n        if: env\.LOOKUP_ONLY != \x27true\x27\n/, "\n", t)
+            return t
+        }
         function close_fetch() {
             if (!f) return
             if (!fjq) print file ":" f " fetch step does not run TRUSTED_COMMENTS_JQ into comments.jsonl"
             else if (ffirst != "set -euo pipefail") print file ":" f " the first command of the fetch step is not set -euo pipefail"
-            else if (fseg ~ /\n        ["\x27]?if["\x27]? *:/) print file ":" f " fetch step has an if:"
+            else if (unguard(fseg) ~ /\n        ["\x27]?if["\x27]? *:/) print file ":" f " fetch step has an if:"
             else if (index(fseg, "continue-on-error")) print file ":" f " fetch step has continue-on-error"
             else if (index(fcode, "||")) print file ":" f " fetch step has || in a command"
             else if (index(fcode, "set +")) print file ":" f " fetch step has set + in a command"
@@ -167,7 +176,7 @@ check_file() {
             need("only source of PR comments", "the only-source rule")
             deny("gh pr view"); deny("gh pr list"); deny("gh api"); deny("--comments")
             # The step text starts at "      - ", so an if: above uses: counts.
-            if (sseg ~ /\n        ["\x27]?if["\x27]? *:/) print file ":" c " Claude step has an if:"
+            if (unguard(sseg) ~ /\n        ["\x27]?if["\x27]? *:/) print file ":" c " Claude step has an if:"
             if (sseg ~ /\n        ["\x27]?continue-on-error["\x27]? *:/) print file ":" c " Claude step has continue-on-error"
             if (ntools != 1) print file ":" c " Claude step has " ntools + 0 " --allowedTools lines, not 1"
             if (tools != want) print file ":" c " --allowedTools is not the allowed list: " tools
@@ -276,6 +285,8 @@ emit_job() {
     if [ "$2" != no-fetch ]; then
         echo '      - name: Fetch PR context'
         [ "$2" = fetch-if ] && echo '        if: false'
+        case "$2" in fetch-guard|guard) echo "        if: env.LOOKUP_ONLY != 'true'" ;; esac
+        [ "$2" = fetch-guard-or ] && echo "        if: env.LOOKUP_ONLY != 'true' || always()"
         [ "$2" = fetch-continue ] && echo '        continue-on-error: true'
         if [ "$2" = step-env ]; then
             echo '        env:'
@@ -306,6 +317,8 @@ emit_job() {
     esac
     echo '      - name: Run Claude'
     [ "$2" = claude-if ] && echo '        if: always()'
+    case "$2" in claude-guard|guard) echo "        if: env.LOOKUP_ONLY != 'true'" ;; esac
+    [ "$2" = claude-guard-always ] && echo "        if: always() && env.LOOKUP_ONLY != 'true'"
     echo '        uses: anthropics/claude-code-action@0000000000000000000000000000000000000000'
     [ "$2" = claude-continue ] && echo '        continue-on-error: true'
     echo '        with:'
@@ -384,6 +397,13 @@ fixture() {
 fixture "$TMPROOT/good.yml" good
 expect "a fixture with 2 correct jobs passes" "$TMPROOT/good.yml" pass
 
+# The lookup guard of issue #269 is the one allowed if: on the fetch and
+# Claude steps.
+for variant in fetch-guard claude-guard guard; do
+    fixture "$TMPROOT/$variant.yml" "$variant"
+    expect "a fixture with a $variant job passes" "$TMPROOT/$variant.yml" pass
+done
+
 # Next scenarios: each fixture breaks the second job in one way. The first
 # job is correct, and its fetch step must not count for the second.
 for variant in no-fetch commented-fetch fetch-if fetch-continue fetch-or-true \
@@ -393,7 +413,7 @@ for variant in no-fetch commented-fetch fetch-if fetch-continue fetch-or-true \
     model-plus schema-plus claude-if claude-continue bare-read bare-grep bare-glob \
     no-add-dir add-dir-wrong no-role-person no-earlier-review no-safe-guard \
     old-bot-weight weight-before-list trusted-comment no-perm-mode \
-    perm-mode-auto; do
+    perm-mode-auto fetch-guard-or claude-guard-always; do
     fixture "$TMPROOT/$variant.yml" "$variant"
     expect "a fixture with a $variant job fails" "$TMPROOT/$variant.yml" fail
 done
