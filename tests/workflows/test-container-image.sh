@@ -424,12 +424,14 @@ mutate "revision label short SHA" check_events "labels are" "$Y" \
     '"org.opencontainers.image.revision=$SHA"' '"org.opencontainers.image.revision=${SHA:0:7}"'
 mutate "source label dropped" check_events "case pull request: labels are" "$Y" \
     'labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"' 'labels=""'
-mutate "source label from the image" check_events "labels are" "$Y" \
-    'labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"' 'labels="org.opencontainers.image.source=https://github.com/${image#ghcr.io/}"'
+mutate "source label from the image" check_events "case image input: labels are" "$Y" \
+    'labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"' 'labels="org.opencontainers.image.source=https://github.com/${IMAGE:+${IMAGE#ghcr.io/}}${IMAGE:-$REPOSITORY}"'
 mutate "source label lowercase" check_events "case uppercase owner: labels are" "$Y" \
     'labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"' 'labels="org.opencontainers.image.source=https://github.com/${REPOSITORY,,}"'
 mutate "repository not checked" check_rejects "reject case repository with a newline" "$Y" \
     '[[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]' '[[ -n "$REPOSITORY" || -z "$REPOSITORY" ]]'
+mutate "repository check accepts no repo part" check_rejects "reject case repository with no owner" "$Y" \
+    '[[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]' '[[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]*/?[A-Za-z0-9_.-]*$ ]]'
 mutate "PR gets a version label" check_events "case pull request: labels are" "$Y" \
     '            push=false
             tags=""' '            push=false
