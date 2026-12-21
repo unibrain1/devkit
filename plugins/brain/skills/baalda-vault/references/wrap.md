@@ -49,7 +49,7 @@ These calls are outside the budget. Do them only when they apply: a
 `search_notes` for a prompt or a hub with no known docId, one retry after a
 refused write, the append after an adopted create (step 5.4), the end of an
 activity (step 8), the calls for an answered or dropped open question (step
-7.2: the Archive search, create, and write, and the Inbox delete), a lesson
+7.2: the Archive search, create, index edit, and write, and the Inbox delete), a lesson
 (step 9), and an Inbox note (step 10).
 
 ## Steps
