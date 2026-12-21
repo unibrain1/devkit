@@ -23,13 +23,16 @@ tidy keeps the notes small enough to read.
    Use the command `tidy`.
 1. Read the root `AGENTS.md` and `Archive/AGENTS.md`.
 2. **Open questions.** In `Inbox/Open questions.md`:
-   1. Move each checked line whose answer date is more than 14 days old to
-      `Archive/Open questions answered <YYYY>.md`, under the same heading.
-      Create the note if it does not exist, and add it to
-      `Archive/AGENTS.md`.
+   1. Move each checked line at once to
+      `Archive/Open questions answered <YYYY>.md`, under the heading of its
+      project. A wrap moves its own lines, so this step moves the lines that
+      you checked by hand. `<YYYY>` is the year of the answer. A line with
+      no project heading goes under `## Life`. Create the note if it does
+      not exist, and add it to `Archive/AGENTS.md`.
    2. Make a list of the open lines that are more than 30 days old. Ask
       the user for each line: keep, answer, or drop. Move a dropped line to the
-      archive note with `Dropped <date>`.
+      archive note, checked, with `Dropped <date>`, under the heading of its
+      project.
 3. **Work in progress.** In `Projects/In progress.md`:
    1. Make a list of the rows whose Updated date is more than 7 days old.
       Ask the user which to set to `waiting` or `paused`, and which ended.

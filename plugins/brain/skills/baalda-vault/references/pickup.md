@@ -42,8 +42,9 @@ when you can run shell commands. Skip it in the desktop and phone apps.
    `## [[<Hub>]] <activity>` in place of a line. Read the daily notes from
    the row's Updated date to today, newest first, or search for
    `[[<Hub>]]`. Read the newest line or section for the activity.
-6. Read `Inbox/Open questions.md`. List the open lines that link to the hub
-   or to the resume prompt.
+6. Read `Inbox/Open questions.md`. Read the whole `## <Hub>` section. The
+   section name is the hub name. Find the 2 oldest open lines, by the
+   `(asked <date>)` text.
 7. If the row's Updated date is more than 7 days old, tell the user. Offer to
    set the State to `waiting`. If the user says yes, get the vault lock
    (`references/lock.md`, command `pickup`), edit the row, update the
@@ -57,9 +58,15 @@ when you can run shell commands. Skip it in the desktop and phone apps.
    3. Compare the result with the Stage and Next step of the row. Tell the user
       each difference.
 9. Give the user a brief of seven lines or fewer: the activity, the stage, the
-   next step, each difference from step 8, the open questions from step 6,
-   the first question of the resume prompt, and one line that names each
-   other due row from step 1.
+   next step, each difference from step 8, the number of open lines in the
+   hub section from step 6, the first question of the resume prompt, and
+   one line that names each other due row from step 1.
+   After the brief, ask about the 2 oldest open lines from step 6 in one
+   question: answer, keep, or drop. In Claude Code, ask with
+   AskUserQuestion. In the apps, ask in one message. Ask no more about open
+   lines. The rest
+   of the section waits for the weekly tidy. Wrap step 7.2 moves an
+   answered or dropped line (`references/wrap.md`).
 10. If the row is scheduled, say "scheduled for <date>". Ask the user
     whether to start before that date, and wait for the answer. If the
     user says no, stop.
