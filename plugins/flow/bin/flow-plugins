@@ -16,11 +16,17 @@
 # Usage: flow-plugins --status [--running <plugin-root>]
 #   --status   Print one line for each plugin in the fixed list (flow@devkit,
 #              asd-ste100@devkit):
-#                ok <plugin@mkt> <sha12>
+#                ok <plugin@mkt> <sha12> [<release>]
 #                missing <plugin@mkt>  fix: claude plugin install <plugin@mkt> --scope user
 #                stale <plugin@mkt> <installed12> <expected12>  fix: claude plugin uninstall <plugin@mkt> --scope user && claude plugin install <plugin@mkt> --scope user
 #                unknown <plugin@mkt>
 #              Only a user-scope install counts.
+#              <release> is only on an "ok" line, and only when it is known:
+#                - A relative source (flow): the highest vX.Y.Z tag at the
+#                  commit of the marketplace checkout. Other tags do not
+#                  count. No such tag gives no <release>.
+#                - Another source (asd-ste100): the version in the install
+#                  record, when it is not the hash itself.
 #              "unknown" has three causes:
 #                - The devkit marketplace is not unibrain1/devkit on the
 #                  `stable` ref at user level, or this repo sets its own
@@ -129,11 +135,16 @@ is_hex12() {
 # substitution, which hides the error exit of its caller.
 
 # set_expected <plugin> <mkt>: set EXPECTED to the 12-character expected
-# version, or to "" when the marketplace gives none. Set NOT_LISTED to 1 when
-# the marketplace.json of the checkout does not list the plugin, else to "".
+# version, or to "" when the marketplace gives none. Set EXPECTED_RELEASE to
+# the vX.Y.Z tag of that version for a relative source, else to "". Set
+# EXPECTED_RELATIVE to 1 for a relative source, else to "". Set
+# NOT_LISTED to 1 when the marketplace.json of the checkout does not list the
+# plugin, else to "".
 set_expected() {
-    local plugin="$1" mkt="$2" loc mjson row kind value sha=""
+    local plugin="$1" mkt="$2" loc mjson row kind value sha="" tags tag
     EXPECTED=""
+    EXPECTED_RELEASE=""
+    EXPECTED_RELATIVE=""
     NOT_LISTED=""
     [ -f "$known" ] || return 0
     loc="$(read_json "$known" --arg m "$mkt" '.[$m].installLocation // empty')"
@@ -161,11 +172,23 @@ set_expected() {
             # error: "unknown" would hide a stale plugin.
             case "$value" in
                 ./*)
+                    EXPECTED_RELATIVE=1
                     [ -e "${loc}/.git" ] || return 0
                     if ! sha="$(git -C "$loc" rev-parse HEAD 2>/dev/null)"; then
                         echo "${prog}: cannot read the git commit of the marketplace checkout ${loc}." >&2
                         exit 2
                     fi
+                    # The release is only a label for the report, so a tag
+                    # list that git cannot give leaves the hash alone.
+                    tags="$(git -C "$loc" tag --points-at HEAD --sort=-v:refname --list 'v*' 2>/dev/null)" || tags=""
+                    while IFS= read -r tag; do
+                        if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                            EXPECTED_RELEASE="$tag"
+                            break
+                        fi
+                    done <<EOF
+$tags
+EOF
                     ;;
             esac
             ;;
@@ -301,7 +324,13 @@ for key in $PLUGIN_KEYS; do
     elif [ -z "$EXPECTED" ]; then
         echo "unknown ${key}"
     elif install_is_expected; then
-        echo "ok ${key} ${EXPECTED}"
+        # An upstream plugin has no devkit tag. Its install record holds the
+        # upstream version, which is a hash when the plugin has none.
+        release="$EXPECTED_RELEASE"
+        if [ -z "$EXPECTED_RELATIVE" ] && ! is_hex12 "$INST_VERSION"; then
+            release="$INST_VERSION"
+        fi
+        echo "ok ${key} ${EXPECTED}${release:+ ${release}}"
     else
         echo "stale ${key} ${INST_VERSION} ${EXPECTED}  fix: $(plugin_fix_cmd stale "$key")"
         found=1
