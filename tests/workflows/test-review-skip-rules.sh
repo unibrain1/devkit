@@ -5,11 +5,10 @@
 # pass must not skip in the job if:.
 #   - pr-to-milestone-review: a [skip-review] or [WIP] title fails in the
 #     first step, "Stop a skipped review". Dependabot stays skipped in the
-#     job if:. A label event runs the job only for person-reviewed.
+#     job if:. test-review-label-lookup.sh tests a label event (#269).
 #   - milestone-review: a [skip-review] or [WIP] title, a draft, and a push
 #     (synchronize) fail in "Stop a skipped review". The job if: has no
-#     draft or title rule. A label event runs the job only for deep-review
-#     and person-reviewed.
+#     draft or title rule. test-review-label-lookup.sh tests a label event.
 #   - Each review job and the claude job in claude.yml has timeout-minutes.
 #     Each review job has a concurrency group for the job and the PR. Only a
 #     push cancels a running review.
@@ -134,13 +133,11 @@ lacks_text "pr-to-milestone-review: the if: has no [skip-review] rule" "[skip-re
 lacks_text "pr-to-milestone-review: the if: has no [WIP] rule" "[WIP]" "$PRIF"
 has_text "pr-to-milestone-review: the if: still skips Dependabot" "github.actor != 'dependabot[bot]'" "$PRIF"
 has_text "pr-to-milestone-review: a label event runs the job for person-reviewed" "github.event.label.name == 'person-reviewed'" "$PRIF"
-has_text "pr-to-milestone-review: another label event is skipped" "github.event.action != 'labeled'" "$PRIF"
+has_text "pr-to-milestone-review: the if: has a label clause" "github.event.action != 'labeled'" "$PRIF"
 
 lacks_text "milestone-review: the if: has no draft rule" "draft" "$MSIF"
 lacks_text "milestone-review: the if: has no [skip-review] rule" "[skip-review]" "$MSIF"
 has_text "milestone-review: a push runs the job" "github.event.action == 'synchronize'" "$MSIF"
-has_text "milestone-review: the deep-review label runs the job" "github.event.label.name == 'deep-review'" "$MSIF"
-has_text "milestone-review: the person-reviewed label runs the job" "github.event.label.name == 'person-reviewed'" "$MSIF"
 has_text "milestone-review: opened runs the job" "github.event.action == 'opened'" "$MSIF"
 has_text "milestone-review: ready_for_review runs the job" "github.event.action == 'ready_for_review'" "$MSIF"
 

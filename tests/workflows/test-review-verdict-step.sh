@@ -46,6 +46,9 @@ fi
 # shellcheck disable=SC2016 # literal workflow text
 WANT_NAME='Verdict sha=${{ steps.head.outputs.sha }} blocking=${{ steps.post.outputs.blocking }} important=${{ steps.post.outputs.important }}'
 WANT_IF="always() && steps.post.outputs.verdict == 'ok'"
+# The same condition with the lookup guard of issue #269. It skips the step
+# on a label that is not a review label.
+WANT_IF_GUARD="$WANT_IF && env.LOOKUP_ONLY != 'true'"
 # shellcheck disable=SC2016 # literal workflow text
 WANT_RUN_ID='${{ github.run_id }}'
 # shellcheck disable=SC2016 # literal workflow text
@@ -117,7 +120,7 @@ for job in pr-to-milestone-review milestone-review comment-deep-review; do
     # --- The Verdict step follows Post review ------------------------------
     name="$(step_field "$job" "Post review" next.name)"
     cond="$(step_field "$job" "Post review" next.if)"
-    if [ "$name" = "\"$WANT_NAME\"" ] && [ "$cond" = "\"$WANT_IF\"" ]; then
+    if [ "$name" = "\"$WANT_NAME\"" ] && { [ "$cond" = "\"$WANT_IF\"" ] || [ "$cond" = "\"$WANT_IF_GUARD\"" ]; }; then
         pass "$job: the Verdict step follows Post review and runs only on a posted verdict"
     else
         fail "$job: the Verdict step follows Post review and runs only on a posted verdict" \
