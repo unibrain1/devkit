@@ -1007,13 +1007,19 @@ each other tag, for example `v1.2.3-rc1`, `v1.2.3-beta.1`, `v1.2`,
 `main`, on a `workflow_dispatch` run, on a commit SHA that is not 40 hex
 characters, and on a ref with a line break. The job then pushes no image.
 
-Each pushed image gets two OCI labels. A pull request build gets the
-revision label only:
+Each pushed image gets three OCI labels. A pull request build gets the
+source and revision labels only:
 
 | Label | Pull request | `main` | `vX.Y.Z` | `vX.Y.Z-rc.N` |
 | --- | --- | --- | --- | --- |
 | `org.opencontainers.image.version` | None | `edge` | `X.Y.Z` | `X.Y.Z-rc.N` |
 | `org.opencontainers.image.revision` | The full SHA | The full SHA | The full SHA | The full SHA |
+| `org.opencontainers.image.source` | The repo URL | The repo URL | The repo URL | The repo URL |
+
+The repo URL is `https://github.com/<owner>/<repo>`, from the caller repo,
+not from the `image` input. Repo Pulse uses it to match a running container
+to its repo. The step stops the job when the repo name is not
+`<owner>/<repo>`.
 
 The version label has no `v`, so it is the same text as the image tag. On
 a pull request, the SHA is the SHA of the merge commit.

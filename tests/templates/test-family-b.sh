@@ -599,7 +599,8 @@ $rel
     got="$(awk '/^## Family B: container images$/{p=1; next} p && /^### /{exit} p{print}' "$FAMILIES_DOC" 2>/dev/null | tr '\n' ' ')"
     rel=""
     for f in '`vX.Y.Z-rc.N`' '`X.Y.Z-rc.N` only' '`org.opencontainers.image.version`' \
-        '`org.opencontainers.image.revision`' '`build-args`'; do
+        '`org.opencontainers.image.revision`' '`org.opencontainers.image.source`' \
+        '`build-args`'; do
         printf '%s' "$got" | grep -qF -- "$f" || rel="$rel [$f]"
     done
     if [ -n "$got" ] && [ -z "$rel" ]; then
@@ -782,7 +783,7 @@ if [ "${FAMILY_B_NO_CONTROLS:-}" != "1" ]; then
     control families-no-rc "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
         'sub "$D" "s/pushes \`X\.Y\.Z-rc\.N\` only\. Each pushed/pushes it. Each pushed/"'
     control families-no-labels "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
-        'sub "$D" "s/^\`org\.opencontainers\.image\.version\` and /the version label and /"'
+        'sub "$D" "s/^\`org\.opencontainers\.image\.version\`, /the version label, /"'
     control families-no-build-args "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
         'sub "$D" "s/^The optional \`build-args\` input/The optional input/"'
     control caller-no-build-args-comment "container-ghcr: the with: comment shows build-args" \
