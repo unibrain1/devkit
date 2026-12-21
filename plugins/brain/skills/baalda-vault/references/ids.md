@@ -26,7 +26,9 @@ The IDs give no access without the vault owner's Baalda sign-in.
 
 | Hub | Path | docId |
 |---|---|---|
+| Burgess | `Projects/Client Sites/Burgess.md` | `c733aea5-20c7-4c6f-a00b-10226d80bbbd` |
 | Client Sites | `Projects/Client Sites/Client Sites.md` | `d166132d-2fca-4f6d-a41d-e00e61ef7454` |
+| Columbia Cascade | `Projects/Client Sites/Columbia Cascade.md` | `d8e8191d-bfa1-40b8-8114-45470849e852` |
 | Coontz Film | `Projects/Coontz Film/Coontz Film.md` | `4c15d846-9529-4785-820b-121a360282bf` |
 | Devkit | `Projects/Devkit/Devkit.md` | `176de3a6-ad06-4d3a-ad7d-d915e352c43b` |
 | DryFire Timer | `Projects/DryFire Timer/DryFire Timer.md` | `50e2519a-ccfc-4396-a51e-a427e47cf518` |
