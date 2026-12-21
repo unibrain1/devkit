@@ -46,7 +46,10 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
    - Exit 2, or any other exit code: an error. Show its stderr. Record the
      baseline as failed. Skip Step 6.
 6. Run `flow-plugins --status --running "${CLAUDE_PLUGIN_ROOT}"`. Keep the
-   `missing`, `stale`, `stale-running`, `conflict`, and `unknown` lines.
+   `ok`, `missing`, `stale`, `stale-running`, `conflict`, and `unknown`
+   lines. An `ok` line is `ok <plugin@mkt> <sha12> [<release>]`. The
+   fourth field is the release version, and it is there only when the
+   script knows it.
    The plugins install once, at user level, from the `devkit` marketplace
    on the `stable` ref. The list is fixed: `flow@devkit` and
    `asd-ste100@devkit`.
@@ -104,6 +107,9 @@ With `--check`, do Step 1 and Step 2 only. Report the state. Change nothing.
 
 If `$ARGUMENTS` has `--check`, report the results of items 1 to 11 and
 stop. A `missing` or `stale` line marks the plugins result as `failed`.
+In the Plugins row, show each `ok` line as `<plugin@mkt> <release>
+(<sha12>)`, for example `flow@devkit v1.9.1 (2fa74c445026)`. If the line has
+no release, show `<plugin@mkt> (<sha12>)`.
 Show each `flow-settings` `missing` line under the settings file result.
 
 ## Step 3: Create `.claude/project.md`
@@ -332,8 +338,9 @@ Print a short report:
 - Baseline files: added (with the paths), partial write (with the paths
   written), none missing, failed (with the error), or skipped. List each
   `different` file.
-- Plugins: installed or updated (with the names), all current, failed
-  (with the error or the names), or skipped. List each `unknown` plugin,
+- Plugins: installed or updated (with the names), all current (with each
+  `ok` line in the form of Step 2), failed (with the error or the names),
+  or skipped. List each `unknown` plugin,
   each `stale-running` line with its fix, and each `conflict` line with
   its fix.
 - Machine check: no problem, or each line with its fix.

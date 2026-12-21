@@ -219,9 +219,9 @@ stale asd-ste100@devkit ${OLD12} ${ASD12}  fix: $(fix_reinstall asd-ste100@devki
 printf '%s\n' "{\"version\": 2, \"plugins\": {\"flow@devkit\": [{\"scope\": \"user\", \"version\": \"$HEAD12\"}], \"asd-ste100@devkit\": [{\"scope\": \"user\", \"version\": \"1.0.0\", \"gitCommitSha\": \"$ASD_SHA\"}]}}" \
     > "$PLUGINS/installed_plugins.json"
 run --status
-expect "A8b sha source, semver version, gitCommitSha is the sha -> ok" 0 \
+expect "A8b sha source, semver version, gitCommitSha is the sha -> ok with the upstream version" 0 \
     "ok flow@devkit ${HEAD12}
-ok asd-ste100@devkit ${ASD12}"
+ok asd-ste100@devkit ${ASD12} 1.0.0"
 
 # B1: a user record has no projectPath. The empty field must not move the
 # version and the sha. The version is not the sha.
@@ -230,7 +230,7 @@ printf '%s\n' '{"version": 2, "plugins": {"flow@devkit": [{"scope": "user", "ver
 run --status
 expect "B1 user record, version is not the sha -> installed 1.2.0" 1 \
     "stale flow@devkit 1.2.0 ${HEAD12}  fix: $(fix_reinstall flow@devkit)
-ok asd-ste100@devkit ${ASD12}"
+ok asd-ste100@devkit ${ASD12} 1"
 
 # Back to a clean user-level state for the conflict cases.
 write_installed flow@devkit "$(entry user "" "$HEAD12")" \
@@ -568,6 +568,54 @@ unknown flow@devkit
 unknown asd-ste100@devkit"
 rmdir "$CLAUDE_CONFIG_DIR/plugins"
 mv "$HOME/.claude/plugins" "$CLAUDE_CONFIG_DIR/plugins"
+
+# R1 to R5: the release field of an "ok" line. Each case deletes its tags,
+# so the exact "ok" lines of the other cases stay the same.
+# R1: a vX.Y.Z tag at the marketplace HEAD.
+gitc -C "$MKT" tag v9.9.9
+run --status
+expect "R1 release tag at the marketplace HEAD -> ok line with the release" 0 "ok flow@devkit ${HEAD12} v9.9.9
+ok asd-ste100@devkit ${ASD12}"
+git -C "$MKT" tag -d v9.9.9 >/dev/null
+
+# R2: no tag gives the hash only, with no error.
+run --status
+if [ "$RC" -eq 0 ] && [ "$OUT" = "$OK_LINES" ] && [ -z "$ERR" ]; then
+    pass "R2 no tag -> hash only, empty stderr"
+else
+    fail "R2 no tag -> hash only, empty stderr" "exit: $RC" "stdout: [$OUT]" "stderr: [$ERR]"
+fi
+
+# R3: two release tags. Version order wins, not text order.
+gitc -C "$MKT" tag v1.2.0
+gitc -C "$MKT" tag v1.10.0
+run --status
+expect "R3 two release tags -> the highest version" 0 "ok flow@devkit ${HEAD12} v1.10.0
+ok asd-ste100@devkit ${ASD12}"
+git -C "$MKT" tag -d v1.2.0 v1.10.0 >/dev/null
+
+# R4: tags that are not vX.Y.Z do not count.
+gitc -C "$MKT" tag vnext
+gitc -C "$MKT" tag x1.0.0
+gitc -C "$MKT" tag v1.0.0-rc1
+run --status
+expect "R4 tags that are not vX.Y.Z -> hash only" 0 "$OK_LINES"
+git -C "$MKT" tag -d vnext x1.0.0 v1.0.0-rc1 >/dev/null
+
+# R5: a release tag on an older commit is not the release of HEAD.
+gitc -C "$MKT" tag v0.1.0 HEAD~1
+run --status
+expect "R5 release tag on an older commit -> hash only" 0 "$OK_LINES"
+git -C "$MKT" tag -d v0.1.0 >/dev/null
+
+# R6: a relative source takes its release from a tag only. An install record
+# version that is not the hash does not become the release of flow.
+printf '%s\n' "{\"version\": 2, \"plugins\": {\"flow@devkit\": [{\"scope\": \"user\", \"version\": \"1.0.0\", \"gitCommitSha\": \"${HEAD12}0000\"}], \"asd-ste100@devkit\": [{\"scope\": \"user\", \"version\": \"$ASD12\"}]}}" \
+    > "$PLUGINS/installed_plugins.json"
+run --status
+expect "R6 relative source, record version not the hash, no tag -> hash only" 0 "$OK_LINES"
+write_installed flow@devkit "$(entry user "" "$HEAD12")" \
+    asd-ste100@devkit "$(entry user "" "$ASD12")"
 
 # A23: read-only.
 write_settings "$SPACED" flow@devkit
