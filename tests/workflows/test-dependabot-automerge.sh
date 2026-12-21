@@ -416,7 +416,8 @@ mutate_sed "merge with no names" check_merge "no names: merged" \
 mutate_sed "no time limit" check_merge "time limit" \
     -e 's/if \[ "\$SECONDS" -ge "\$deadline" \]; then/if false; then/'
 # A comma join makes one long name of the list, so the first protection case
-# fails. The old comma split fails the comma case: see issue #307.
+# fails. The comma case (issue #307) fails on the old comma split. That was
+# checked by hand against the old workflow, not by a control.
 mutate_sed "comma join of protection names" check_merge "branch protection names: no merge" \
     -e 's/join("\\n")/join(",")/'
 
