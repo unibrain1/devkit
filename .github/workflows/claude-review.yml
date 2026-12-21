@@ -513,7 +513,7 @@ jobs:
 
       - name: Run Claude Issue-Level Review
         id: claude-review
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Only this bot, never '*' (issue #91). See "Bot actors" above.
@@ -1428,7 +1428,7 @@ jobs:
 
       - name: Run Claude Milestone-Level Review
         id: claude-review
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Do NOT set track_progress — see pr-to-milestone-review above.
@@ -2324,7 +2324,7 @@ jobs:
 
       - name: Run Claude Deep Review
         id: claude-review
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # --allowedTools has no git prefix (issue #29). The reason is in
