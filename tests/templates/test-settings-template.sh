@@ -2,9 +2,10 @@
 #
 # Tests for templates/settings.json: the starter settings that each project
 # copies once (design section 5). /flow:setup later adds the missing allow
-# entries (flow-settings). The allowlist must name only flow
-# scripts that exist and that change nothing, so a rename or a new write
-# script cannot slip into every project.
+# entries with flow-settings, which writes the file, so it is a write script
+# (WRITE_SCRIPTS below) and only its --status mode is allowed. The allowlist
+# must name only flow scripts that exist and that change nothing, so a rename
+# or a new write script cannot slip into every project.
 #
 # Usage: bash tests/templates/test-settings-template.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.

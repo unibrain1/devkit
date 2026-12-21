@@ -5,8 +5,9 @@
 # write through a symbolic link, and never write when nothing is missing.
 #
 # HERMETIC: each case runs in a throwaway git repo (mktemp -d). The cases use
-# a fake plugin tree with a fixture template of three rules (A, B, C). One
-# case runs the real script with the real template.
+# a fake plugin tree with a fixture template of three rules (A, B, C) and a
+# second B, to test that the script lists each rule once. One case runs the
+# real script with the real template.
 #
 # Usage: bash tests/bin/test-flow-settings.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
@@ -379,6 +380,31 @@ for bad in '{"permissions":[]}' '{"permissions":"x"}' '{"permissions":{"allow":"
     expect_rc "23 status, $bad -> 2" 2
     expect_eq "23 file unchanged: $bad" "$(cat .claude/settings.json)" "$bad"
 done
+
+# --- 25: file mode (mktemp makes 600, so the test uses 640), symbolic link on PATH, broader project rule -----------
+
+new_repo c25a
+put '{}'
+chmod 640 .claude/settings.json
+run --apply
+expect_rc "25 apply, mode 640 file -> 0" 0
+expect_eq "25 the file mode stays 640" "$(find .claude/settings.json -perm 640)" ".claude/settings.json"
+
+mkdir -p "$TMPROOT/linkbin"
+ln -s "$SCRIPT" "$TMPROOT/linkbin/flow-settings"
+new_repo c25b
+put '{}'
+OUT="$("$TMPROOT/linkbin/flow-settings" --status 2>"$TMPROOT/stderr")"
+RC=$?
+ERR="$(cat "$TMPROOT/stderr")"
+expect_rc "25 status through a link to the script -> 1" 1
+expect_eq "25 the link finds the template next to the real script" "$OUT" "$(printf 'missing A\nmissing B\nmissing C')"
+
+new_repo c25c
+put '{"permissions":{"allow":["Bash(flow-*)"]}}'
+run --status
+expect_rc "25 status, broader project rule -> 1" 1
+expect_eq "25 a broader project rule does not count" "$OUT" "$(printf 'missing A\nmissing B\nmissing C')"
 
 # --- 24: real script, real template --------------------------------------
 

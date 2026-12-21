@@ -9,8 +9,10 @@
 # as present when it is in permissions.allow, permissions.ask, or
 # permissions.deny of the repo file. A project that moved a rule to ask or
 # deny keeps that choice. Each other key, and the order of the entries that
-# exist, stay the same. The script refuses a symbolic link at the file or at
-# the .claude folder. It checks again just before it writes.
+# exist, stay the same. The write goes through jq, so the values stay the same
+# but the indent becomes 2 spaces, and a duplicate key keeps its last value.
+# The script refuses a symbolic link at the file or at the .claude folder. It
+# checks again just before it writes.
 #
 # Usage: flow-settings --status | --apply
 #   --status  Print "missing <rule>" for each template allow rule that is in
@@ -29,6 +31,8 @@
 #      missing or is not valid JSON or has no allow array of strings, the repo
 #      file is missing or is not valid JSON, permissions is not an object,
 #      allow, ask, or deny is not an array, or the path has a symbolic link.
+#      The same code also covers a compare that jq cannot run. The earlier
+#      checks make that case unreachable.
 #   3  --apply: the write failed after the checks. The file is not changed.
 
 set -euo pipefail

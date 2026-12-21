@@ -195,6 +195,9 @@ Do this step only if Step 2 found that the hook is not installed.
 The file holds the commands that flow runs with no prompt. It has no marketplace
 entry and no `enabledPlugins`: the plugins install at user level (Step 7).
 
+If Step 2 recorded the settings file as failed, skip this step. Report it
+as failed, with the stderr.
+
 If Step 2 found no `.claude/settings.json`:
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/templates/other/.claude/settings.json`.
@@ -213,11 +216,8 @@ If Step 2 found the file and one or more `missing` lines:
 2. Ask for approval with AskUserQuestion: `Approve` or `Stop`. If the
    user approves, run `flow-settings --apply`. If not, skip this step.
 3. If `flow-settings --apply` exits with any code other than 0, show its
-   stderr. Add this step to the skipped list. If it exits with 0, report the
-   count from its stdout.
-
-If Step 2 recorded the settings file as failed, skip this step. Report it
-as failed, with the stderr.
+   stderr. Report the settings file as failed. If it exits with 0, report
+   the count from its stdout.
 
 If Step 2 found the file and no `missing` line, skip this step.
 
