@@ -732,6 +732,25 @@ else
     fail "--pin moves a devkit SHA pin" "exit: $RC" "stderr: [$ERR]" "$(diff "$TMPROOT/moved.before" .github/workflows/moved.yml)"
 fi
 
+new_repo pinws
+mkdir -p .github/workflows
+{
+    printf '%s\n' "    uses: unibrain1/devkit/.github/workflows/a.yml@$OLD_SHA # v1.0.0   "
+    printf '%s\t\n' "    uses: unibrain1/devkit/.github/workflows/b.yml@main"
+    printf '%s\r\n' "    uses: unibrain1/devkit/.github/workflows/c.yml@$OLD_SHA # v1.0.0"
+} > .github/workflows/ws.yml
+{
+    printf '%s\n' "    uses: unibrain1/devkit/.github/workflows/a.yml@$NEW_SHA # v1.2.3   "
+    printf '%s\t\n' "    uses: unibrain1/devkit/.github/workflows/b.yml@$NEW_SHA # v1.2.3"
+    printf '%s\r\n' "    uses: unibrain1/devkit/.github/workflows/c.yml@$NEW_SHA # v1.2.3"
+} > "$TMPROOT/ws.want"
+run --pin "$NEW_SHA" v1.2.3
+if [ "$RC" -eq 0 ] && cmp -s "$TMPROOT/ws.want" .github/workflows/ws.yml; then
+    pass "--pin keeps the trailing spaces, tab, and CRLF of a pin line byte for byte"
+else
+    fail "--pin keeps the trailing spaces, tab, and CRLF of a pin line byte for byte" "exit: $RC" "$(diff "$TMPROOT/ws.want" .github/workflows/ws.yml | od -c | head -8)"
+fi
+
 new_repo pinnone
 mkdir -p .github/workflows
 printf 'jobs:\n  a:\n    uses: other/devkit/x.yml@%s # v1.0.0\n' "$OLD_SHA" > .github/workflows/third.yml
@@ -1015,6 +1034,20 @@ if [ -z "$bad" ]; then
     pass "no mapfile, declare -A, stat -c, sed -i with no suffix, or exit 10"
 else
     fail "bash 3.2 and exit code rules" "found:$bad"
+fi
+
+# --- shared pin regex ------------------------------------------------------
+
+PINLIB="$REAL_REPO/plugins/flow/bin/lib/devkit-pin.sh"
+PINS_SCRIPT="$REAL_REPO/plugins/flow/bin/flow-devkit-pins"
+pinlib_code="$(grep -vE '^[[:space:]]*#' "$PINLIB" 2>/dev/null)"
+if [ -f "$PINLIB" ] \
+    && grep -qE '^[[:space:]]*\. .*lib/devkit-pin\.sh' "$SCRIPT" \
+    && grep -qE '^[[:space:]]*\. .*lib/devkit-pin\.sh' "$PINS_SCRIPT" \
+    && ! printf '%s\n' "$pinlib_code" | grep -qE '(^|[^a-z_])mapfile|readarray|declare -A|local -A'; then
+    pass "flow-template and flow-devkit-pins source lib/devkit-pin.sh, which has no mapfile or associative array"
+else
+    fail "flow-template and flow-devkit-pins source lib/devkit-pin.sh, which has no mapfile or associative array"
 fi
 
 harness_report

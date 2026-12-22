@@ -2,7 +2,8 @@
 #
 # Tests for plugins/flow/bin/flow-deps-triage: it lists the open Dependabot
 # PRs and alerts of all repos of an owner, groups the PRs by unique bump,
-# and sets a bucket for each PR, bump, and alert.
+# and sets a bucket for each PR, bump, and alert. It also lists the open PRs
+# with the devkit-pin label from the account of the user.
 #
 # The shared gh stub (tests/lib/gh-stub.sh) goes first on PATH, so there is
 # no network call and no real gh. Its STUB_EXTRA hook answers the calls that
@@ -45,6 +46,7 @@ cat > "$STUB_EXTRA" <<'EXTRA'
 #!/bin/bash
 filter=""
 merged=0
+label=""
 owner=""
 repo=""
 pos=()
@@ -54,6 +56,7 @@ while [ $# -gt 0 ]; do
         --owner) owner="$2"; shift ;;
         -R|--repo) repo="$2"; shift ;;
         --merged) merged=1 ;;
+        --label) label="$2"; shift ;;
         --author|--state|--json|-L|--limit|--merged-at) shift ;;
         -*) ;;
         *) pos+=("$1") ;;
@@ -68,6 +71,9 @@ case "${pos[0]:-} ${pos[1]:-}" in
     "search prs")
         if [ "$merged" = 1 ]; then
             emit "$FIX/merged-$owner.json"
+        elif [ -n "$label" ]; then
+            [ "${STUB_FAIL_LABEL_SEARCH:-0}" = 1 ] && { echo "stub: label search failed" >&2; exit 1; }
+            emit "$FIX/label-$owner.json"
         else
             [ "${STUB_FAIL_SEARCH:-0}" = 1 ] && { echo "stub: search failed" >&2; exit 1; }
             emit "$FIX/open-$owner.json"
@@ -130,6 +136,18 @@ EOF
 cat > "$FIX/merged-example-org.json" <<'EOF'
 [{"repository":{"nameWithOwner":"example-org/alpha"},"number":9,"title":"bump chalk from 5.0.0 to 5.0.1","url":"https://example.test/alpha/9"}]
 EOF
+# The label search: alpha#6 only has the label. alpha#5 is also in the
+# Dependabot list, so it must show once.
+cat > "$FIX/label-example-org.json" <<'EOF'
+[
+ {"repository":{"nameWithOwner":"example-org/alpha"},"number":5,"title":"bump left-pad from 1.0.0 to 1.0.1","url":"https://example.test/alpha/5"},
+ {"repository":{"nameWithOwner":"example-org/alpha"},"number":6,"title":"chore(ci): bump devkit pin to v1.2.0","url":"https://example.test/alpha/6"}
+]
+EOF
+# alpha#6: a pin bump PR from a person, with a passing check.
+jq -n '{body: "Moves the devkit pin to v1.2.0.", headRefOid: "sha6", mergeable: "MERGEABLE",
+  statusCheckRollup: [{__typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS"}]}' \
+    > "$FIX/pr-example-org_alpha-6.json"
 # alpha#1: a grouped body, a passing check run.
 jq -n '{body: "Bumps the actions group with 2 updates.\r\n\r\nUpdates `actions/setup-node` from 7.1.0 to 7.2.0\r\n- [Release notes](https://example.test)\r\n\r\nUpdates `anthropics/claude-code-action` from 1.0.290 to 1.0.296\r\n<details>\r\n<summary>Release notes</summary>\r\nBumps [evil-pkg](https://example.test/e) from 1.0.0 to 9.9.9.\r\nUpdates `other-pkg` from 1.0.0 to 2.0.0\r\n</details>\r\n",
   headRefOid: "sha1", mergeable: "MERGEABLE",
@@ -165,6 +183,7 @@ EOF
 # A second owner with nothing open.
 echo '[]' > "$FIX/repos-other-org.json"
 echo '[]' > "$FIX/open-other-org.json"
+echo '[]' > "$FIX/label-other-org.json"
 echo '[]' > "$FIX/merged-other-org.json"
 
 run() {
@@ -244,15 +263,25 @@ if grep -q '^search prs --author app/dependabot --state open --owner example-org
 else
     fail "the open and merged searches use the owner and a date" "log: $(cat "$STUB_LOG")"
 fi
-if [ "$(grep -c -- '--archived=false' "$STUB_LOG")" -eq 2 ] && grep -q '^repo list example-org --no-archived' "$STUB_LOG"; then
+if [ "$(grep -c -- '--archived=false' "$STUB_LOG")" -eq 3 ] && grep -q '^repo list example-org --no-archived' "$STUB_LOG"; then
     pass "archived repos are left out of both searches and the repo list"
 else
     fail "archived repos are left out of both searches and the repo list" "log: $(cat "$STUB_LOG")"
 fi
-if [ "$(grep -c '^pr view' "$STUB_LOG")" -eq 5 ]; then
-    pass "one pr view call for each open PR"
+if grep -q '^search prs --label devkit-pin --author @me --state open --owner example-org' "$STUB_LOG" \
+    && [ "$(grep -c '^search prs --label devkit-pin' "$STUB_LOG")" -eq 1 ]; then
+    pass "18: one devkit-pin label search for each owner"
 else
-    fail "one pr view call for each open PR" "log: $(cat "$STUB_LOG")"
+    fail "18: one devkit-pin label search for each owner" "log: $(cat "$STUB_LOG")"
+fi
+check "18b: a PR with only the label shows in prs" \
+    '[.prs[] | select(.number == 6)] | length == 1 and .[0].bucket == "needs decision"'
+check "18c: a PR in both lists shows once" \
+    '[.prs[] | select(.number == 5)] | length == 1'
+if [ "$(grep -c '^pr view' "$STUB_LOG")" -eq 6 ]; then
+    pass "one pr view call for each open PR, a PR in both lists once"
+else
+    fail "one pr view call for each open PR, a PR in both lists once" "log: $(cat "$STUB_LOG")"
 fi
 
 # --since sets the merged date.
@@ -273,6 +302,13 @@ if [ "$status" -eq 1 ] && [[ "$err" == *"gh search prs (open) failed for owner e
 else
     fail "12: a failed search exits 1 and names the call" "exit: $status" "stderr: $err"
 fi
+err="$(STUB_FAIL_LABEL_SEARCH=1 run example-org 2>&1 >/dev/null)"
+status=$?
+if [ "$status" -eq 1 ] && [[ "$err" == *"gh search prs (devkit-pin) failed for owner example-org"* ]]; then
+    pass "18d: a failed label search exits 1 and names the call"
+else
+    fail "18d: a failed label search exits 1 and names the call" "exit: $status" "stderr: $err"
+fi
 err="$(STUB_FAIL_PR_VIEW=1 run example-org 2>&1 >/dev/null)"
 status=$?
 if [ "$status" -eq 1 ] && [[ "$err" == *"gh pr view failed for example-org/alpha#1"* ]] && [[ "$err" == *"stub: pr view failed"* ]]; then
@@ -280,6 +316,27 @@ if [ "$status" -eq 1 ] && [[ "$err" == *"gh pr view failed for example-org/alpha
 else
     fail "12b: a failed pr view exits 1 and shows the gh error" "exit: $status" "stderr: $err"
 fi
+
+# 18e: two devkit-pin PRs in two repos, with the body that flow-devkit-pins
+# writes, are one bump with both PRs. Owner pin-org has its own fixtures.
+echo '[{"nameWithOwner":"pin-org/one"},{"nameWithOwner":"pin-org/two"}]' > "$FIX/repos-pin-org.json"
+echo '[]' > "$FIX/open-pin-org.json"
+echo '[]' > "$FIX/merged-pin-org.json"
+cat > "$FIX/label-pin-org.json" <<'EOF'
+[
+ {"repository":{"nameWithOwner":"pin-org/one"},"number":7,"title":"Bump the devkit pin to v1.10.0","url":"https://example.test/one/7"},
+ {"repository":{"nameWithOwner":"pin-org/two"},"number":8,"title":"Bump the devkit pin to v1.10.0","url":"https://example.test/two/8"}
+]
+EOF
+for r in one:7 two:8; do
+    jq -n '{body: "Bumps [unibrain1/devkit](https://github.com/unibrain1/devkit) from v1.9.1 to v1.10.0.\n\nFiles:\n- `.github/workflows/review.yml`\n",
+      headRefOid: "shapin", mergeable: "MERGEABLE",
+      statusCheckRollup: [{__typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS"}]}' \
+        > "$FIX/pr-pin-org_${r%%:*}-${r##*:}.json"
+done
+run pin-org > "$TMPROOT/out.json" 2> "$TMPROOT/err.txt"
+check "18e: two devkit-pin PRs with the written body are one bump with both PRs" \
+    '[.bumps[] | select(.name == "unibrain1/devkit")] | length == 1 and (.[0].from == "v1.9.1") and (.[0].to == "v1.10.0") and (.[0].prs == ["pin-org/one#7", "pin-org/two#8"])'
 
 # 11b: any other alert failure (here HTTP 401) stops the run.
 err="$(STUB_ALERT_AUTH_FAIL=1 run example-org 2>&1 >/dev/null)"
@@ -356,7 +413,7 @@ if grep -q -- '--state open --owner example-org' "$STUB_LOG" && grep -q -- '--st
 else
     fail "15: two owners: both are searched" "log: $(cat "$STUB_LOG")"
 fi
-check "15b: the PRs of both owners are in one output" '.prs | length == 5'
+check "15b: the PRs of both owners are in one output" '.prs | length == 6'
 
 # 17: no owner argument, FLOW_DEPS_OWNERS set: each owner in the variable.
 : > "$STUB_LOG"

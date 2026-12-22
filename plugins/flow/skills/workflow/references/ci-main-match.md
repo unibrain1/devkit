@@ -22,7 +22,7 @@ A caller file is the file in a project that calls a shared CI workflow.
 - Edit a caller only between milestones. That is after `/flow:ship-milestone` and before `/flow:start-milestone`.
 - A caller edit in the middle of a milestone makes each open branch keep the old file. The review then skips each open PR.
 - In a repo with no milestone branches, edit a caller only when no other PR is open. Or update the open branches from `main` after the merge.
-- A PR that moves the devkit pin (a Dependabot bump) is a caller edit. Merge it only at a milestone boundary. Dependabot opens it at the next weekly run after a devkit release, but a person merges it later.
+- A PR that moves the devkit pin (a Dependabot bump, or a `flow-devkit-pins` bump PR) is a caller edit. Merge it only at a milestone boundary. Dependabot opens it at the next weekly run after a devkit release, but a person merges it later.
 - A hotfix PR is safe. A hotfix branch starts from `main`, so its callers match `main`.
 
 ## Caller interface

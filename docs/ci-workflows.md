@@ -40,6 +40,43 @@ The `github-actions` entry has a `devkit` group (`unibrain1/devkit*`) before
 the `actions` group. The devkit pin PR is then not in the PR of the other
 action updates, which a person can merge at any time.
 
+Decision of 2026-12-21: the SHA pin stays. A `@stable` ref is rejected. A
+move of `stable` would change CI code that runs with the secrets of each
+repo, with no PR in that repo.
+
+The template pin lags one release by design, because a release cannot hold
+the SHA of its own tag. After Step 8 of `/flow:ship-milestone`,
+Step 8.5 runs `flow-devkit-pins --templates <tag>`. It opens one devkit PR
+that moves the template pins to the new tag.
+
+The same step runs `flow-devkit-pins --bump <tag>`. It runs only when a
+reusable workflow changed since the previous tag. It opens a PR in each
+caller repo that has an old pin. The PR also adds each job permission that
+the new workflow asks for and the caller job lacks. If a caller job has no
+`permissions` block, or has a `devkit` line that the script cannot read, the
+script reports `manual` for it and changes nothing. A CRLF caller file that
+has a pin to move is also `manual`. Dependabot still opens its weekly PR as a
+fallback.
+
+Rules of the bump:
+
+- The check looks only at reusable workflow files in `.github/workflows`. A
+  change to a script or an action that they use does not trigger a bump.
+- The previous tag is the newest milestone tag (patch 0) below the new tag.
+  A hotfix that changed a reusable workflow still counts.
+- Origin must have the tag at the same commit. If not, the script exits 2.
+- An `exists` line with no open PR, and a `manual` line, need hand work.
+  Merge or delete the branch, or edit the caller by hand.
+- After a failed write, the script deletes its partial branch. If it cannot,
+  it says so, and you delete the branch by hand. A branch from an earlier run
+  with no open PR gives `exists` and exit 1.
+
+These PRs carry the label `devkit-pin`. `/flow:deps` lists them and merges
+them at a milestone boundary, on the answer of the owner. The command does
+not check the boundary. It finds only the PRs of the account of the user,
+because the search uses `--author @me`. Dependabot can open a PR for the
+same tag. Close that PR when the `devkit-pin` PR is open.
+
 A person merges a PR that moves the devkit pin only at a milestone boundary.
 That is after `/flow:ship-milestone` and before `/flow:start-milestone`.
 A caller edit on `main` in the middle of a milestone makes the review gate
@@ -105,7 +142,9 @@ run of each job on the head, and the check rollup shows only the newest run
 of a name. A skipped run would hide a failed run, and GitHub counts the skip
 as a pass. `Check the last review` reads the check runs, so the two jobs and
 each caller job need `checks: read`. A caller that does not grant it fails at
-startup. Add it to the caller job when you move the pin to v1.10.0 or later.
+startup. The bump PR of `flow-devkit-pins` adds it to the caller job when
+the job has a `permissions` block. Otherwise the repo is reported `manual`. A
+Dependabot bump to v1.10.0 or later needs it by hand.
 A failed or cancelled lookup run is a completed run too, so the next
 unrelated label copies its result. To end a copied failure, re-run the last
 run that did a review, or push a new commit.
@@ -532,14 +571,11 @@ Do these steps for each such release:
 
 1. Write the gap and the repo list in the "Deployment instructions" of the
    release notes, before the release.
-2. Right after the release, do not wait for the weekly Dependabot PR. In
-   each repo that calls a devkit workflow, bump the pin to the SHA of the
-   new tag. Read each pin with:
-
-   ```sh
-   gh api repos/<owner>/<repo>/contents/.github/workflows/claude-code-review.yml \
-     --jq .content | base64 -d | grep 'unibrain1/devkit/'
-   ```
+2. Right after the release, do not wait for the weekly Dependabot PR.
+   `/flow:ship-milestone` Step 8.5 runs `flow-devkit-pins --bump <tag>`. It
+   bumps the pin to the SHA of the new tag in each repo that calls a devkit
+   workflow. Read each pin with `flow-devkit-pins --list`. To run the bump
+   again by hand, use `flow-devkit-pins --bump <tag>`.
 
 3. Merge each bump at a milestone boundary only (no milestone or issue
    branch open), or update the open branches from `main` after the merge.

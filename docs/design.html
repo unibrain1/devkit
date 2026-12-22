@@ -503,7 +503,7 @@ jobs:
   <tr><th></th><th colspan="2">Every repo</th></tr>
   <tr><td>Plugin</td><td colspan="2">User-level entry, <code>"ref": "stable"</code>, auto-update on. No project entry (#207).</td></tr>
   <tr><td>CI</td><td colspan="2"><code>uses: …@&lt;full SHA&gt; # vX.Y.Z</code> in every repo</td></tr>
-  <tr><td>How a change arrives</td><td colspan="2">Plugins: when <code>stable</code> moves at a release. CI: Dependabot opens one PR in each repo at the next weekly run after a devkit release. A person merges it at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
+  <tr><td>How a change arrives</td><td colspan="2">Plugins: when <code>stable</code> moves at a release. CI: <code>/flow:ship-milestone</code> opens a <code>devkit-pin</code> PR in each repo when a reusable workflow changed. Dependabot opens one PR weekly as a fallback. A person merges it at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
   <tr><td>If a change is bad</td><td colspan="2">Fix devkit one time. A repo is not affected until its pin PR merges. A fix reaches a repo the same way.</td></tr>
 </table>
 </div>
@@ -582,7 +582,7 @@ jobs:
   <tr><td>1. Edit</td><td>Edit Registry's 1,052-line <code>claude-code-review.yml</code> on a branch.</td><td>Edit <code>claude-review.yml</code> on a devkit branch.</td></tr>
   <tr><td>2. Test</td><td>The PR that edits the file skips the review. You cannot see the change work before the merge.</td><td>Point the <code>devkit-sandbox</code> caller on <code>main</code> at your devkit branch. Open a test PR in the sandbox. The caller matches <code>main</code>, so the review runs your new logic.</td></tr>
   <tr><td>3. Merge</td><td>Merge to the milestone branch. Copy it to <code>main</code> for the parity rule.</td><td>Merge the devkit PR. Set the sandbox caller back to <code>@main</code>.</td></tr>
-  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>At the next milestone boundary, tag devkit. Dependabot opens one pin PR in each repo, Registry too. The review skips each PR one time. Merge each PR. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
+  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>At the next milestone boundary, tag devkit. Step 8.5 of <code>/flow:ship-milestone</code> opens one <code>devkit-pin</code> PR in each repo, Registry too. Dependabot is the fallback. The review skips each PR one time. Merge each PR. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
 </table>
 </div>
 

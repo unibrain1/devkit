@@ -34,6 +34,9 @@ exposure exists.
 4. Deploy the patch release with the project's deploy procedure. Get it
    with `flow-project-fact deploy`. If the project has no `deploy` key, ask
    the user for the procedure. Do not guess.
+   If the hotfix changes a reusable workflow, run
+   `flow-devkit-pins --templates <tag>` and `flow-devkit-pins --bump <tag>`
+   by hand after the tag.
 5. Merge `main` into the open milestone branch, if one exists. The patch
    release ends with this merge.
 6. To resume a paused issue, type the command that `/flow:ship-issue`
