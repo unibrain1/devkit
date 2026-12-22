@@ -81,9 +81,10 @@ For each bump with bucket `needs decision`:
    severity.
 3. Do not read the body again for the other PRs of the same bump.
 
-A `devkit-pin` bump is the exception. Each of its PRs has its own body.
-Read the body of each PR of that bump. Put each `WRITE: <scope>` line in the
-finding, with the repo.
+A `devkit-pin` bump is the exception. It is a bump with the `name`
+`unibrain1/devkit`. Each of its PRs has its own body. Read the body of each
+PR of that bump, also when the bucket of the bump is `blocked`. Put each
+`WRITE: <scope>` line in the finding, with the repo.
 
 A bump with bucket `blocked` gets no analysis. Its finding is the `reason`
 of its PR (a merge conflict or a failed check).
@@ -119,7 +120,9 @@ question covers PRs only. Alert rows and blocked rows are report only.
 - The actions are `merge`, `close`, and `wait`.
 - Recommend `merge` only when each bump of the PR has bucket
   `needs decision` and a finding with no breaking change, and `pending` is
-  `false`. Otherwise recommend `wait`. A PR with `pending` `true` has a
+  `false`. Otherwise recommend `wait`. Recommend `wait` for a PR whose
+  body has a `WRITE:` line, and put that line in its list line. A person
+  must read it before the merge. A PR with `pending` `true` has a
   check that has not finished. Never recommend `close`, because one click
   on `Accept all recommended` must not lose work.
 - Each line of the list gives the number, `repo#N`, its bumps, and the
