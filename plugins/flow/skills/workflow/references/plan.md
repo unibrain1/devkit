@@ -29,6 +29,14 @@ A candidate is an open issue with no milestone. An issue in a milestone is not a
 
 If no open milestone has the version, offer to create it. The title must start with the version.
 
+### Open questions
+
+After the theme draft, `/flow:plan-milestone` Step 2a asks the open lines of the project from `Inbox/Open questions.md` in the Baalda vault.
+It asks with AskUserQuestion, 4 lines in each round, and it stops after each round.
+The order is: lines that name an issue, a version, or the milestone, then lines about the draft theme or a candidate, then the other lines. In each group, the oldest line is first.
+The command reads the vault and never writes it. `/brain:wrap` moves an answered or dropped line.
+With no Baalda tools or no hub for the repo, the command skips the step and lists it under "Skipped steps".
+
 ### One screen, one question
 
 The command drafts the theme from the signals, runs the gate, and proposes the pick. Then it shows one screen:

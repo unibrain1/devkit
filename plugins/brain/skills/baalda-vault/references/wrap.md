@@ -147,8 +147,9 @@ activity (step 8), the calls for an answered or dropped open question (step
       of the absent section in that append. Then do again each edit for a
       section that exists. This is the one retry of rule 9.
    2. If the session answered an open line that it read before (for
-      example in a pickup), or the user dropped it, move the line. An
-      answered or dropped line is a delta (step 4):
+      example in a pickup or in `/flow:plan-milestone`), or the user
+      dropped it, move the line. An answered or dropped line is a delta
+      (step 4):
       1. If the line was answered, write the answer in the note that owns
          the fact.
       2. Find `Archive/Open questions answered <YYYY>.md` with
