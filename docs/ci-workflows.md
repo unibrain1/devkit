@@ -40,7 +40,7 @@ The `github-actions` entry has a `devkit` group (`unibrain1/devkit*`) before
 the `actions` group. The devkit pin PR is then not in the PR of the other
 action updates, which a person can merge at any time.
 
-Decision of 2026-12-21: the SHA pin stays. A `@stable` ref is rejected. A
+The SHA pin stays. A `@stable` ref is rejected. A
 move of `stable` would change CI code that runs with the secrets of each
 repo, with no PR in that repo.
 
@@ -53,10 +53,14 @@ The same step runs `flow-devkit-pins --bump <tag>`. It runs only when a
 reusable workflow changed since the previous tag. It opens a PR in each
 caller repo that has an old pin. The PR also adds each job permission that
 the new workflow asks for and the caller job lacks. If a caller job has no
-`permissions` block, or has a `devkit` line that the script cannot read, the
-script reports `manual` for it and changes nothing. A CRLF caller file that
+`permissions` block, or has a `devkit` line or another form that the script
+cannot read, the script reports `manual` for it and changes nothing. A CRLF caller file that
 has a pin to move is also `manual`. Dependabot still opens its weekly PR as a
 fallback.
+
+A bump PR changes only workflow files, so the review Gate passes it with a
+warning and no model reads it. A green check on a `devkit-pin` PR is not a
+review. Read each `WRITE:` line in the PR body before the merge.
 
 Rules of the bump:
 

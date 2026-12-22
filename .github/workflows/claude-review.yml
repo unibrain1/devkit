@@ -13,6 +13,8 @@ name: Claude Code Review
 #   milestone-review        : deep review for a milestone PR into the
 #                              default branch, on open / ready_for_review /
 #                              the deep-review label.
+#                              Any other label runs only the lookup of
+#                              the last review result (issue #269).
 #   comment-deep-review     : deep review on demand, from a
 #                              "@claude deep-review" PR comment by OWNER,
 #                              MEMBER, or COLLABORATOR.
@@ -429,9 +431,10 @@ jobs:
       # completed, non-skipped run of this job on the head. Each later step
       # skips, so no model review starts. A label run waits in the
       # concurrency group, so a running review completes first. A second
-      # label cancels the earlier waiting label run, which shows as
-      # cancelled and not as a pass. This run is not completed, so it does
-      # not count. No such run, or a failed lookup, fails the check. A
+      # label cancels the earlier waiting run, which can be a review run. It
+      # shows as cancelled and not as a pass. If GitHub records the
+      # cancelled run as completed, the next label copies that result, and
+      # the check fails. No such run, or a failed lookup, fails the check. A
       # failed lookup is a completed run too, so the next label copies it.
       # To end a copied failure, re-run the last run that did a review, or
       # push a new commit.
@@ -1438,9 +1441,10 @@ jobs:
       # completed, non-skipped run of this job on the head. Each later step
       # skips, so no model review starts. A label run waits in the
       # concurrency group, so a running review completes first. A second
-      # label cancels the earlier waiting label run, which shows as
-      # cancelled and not as a pass. This run is not completed, so it does
-      # not count. No such run, or a failed lookup, fails the check. A
+      # label cancels the earlier waiting run, which can be a review run. It
+      # shows as cancelled and not as a pass. If GitHub records the
+      # cancelled run as completed, the next label copies that result, and
+      # the check fails. No such run, or a failed lookup, fails the check. A
       # failed lookup is a completed run too, so the next label copies it.
       # To end a copied failure, re-run the last run that did a review, or
       # push a new commit.
