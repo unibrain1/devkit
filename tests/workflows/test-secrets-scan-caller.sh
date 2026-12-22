@@ -40,6 +40,8 @@ check_caller() {
                                                          perms.all? { |p| p == { "contents" => "read" } }
         bad << "uses is #{job["uses"].inspect}" unless job["uses"] == "./.github/workflows/secrets-scan.yml"
         bad << "the job has with" if job.key?("with")
+        # A skipped job passes a required check.
+        bad << "the job has if" if job.key?("if")
         puts bad
         exit(bad.empty? ? 0 : 1)
     ' "$1"
@@ -112,6 +114,9 @@ expect_broken "another job id" check_caller "$CALLER" "$TMPROOT/job-id.yml"
 
 sed 's#uses: \./.*#uses: ./.github/workflows/other.yml#' "$CALLER" > "$TMPROOT/uses.yml"
 expect_broken "another uses" check_caller "$CALLER" "$TMPROOT/uses.yml"
+
+awk '{print} $0 == "  secrets-scan:" {print "    if: false"}' "$CALLER" > "$TMPROOT/job-if.yml"
+expect_broken "a job-level if" check_caller "$CALLER" "$TMPROOT/job-if.yml"
 
 sed 's/only after/after/' "$DOCS" > "$TMPROOT/no-rule.md"
 expect_broken "docs with no rule" check_docs "$DOCS" "$TMPROOT/no-rule.md"
