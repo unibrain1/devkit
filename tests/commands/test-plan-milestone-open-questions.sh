@@ -6,17 +6,24 @@
 #     "repo:" line, AskUserQuestion, and the reference section.
 #   - The reference section has the question form: Keep, Drop, Other, 4 lines
 #     in one call, Next round, the stop option, "(asked <date>)", and the
-#     three groups in order, with the Group 1 triggers.
+#     three groups in order, with the Group 1 triggers and the Group 2
+#     subjects. It has the oldest-first rule, the separate call for the stop
+#     question, the "## <Hub>" section, and the rule for a round with lines
+#     of more than one group.
+#   - Step 2a names the rounds of 4 and the stop after each round.
 #   - A missing tool or hub is skipped and listed, and the text says
-#     "Continue." after each. Step 2a never stops the command. Step 5 has
-#     "Skipped steps".
+#     "Continue." after each. A failed read and a failed vault call are
+#     skipped too. An empty section gives "No open questions.". Step 2a
+#     never stops the command. Step 5 has "Skipped steps".
 #   - Step 2a and the reference section name no vault write tool. Step 5
 #     names /brain:wrap. The Important section says the command never writes
 #     the vault.
-#   - plan.md has "### Open questions" in "## 2. Plan". wrap.md names
-#     /flow:plan-milestone. Step 0a lists the task.
+#   - plan.md has "### Open questions" in "## 2. Plan", and that part names
+#     Step 2a and /brain:wrap. wrap.md names /flow:plan-milestone. Step 0a
+#     lists the task.
 #   - Step 2 still asks no question.
-# Each check also runs on a changed copy of the file, and must fail there.
+# Each check function also runs on one or more changed copies of the file,
+# and must fail there. Not each phrase has its own changed copy.
 #
 # The checks are phrase checks on the command text. They cannot check what a
 # model does at run time.
@@ -61,7 +68,8 @@ section() {
 }
 
 # flat <text>
-# Joins the lines, so a phrase that wraps in the file still matches.
+# Joins the lines and squeezes the spaces, so a phrase that wraps in the
+# file still matches.
 flat() {
     printf '%s\n' "$1" | tr '\n' ' ' | tr -s ' '
 }
@@ -96,11 +104,13 @@ pos_of() {
     if has "$1" "$2"; then echo "${#rest}"; else echo -1; fi
 }
 
-# --- The checks. Each prints one line for each rule that the file breaks.
+# --- The checks. Each prints a line for a rule that the file breaks.
+# chk_place, chk_form and chk_step2 stop at the first line when their heading
+# or section is absent. The other checks go on.
 
-# chk_c1 <plan-file>
-# Criterion 1: where Step 2a stands and what it names.
-chk_c1() {
+# chk_place <plan-file>
+# Where Step 2a stands and what it names.
+chk_place() {
     local l2 l2a l3 text
     l2=$(line_of "$1" '## Step 2: Pick the theme')
     l2a=$(line_of "$1" "$H_2A")
@@ -116,9 +126,9 @@ chk_c1() {
         '"plan-milestone Step 2a: Open questions"'
 }
 
-# chk_c2 <branches-file>
-# Criterion 2: the question form in the reference section.
-chk_c2() {
+# chk_form <branches-file>
+# The question form in the reference section.
+chk_form() {
     local text p1 p2 p3 g1 g2
     text=$(section "$1" "$H_REF")
     if [ -z "$text" ]; then echo "no '$H_REF' section"; return; fi
@@ -126,7 +136,8 @@ chk_c2() {
     need "$text" "reference" 'AskUserQuestion' '`Keep`' '`Drop`' '`Other`' \
         '4 lines in one AskUserQuestion call' 'Next round' \
         'Stop — the rest stay open' '(asked <date>)' 'oldest' \
-        'with no date is last' 'separate AskUserQuestion call'
+        'with no date is last' 'separate AskUserQuestion call' \
+        'Read the `## <Hub>` section' 'A round can hold lines of more than one group'
     p1=$(pos_of "$text" 'Group 1:')
     p2=$(pos_of "$text" 'Group 2:')
     p3=$(pos_of "$text" 'Group 3:')
@@ -152,14 +163,16 @@ after_phrase() {
     has "${rest:0:40}" 'Continue.' || echo "reference: no 'Continue.' after '$2'"
 }
 
-# chk_c3 <plan-file> <branches-file>
-# Criterion 3: a missing tool or hub never stops the command.
-chk_c3() {
+# chk_skip <plan-file> <branches-file>
+# A missing tool or hub never stops the command.
+chk_skip() {
     local ref step2a step5
     ref=$(flat "$(section "$2" "$H_REF")")
     after_phrase "$ref" 'open questions: no Baalda tools'
     after_phrase "$ref" 'open questions: no hub for this repo'
-    need "$ref" "reference" 'No open questions.' '"Skipped steps" list of Step 5'
+    need "$ref" "reference" 'No open questions.' '"Skipped steps" list of Step 5' \
+        'If the read fails, add the reason to the skipped list. Continue.' \
+        'Then go to Step 3 of the command'
     step5=$(section "$1" '## Step 5: Output summary')
     need "$step5" "Step 5" 'Skipped steps'
     step2a=$(flat "$(section "$1" "$H_2A")")
@@ -183,9 +196,9 @@ $(section "$2" "$H_REF")"
     return 0
 }
 
-# chk_c5 <plan-ref-file> <wrap-file> <plan-file>
-# Criterion 5: the other texts name the new step.
-chk_c5() {
+# chk_docs <plan-ref-file> <wrap-file> <plan-file>
+# The other texts name the new step.
+chk_docs() {
     local text rest
     text=$(section "$1" '## 2. Plan')
     if ! printf '%s\n' "$text" | grep -qxF '### Open questions'; then
@@ -227,11 +240,11 @@ run_real() {
     if [ -z "$out" ]; then pass "$label"; else fail "$label" "$out"; fi
 }
 
-run_real "Step 2a is between Step 2 and Step 3 and names its inputs" chk_c1 "$PLAN"
-run_real "the reference section has the question form and the groups" chk_c2 "$BRANCHES"
-run_real "a missing tool or hub is skipped and the command goes on" chk_c3 "$PLAN" "$BRANCHES"
+run_real "Step 2a is between Step 2 and Step 3 and names its inputs" chk_place "$PLAN"
+run_real "the reference section has the question form and the groups" chk_form "$BRANCHES"
+run_real "a missing tool or hub is skipped and the command goes on" chk_skip "$PLAN" "$BRANCHES"
 run_real "Step 2a writes no vault note and Step 5 names /brain:wrap" chk_novault "$PLAN" "$BRANCHES"
-run_real "plan.md, wrap.md and Step 0a name the new step" chk_c5 "$PLAN_REF" "$WRAP_FILE" "$PLAN"
+run_real "plan.md, wrap.md and Step 0a name the new step" chk_docs "$PLAN_REF" "$WRAP_FILE" "$PLAN"
 run_real "Step 2 asks no question" chk_step2 "$PLAN"
 
 # --- Negative controls: each check must fail on a changed copy ---
@@ -260,106 +273,118 @@ expect_fail() {
     fi
 }
 
-# Criterion 1
+# Where Step 2a stands
 p=$(mutate "$PLAN" no-2a 's/^## Step 2a: Ask the open questions of the project$/## Step 2a: Other/')
-expect_fail "a missing Step 2a heading fails" 'no .## Step 2a' chk_c1 "$p"
+expect_fail "a missing Step 2a heading fails" 'no .## Step 2a' chk_place "$p"
 
 p=$(mutate "$PLAN" late-step2 '/^## Step 2: Pick the theme$/d')
 printf '\n## Step 2: Pick the theme\n' >> "$p"
-expect_fail "Step 2a before Step 2 fails" 'is not between Step 2' chk_c1 "$p"
+expect_fail "Step 2a before Step 2 fails" 'is not between Step 2' chk_place "$p"
 
 p=$(mutate "$PLAN" no-note '/^## Step 2a/,/^## Step 3/s#Inbox/Open questions.md#the inbox#')
-expect_fail "Step 2a with no note name fails" "no 'Inbox/Open questions.md'" chk_c1 "$p"
+expect_fail "Step 2a with no note name fails" "no 'Inbox/Open questions.md'" chk_place "$p"
 
 p=$(mutate "$PLAN" no-repo '/^## Step 2a/,/^## Step 3/s/repo:/repository/')
-expect_fail "Step 2a with no repo: line fails" "no 'repo:'" chk_c1 "$p"
+expect_fail "Step 2a with no repo: line fails" "no 'repo:'" chk_place "$p"
 
 p=$(mutate "$PLAN" no-ask-2a '/^## Step 2a/,/^## Step 3/s/AskUserQuestion/a question/')
-expect_fail "Step 2a with no AskUserQuestion fails" "Step 2a: no 'AskUserQuestion'" chk_c1 "$p"
+expect_fail "Step 2a with no AskUserQuestion fails" "Step 2a: no 'AskUserQuestion'" chk_place "$p"
 
 p=$(mutate "$PLAN" no-ref-name '/^## Step 2a/,/^## Step 3/s/plan-milestone Step 2a: Open questions/the reference/')
-expect_fail "Step 2a with no reference section name fails" "no '\"plan-milestone Step 2a" chk_c1 "$p"
+expect_fail "Step 2a with no reference section name fails" "no '\"plan-milestone Step 2a" chk_place "$p"
 
-# Criterion 2
+# The question form
 p=$(mutate "$BRANCHES" no-ref-heading "s/^$H_REF\$/## plan-milestone Step 2a: Other/")
-expect_fail "a missing reference section fails" 'no .## plan-milestone Step 2a' chk_c2 "$p"
+expect_fail "a missing reference section fails" 'no .## plan-milestone Step 2a' chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-keep 's/`Keep`/`Hold`/')
-expect_fail "a reference with no Keep option fails" "no '\`Keep\`'" chk_c2 "$p"
+expect_fail "a reference with no Keep option fails" "no '\`Keep\`'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-drop 's/`Drop`/`Cut`/')
-expect_fail "a reference with no Drop option fails" "no '\`Drop\`'" chk_c2 "$p"
+expect_fail "a reference with no Drop option fails" "no '\`Drop\`'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-other 's/`Other`/`Text`/')
-expect_fail "a reference with no Other fails" "no '\`Other\`'" chk_c2 "$p"
+expect_fail "a reference with no Other fails" "no '\`Other\`'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-four 's/Ask 4 lines in one AskUserQuestion call/Ask all lines in one AskUserQuestion call/')
-expect_fail "a reference with no 4-line round fails" "no '4 lines in one" chk_c2 "$p"
+expect_fail "a reference with no 4-line round fails" "no '4 lines in one" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-next 's/`Next round`/`Go`/')
-expect_fail "a reference with no Next round fails" "no 'Next round'" chk_c2 "$p"
+expect_fail "a reference with no Next round fails" "no 'Next round'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-stop 's/Stop — the rest stay open/Stop/')
-expect_fail "a reference with no stop option fails" "no 'Stop — the rest stay open'" chk_c2 "$p"
+expect_fail "a reference with no stop option fails" "no 'Stop — the rest stay open'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-asked 's/(asked <date>)/(date)/g')
-expect_fail "a reference with no (asked <date>) fails" "no '\(asked <date>\)'" chk_c2 "$p"
+expect_fail "a reference with no (asked <date>) fails" "no '\(asked <date>\)'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" swap-groups 's/Group 2:/GroupTMP:/; s/Group 3:/Group 2:/; s/GroupTMP:/Group 3:/')
-expect_fail "groups in the wrong order fail" 'not in the order' chk_c2 "$p"
+expect_fail "groups in the wrong order fail" 'not in the order' chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-group3 's/Group 3:/Other lines:/')
-expect_fail "a missing Group 3 fails" 'a group is missing' chk_c2 "$p"
+expect_fail "a missing Group 3 fails" 'a group is missing' chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-issue-ref 's/`#<number>`/`an issue`/')
-expect_fail "Group 1 with no #<number> fails" "Group 1: no '#<number>'" chk_c2 "$p"
+expect_fail "Group 1 with no #<number> fails" "Group 1: no '#<number>'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-version 's/`vX.Y.Z`/`a version`/')
-expect_fail "Group 1 with no vX.Y.Z fails" "Group 1: no 'vX.Y.Z'" chk_c2 "$p"
+expect_fail "Group 1 with no vX.Y.Z fails" "Group 1: no 'vX.Y.Z'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-milestone-word 's/the word `milestone`/the word `release`/')
-expect_fail "Group 1 with no milestone word fails" "Group 1: no 'milestone'" chk_c2 "$p"
+expect_fail "Group 1 with no milestone word fails" "Group 1: no 'milestone'" chk_form "$p"
 
 p=$(mutate "$PLAN" no-rounds '/^## Step 2a/,/^## Step 3/s/in rounds of 4 with a stop after each round/in one call/')
-expect_fail "Step 2a with no rounds of 4 fails" "Step 2a: no 'rounds of 4'" chk_c1 "$p"
+expect_fail "Step 2a with no rounds of 4 fails" "Step 2a: no 'rounds of 4'" chk_place "$p"
 
 p=$(mutate "$BRANCHES" no-oldest 's/oldest/newest/')
-expect_fail "a reference with no oldest-first rule fails" "no 'oldest'" chk_c2 "$p"
+expect_fail "a reference with no oldest-first rule fails" "no 'oldest'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-separate 's/separate/second/')
-expect_fail "a reference with no separate stop call fails" "no 'separate AskUserQuestion call'" chk_c2 "$p"
+expect_fail "a reference with no separate stop call fails" "no 'separate AskUserQuestion call'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-theme 's/about the draft theme or a Step 1 candidate/about other work/')
-expect_fail "Group 2 with no theme or candidate fails" "Group 2: no 'theme'" chk_c2 "$p"
+expect_fail "Group 2 with no theme or candidate fails" "Group 2: no 'theme'" chk_form "$p"
 
 p=$(mutate "$BRANCHES" no-none-text 's/No open questions\./Nothing./')
-expect_fail "a reference with no empty-section text fails" "no 'No open questions.'" chk_c3 "$PLAN" "$p"
+expect_fail "a reference with no empty-section text fails" "no 'No open questions.'" chk_skip "$PLAN" "$p"
 
-# Criterion 3
+p=$(mutate "$BRANCHES" no-hub-section 's/`## <Hub>` section/section/')
+expect_fail "a reference with no hub section read fails" "no 'Read the \`## <Hub>\` section'" chk_form "$p"
+
+p=$(mutate "$BRANCHES" no-mixed-round 's/A round can hold lines of more than/A round holds lines of/')
+expect_fail "a reference with no mixed-round rule fails" "no 'A round can hold lines" chk_form "$p"
+
+p=$(mutate "$BRANCHES" read-stop 's/fails, add the reason to the skipped list\. Continue\./fails, stop./')
+expect_fail "a failed read that stops the command fails" "no 'If the read fails" chk_skip "$PLAN" "$p"
+
+p=$(mutate "$BRANCHES" call-stop 's/^Step 3 of the command\./Step 5 of the command./')
+expect_fail "a failed vault call that does not go to Step 3 fails" "no 'Then go to Step 3" chk_skip "$PLAN" "$p"
+
+# The skips
 p=$(mutate "$BRANCHES" tools-stop '/^1\. Load the Baalda/,/^2\. Search/s/ Continue\.$/ Stop./')
 expect_fail "no Continue. after the missing-tools text fails" "no 'Continue.' after 'open questions: no Baalda tools'" \
-    chk_c3 "$PLAN" "$p"
+    chk_skip "$PLAN" "$p"
 
 p=$(mutate "$BRANCHES" hub-stop '/^2\. Search/,/^3\. Read/s/ Continue\.$/ Stop./')
 expect_fail "no Continue. after the missing-hub text fails" "no 'Continue.' after 'open questions: no hub for this repo'" \
-    chk_c3 "$PLAN" "$p"
+    chk_skip "$PLAN" "$p"
 
 p=$(mutate "$BRANCHES" no-tools-text 's/open questions: no Baalda tools/open questions: tools gone/')
 expect_fail "a reference with no missing-tools skip text fails" "no 'open questions: no Baalda tools'" \
-    chk_c3 "$PLAN" "$p"
+    chk_skip "$PLAN" "$p"
 
 p=$(mutate "$BRANCHES" no-hub-text 's/open questions: no hub for this/open questions: hub gone for this/')
 expect_fail "a reference with no missing-hub skip text fails" "no 'open questions: no hub for this repo'" \
-    chk_c3 "$PLAN" "$p"
+    chk_skip "$PLAN" "$p"
 
 p=$(mutate "$PLAN" no-skipped 's/Skipped steps/Omitted steps/g')
-expect_fail "Step 5 with no Skipped steps fails" "Step 5: no 'Skipped steps'" chk_c3 "$p" "$BRANCHES"
+expect_fail "Step 5 with no Skipped steps fails" "Step 5: no 'Skipped steps'" chk_skip "$p" "$BRANCHES"
 
 p=$(mutate "$PLAN" has-stop '/^## Step 2a/,/^## Step 3/s/^This step never stops the command\./Stop. This step never stops the command./')
-expect_fail "a Stop. in Step 2a fails" "Step 2a: has 'Stop.'" chk_c3 "$p" "$BRANCHES"
+expect_fail "a Stop. in Step 2a fails" "Step 2a: has 'Stop.'" chk_skip "$p" "$BRANCHES"
 
 p=$(mutate "$PLAN" no-never-stops 's/This step never stops the command/This step may stop the command/')
-expect_fail "Step 2a that may stop the command fails" "no 'This step never stops the command'" chk_c3 "$p" "$BRANCHES"
+expect_fail "Step 2a that may stop the command fails" "no 'This step never stops the command'" chk_skip "$p" "$BRANCHES"
 
 # No vault writes
 p=$(mutate "$PLAN" write-2a '/^## Step 2a/,/^## Step 3/s/^still decides\./still decides. Then call edit_note./')
@@ -374,21 +399,21 @@ expect_fail "Step 5 with no /brain:wrap fails" "Step 5: no '/brain:wrap'" chk_no
 p=$(mutate "$PLAN" vault-writes 's/This command reads the vault and never writes it\./This command writes the vault./')
 expect_fail "an Important section that allows vault writes fails" "Important: no 'reads the vault" chk_novault "$p" "$BRANCHES"
 
-# Criterion 5
+# The other texts
 p=$(mutate "$PLAN_REF" no-oq-heading 's/^### Open questions$/### Questions/')
-expect_fail "plan.md with no Open questions heading fails" "no '### Open questions'" chk_c5 "$p" "$WRAP_FILE" "$PLAN"
+expect_fail "plan.md with no Open questions heading fails" "no '### Open questions'" chk_docs "$p" "$WRAP_FILE" "$PLAN"
 
 p=$(mutate "$PLAN_REF" no-step2a 's/Step 2a/the step/g')
-expect_fail "plan.md that does not name Step 2a fails" "no 'Step 2a'" chk_c5 "$p" "$WRAP_FILE" "$PLAN"
+expect_fail "plan.md that does not name Step 2a fails" "no 'Step 2a'" chk_docs "$p" "$WRAP_FILE" "$PLAN"
 
 p=$(mutate "$PLAN_REF" no-wrap-ref 's#/brain:wrap#/brain:other#g')
-expect_fail "plan.md that does not name /brain:wrap fails" "plan.md Open questions: no '/brain:wrap'" chk_c5 "$p" "$WRAP_FILE" "$PLAN"
+expect_fail "plan.md that does not name /brain:wrap fails" "plan.md Open questions: no '/brain:wrap'" chk_docs "$p" "$WRAP_FILE" "$PLAN"
 
 p=$(mutate "$WRAP_FILE" no-plan-name 's#/flow:plan-milestone#/flow:other#g')
-expect_fail "wrap.md that does not name /flow:plan-milestone fails" 'does not name /flow:plan-milestone' chk_c5 "$PLAN_REF" "$p" "$PLAN"
+expect_fail "wrap.md that does not name /flow:plan-milestone fails" 'does not name /flow:plan-milestone' chk_docs "$PLAN_REF" "$p" "$PLAN"
 
 p=$(mutate "$PLAN" no-task '/^## Step 0a:/,/^## Step 0a1/s/open questions, //')
-expect_fail "Step 0a with no open questions task fails" "Step 0a: no 'open questions'" chk_c5 "$PLAN_REF" "$WRAP_FILE" "$p"
+expect_fail "Step 0a with no open questions task fails" "Step 0a: no 'open questions'" chk_docs "$PLAN_REF" "$WRAP_FILE" "$p"
 
 # Step 2 holds
 p=$(mutate "$PLAN" step2-ask '/^## Step 2:/,/^## Step 2a/s/^The draft is the yardstick/Ask with AskUserQuestion. The draft is the yardstick/')

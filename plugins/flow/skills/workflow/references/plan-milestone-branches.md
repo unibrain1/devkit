@@ -63,7 +63,8 @@ Step 3 of the command.
    If no tool loads, add "open questions: no Baalda tools" to the skipped
    list. Continue.
 2. Search the vault for `$REPO`. The hub is the note whose `repo:` line
-   names this repo. If there is no hub, add "open questions: no hub for this
+   names this repo. If more than one hub matches, ask which hub with
+   AskUserQuestion. If there is no hub, add "open questions: no hub for this
    repo" to the skipped list. Continue.
 3. Read `Inbox/Open questions.md`. Read the `## <Hub>` section. If the read
    fails, add the reason to the skipped list. Continue. If there is no
