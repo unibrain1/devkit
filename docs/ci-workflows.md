@@ -54,8 +54,9 @@ reusable workflow changed since the previous tag. It opens a PR in each
 caller repo that has an old pin. The PR also adds each job permission that
 the new workflow asks for and the caller job lacks. If a caller job has no
 `permissions` block, or has a `devkit` line that the script cannot read, the
-script reports `manual` for it and changes nothing. Dependabot still opens
-its weekly PR as a fallback.
+script reports `manual` for it and changes nothing. A CRLF caller file that
+has a pin to move is also `manual`. Dependabot still opens its weekly PR as a
+fallback.
 
 Rules of the bump:
 
@@ -66,7 +67,9 @@ Rules of the bump:
 - Origin must have the tag at the same commit. If not, the script exits 2.
 - An `exists` line with no open PR, and a `manual` line, need hand work.
   Merge or delete the branch, or edit the caller by hand.
-- A rerun after a failure is safe. The script deletes its partial branch.
+- After a failed write, the script deletes its partial branch. If it cannot,
+  it says so, and you delete the branch by hand. A branch from an earlier run
+  with no open PR gives `exists` and exit 1.
 
 These PRs carry the label `devkit-pin`. `/flow:deps` lists them and merges
 them at a milestone boundary, on the answer of the owner. The command does
@@ -139,7 +142,8 @@ run of each job on the head, and the check rollup shows only the newest run
 of a name. A skipped run would hide a failed run, and GitHub counts the skip
 as a pass. `Check the last review` reads the check runs, so the two jobs and
 each caller job need `checks: read`. A caller that does not grant it fails at
-startup. The bump PR of `flow-devkit-pins` adds it to the caller job when the job has a `permissions` block. Otherwise the repo is reported `manual`. A
+startup. The bump PR of `flow-devkit-pins` adds it to the caller job when
+the job has a `permissions` block. Otherwise the repo is reported `manual`. A
 Dependabot bump to v1.10.0 or later needs it by hand.
 A failed or cancelled lookup run is a completed run too, so the next
 unrelated label copies its result. To end a copied failure, re-run the last

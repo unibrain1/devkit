@@ -3,10 +3,9 @@
 # Lists the open Dependabot PRs, the open PRs with the label devkit-pin from
 # the account of the user, and the alerts of all repos of one or more
 # owners. The account that ran flow-devkit-pins opens the devkit-pin PRs, so
-# a PR with that label from another account is not listed. Groups the PRs by
+# a PR with that label from another account is not listed. It groups the PRs by
 # unique bump. /flow:deps reads the output, analyzes each unique bump once,
-# and prints one table. The script only
-# reads. It changes nothing on GitHub.
+# and prints one table. The script only reads. It changes nothing on GitHub.
 #
 # Usage: flow-deps-triage [--since DAYS] [owner ...]
 #   owner         A GitHub user or org. Archived repos are left out. With no

@@ -25,8 +25,10 @@
 #
 # A pin line is a line that matches pin_re in lib/devkit-pin.sh:
 # "uses: unibrain1/devkit/<path>@<40 hex>" with an optional "# vX.Y.Z"
-# comment, or the same line with "@main" (and no comment). The script keeps
-# the trailing white space of a pin line (a CRLF file too).
+# comment, or the same line with "@main" (and no comment). A pin line keeps
+# its trailing bytes. In --templates, a CRLF file is edited byte for byte. In
+# --bump, a CRLF caller file that has a pin to move is "manual": the
+# permission reader cannot read it (see the manual list below).
 #
 # --templates  Changes each pin line in
 #     plugins/flow/templates/*/.github/workflows/*.yml and *.yaml to
@@ -88,30 +90,39 @@
 #                                 fails (exit 1).
 #       <repo>: current           Each SHA pin is at <tag>.
 #       <repo>: skip main         No SHA pin. A caller is on @main.
-#       <repo>: skip tag          No SHA pin and no @main line. A devkit
-#                                 ref is a tag (or devkit is only in a
-#                                 comment).
+#       <repo>: skip tag          No SHA pin that pin_re matches and no
+#                                 @main line. A devkit ref is a tag, a
+#                                 branch, a short SHA, or a SHA with a
+#                                 comment that is not "# vX.Y.Z". Or devkit
+#                                 is only in a comment.
 #       <repo>: manual <reason>   The script changes no file in the repo.
-#     A repo is manual when one of these is true. The checks run in this
-#     order, and all of them run before the check for an open PR or the
-#     branch (so a manual repo never prints "exists"):
+#     A repo is manual when one of these is true. The first check runs for
+#     the repo. The other checks run for each file with a SHA pin that is not
+#     at <tag>, in file order, and for each job of that file in order. The
+#     first check that fails gives the reason. All of them run before the
+#     check for an open PR or the branch (so a manual repo never prints
+#     "exists"):
 #       - a workflow file that names unibrain1/devkit/ has a "uses:" line
-#         that the script cannot read (a quoted value, no @ ref);
-#       - in a file with a SHA pin that is not at <tag>, a job with a devkit
-#         SHA ref (also a job already at <tag>) calls a file that has no
-#         workflow_call at <tag>, or calls a file with permissions in a form
-#         other than a block map or {};
+#         that the script cannot read (a quoted value, no @ ref). This check
+#         runs first, for each file of the repo;
+#       - a job with a devkit SHA ref (also a job already at <tag>) calls a
+#         file that has no workflow_call at <tag>, or calls a file with
+#         permissions in a form other than a block map or {};
 #       - the caller job has no permissions block, or a block in a form
-#         other than a block map, or {} when a scope must be added (a
-#         job is checked one after the other, so the first one that fails
-#         gives the reason);
-#       - after that, the file has a different number of SHA pin lines than
-#         jobs that the script can read (a quoted job key, a flow map of
-#         jobs, and so on).
-#     A failure in one repo does not stop the other repos. The branch of a
-#     failed repo is deleted again. If that fails, stderr says so, and the
-#     branch can hold a part of the change: delete it, then run the script
-#     again.
+#         other than a block map or {}. This is manual in any case. A {}
+#         block is manual only when a scope must be added;
+#       - after the jobs of a file, the file has a different number of SHA
+#         pin lines than jobs that the script can read (a quoted job key, a
+#         flow map of jobs, and so on). A CRLF caller file always has this
+#         fault: the awk scan does not read "jobs:\r", so it finds no job.
+#         The reason is the "job form that the script cannot read" one.
+#     A failure in one repo does not stop the other repos. After a failed
+#     PUT, a failed build of the write request, or a failed "gh pr create",
+#     the script deletes the branch of the repo again. If that fails, stderr
+#     says so, and the branch can hold a part of the change: delete it, then
+#     run the script again. The script does not delete a branch that an
+#     earlier run left. That case prints "exists <branch> (no open PR, ...)"
+#     and the repo fails (exit 1).
 #
 # Environment:
 #   FLOW_DEPS_OWNERS  The default owners, with a space between them.
@@ -511,9 +522,11 @@ rank() {
     esac
 }
 
-# old_label <file>...: the old version for the "Bumps" line. It is the
-# first vX.Y.Z comment of a pin line that moves, else the first old ref, else
-# "unknown". The value is one word, so the Bumps line still matches the
+# old_label <file>...: the old version for the "Bumps" line. It reads each
+# pin line whose ref is not the tag SHA. A "@main" line counts, also in
+# --bump, where that line does not move, so the PR text can say "from main to
+# <tag>". The label is the first vX.Y.Z comment of such a line, else the
+# first old ref, else "unknown". The value is one word, so the Bumps line still matches the
 # Dependabot form that flow-deps-triage reads ("from <one word> to <word>").
 old_label() {
     local f line ref cmt first_ref=""

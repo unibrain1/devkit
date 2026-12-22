@@ -1151,6 +1151,19 @@ else
     fail "bump edge: an @main line in a file with a moved pin stays @main"
 fi
 
+# a manual repo with an open PR for the branch prints manual, not exists
+newcase edge-manual-prexists
+addrepo acme/a
+printf '%s\n' 'jobs:' '  review:' \
+    "    uses: unibrain1/devkit/.github/workflows/claude-review.yml@@@OLD@@ # v1.0.0" | addwf acme/a review.yml
+X_PR_EXISTS="https://github.com/acme/a/pull/50" run_pins --bump v1.1.0 acme
+if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && ! printf '%s\n' "$OUT_TXT" | grep -q 'exists' \
+    && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
+    pass "bump edge: a manual repo with an open PR prints manual, not exists, with no PUT"
+else
+    fail "bump edge: a manual repo with an open PR prints manual, not exists, with no PUT" "$OUT_TXT" "$ERR_TXT"
+fi
+
 # a PR or the branch exists
 newcase edge-prexists
 addrepo acme/a

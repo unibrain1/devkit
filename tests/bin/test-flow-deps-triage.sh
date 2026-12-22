@@ -317,6 +317,27 @@ else
     fail "12b: a failed pr view exits 1 and shows the gh error" "exit: $status" "stderr: $err"
 fi
 
+# 18e: two devkit-pin PRs in two repos, with the body that flow-devkit-pins
+# writes, are one bump with both PRs. Owner pin-org has its own fixtures.
+echo '[{"nameWithOwner":"pin-org/one"},{"nameWithOwner":"pin-org/two"}]' > "$FIX/repos-pin-org.json"
+echo '[]' > "$FIX/open-pin-org.json"
+echo '[]' > "$FIX/merged-pin-org.json"
+cat > "$FIX/label-pin-org.json" <<'EOF'
+[
+ {"repository":{"nameWithOwner":"pin-org/one"},"number":7,"title":"Bump the devkit pin to v1.10.0","url":"https://example.test/one/7"},
+ {"repository":{"nameWithOwner":"pin-org/two"},"number":8,"title":"Bump the devkit pin to v1.10.0","url":"https://example.test/two/8"}
+]
+EOF
+for r in one:7 two:8; do
+    jq -n '{body: "Bumps [unibrain1/devkit](https://github.com/unibrain1/devkit) from v1.9.1 to v1.10.0.\n\nFiles:\n- `.github/workflows/review.yml`\n",
+      headRefOid: "shapin", mergeable: "MERGEABLE",
+      statusCheckRollup: [{__typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS"}]}' \
+        > "$FIX/pr-pin-org_${r%%:*}-${r##*:}.json"
+done
+run pin-org > "$TMPROOT/out.json" 2> "$TMPROOT/err.txt"
+check "18e: two devkit-pin PRs with the written body are one bump with both PRs" \
+    '[.bumps[] | select(.name == "unibrain1/devkit")] | length == 1 and (.[0].from == "v1.9.1") and (.[0].to == "v1.10.0") and (.[0].prs == ["pin-org/one#7", "pin-org/two#8"])'
+
 # 11b: any other alert failure (here HTTP 401) stops the run.
 err="$(STUB_ALERT_AUTH_FAIL=1 run example-org 2>&1 >/dev/null)"
 status=$?
