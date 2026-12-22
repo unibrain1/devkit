@@ -81,6 +81,10 @@ For each bump with bucket `needs decision`:
    severity.
 3. Do not read the body again for the other PRs of the same bump.
 
+A `devkit-pin` bump is the exception. Each of its PRs has its own body.
+Read the body of each PR of that bump. Put each `WRITE: <scope>` line in the
+finding, with the repo.
+
 A bump with bucket `blocked` gets no analysis. Its finding is the `reason`
 of its PR (a merge conflict or a failed check).
 

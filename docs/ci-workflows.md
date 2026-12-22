@@ -35,7 +35,9 @@ Dependabot opens the bump PR at the next weekly run after a devkit release.
 The `github-actions` cooldown in the template `dependabot.yml` has
 `exclude: ["unibrain1/*"]`, so the 7-day wait does not apply to devkit. The
 devkit `dependabot.yml` also reads the template workflow folders, so each
-devkit tag opens one PR that moves the template pin.
+devkit tag opens one PR that moves the template pin. Step 8.5 of
+`/flow:ship-milestone` opens a `devkit-pin` PR for the same pin. Close the
+Dependabot PR when the `devkit-pin` PR is open.
 The `github-actions` entry has a `devkit` group (`unibrain1/devkit*`) before
 the `actions` group. The devkit pin PR is then not in the PR of the other
 action updates, which a person can merge at any time.
