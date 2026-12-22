@@ -29,7 +29,7 @@ in Registry and MyGunLog. Other work in those repos continues. See
 
 | Item | Source | License | How devkit uses it |
 | --- | --- | --- | --- |
-| `asd-ste100` skill | [danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill) at [`c5026c9`](https://github.com/danyuchn/asd-ste100-skill/commit/c5026c9e262e62bf8c500a46a195a92b2469765f) (2026-12-08). | MIT, © 2026 Dustin Yuchen Teng | Listed in `.claude-plugin/marketplace.json` with upstream as an HTTPS `url` source, pinned to this SHA. A `github` source clones over SSH only (design section 4). No copy in devkit. `upstream-sync.yml` opens a PR when upstream moves. |
+| `asd-ste100` skill | [danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill) at [`d0840dc`](https://github.com/danyuchn/asd-ste100-skill/commit/d0840dcf1696a499e86b80a1f49af674b53f419c) (2026-12-21). | MIT, © 2026 Dustin Yuchen Teng | Listed in `.claude-plugin/marketplace.json` with upstream as an HTTPS `url` source, pinned to this SHA. A `github` source clones over SSH only (design section 4). No copy in devkit. `upstream-sync.yml` opens a PR when upstream moves. |
 
 Short parts of two flow agents are adapted from MIT-licensed projects. Each
 agent file names its source next to the adapted text. They came to devkit
