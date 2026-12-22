@@ -28,6 +28,10 @@
 #      notes-removal resume: `Resume before the merge`, `diff-filter=D`,
 #      and `removal-sha`. The script keeps the notes in the repo.
 #
+#   h. Step 8.5 sits after Step 8 and before Step 9. It runs
+#      `flow-devkit-pins --templates` before `--bump`, it is for the devkit
+#      repo only, and Step 7 names the pin PRs.
+#
 # Each check also runs on a broken copy, to prove that it can fail.
 #
 # COMMANDS_DIR points the test at a copy of plugins/flow/commands.
@@ -218,6 +222,58 @@ bad_removal_resume() {
     done
 }
 
+# bad_pin_step <file>: check h.
+bad_pin_step() {
+    local s8 s85 s9 step85 step7 t b phrase
+    s8="$(line_of "$1" '### Step 8:')"
+    s85="$(line_of "$1" '### Step 8.5:')"
+    s9="$(line_of "$1" '### Step 9:')"
+    if [ -z "$s85" ]; then
+        echo "no Step 8.5 heading"
+        return
+    fi
+    if [ -z "$s8" ] || [ -z "$s9" ] || [ "$s85" -le "$s8" ] || [ "$s85" -ge "$s9" ]; then
+        echo "Step 8.5 is not after Step 8 and before Step 9"
+    fi
+    step85="$(awk -v h='### Step 8.5:' 'index($0, h) == 1 { on = 1; print; next } on && /^### / { exit } on' "$1" | flat)"
+    t="$(printf '%s' "$step85" | grep -ob 'flow-devkit-pins --templates' | head -n 1 | cut -d: -f1)"
+    b="$(printf '%s' "$step85" | grep -ob 'flow-devkit-pins --bump' | head -n 1 | cut -d: -f1)"
+    if [ -z "$t" ] || [ -z "$b" ]; then
+        echo "Step 8.5 does not run both --templates and --bump"
+    elif [ "$t" -ge "$b" ]; then
+        echo "Step 8.5 runs --bump before --templates"
+    fi
+    case "$step85" in
+        *'Run this step only in the devkit repo'*) ;;
+        *) echo "Step 8.5 does not say devkit only" ;;
+    esac
+    step7="$(section "$1" 7 | flat)"
+    for phrase in 'It also opens a PR that moves the template pins' \
+        'the devkit pin PRs in the caller repos'; do
+        case "$step7" in
+            *"$phrase"*) ;;
+            *) echo "Step 7 does not say: $phrase" ;;
+        esac
+    done
+    for phrase in 'only when a reusable workflow changed' \
+        'also when the first one exits non-zero' \
+        'Do not run `flow-release-milestone` again' \
+        'each `manual` line and each `exists` line'; do
+        case "$step85" in
+            *"$phrase"*) ;;
+            *) echo "Step 8.5 does not say: $phrase" ;;
+        esac
+    done
+    case "$(section "$1" 9 | flat)" in
+        *'Pin PRs:'*) ;;
+        *) echo "Step 9 has no Pin PRs: line" ;;
+    esac
+    case "$(awk '/^## Important/ { on = 1; next } /^## / { on = 0 } on' "$1" | flat)" in
+        *'`devkit-pin/$ARGUMENTS` and the PR through the GitHub API'*) ;;
+        *) echo "Important does not say the bump makes the devkit-pin/ branch and PR" ;;
+    esac
+}
+
 # check <label> <function> <file>: the real file passes <function>.
 check() {
     local out
@@ -237,6 +293,7 @@ check "d. Step 8 names the tag, the GitHub release, and the stable move" bad_scr
 check "e. the person-review question is in Step 4 only" bad_person_review "$SHIP"
 check "f. finish-milestone.md hands off to /flow:ship-milestone only" bad_finish "$FINISH"
 check "g. ship-milestone.md has no notes-removal resume text" bad_removal_resume "$SHIP"
+check "h. Step 8.5 runs --templates then --bump, devkit only, and Step 7 names the pin PRs" bad_pin_step "$SHIP"
 check "g. milestone-branches.md has no notes-removal resume text" bad_removal_resume "$MILESTONE_BRANCHES"
 
 if [ ! -e "$REAL_REPO/tests/commands/test-release-self-review.sh" ]; then
@@ -402,5 +459,42 @@ n=$((n + 1))
 copy="$TMPROOT/$n.md"
 { cat "$FINISH"; printf '\n%s\n' 'The script flow-release-milestone does the merge.'; } > "$copy"
 expect_clean "f. the script name alone passes" bad_finish "$copy"
+
+# h.
+mutate "$SHIP" 's/^### Step 8\.5:/### Step 8.6:/' &&
+    expect "h. a missing Step 8.5 heading fails" bad_pin_step "$copy" "no Step 8.5 heading"
+n=$((n + 1))
+copy="$TMPROOT/$n.md"
+{
+    awk '/^### Step 8\.5:/ { skip = 1; next } /^### / { skip = 0 } !skip' "$SHIP"
+    printf '%s\n' '### Step 8.5: moved' 'flow-devkit-pins --templates x' 'flow-devkit-pins --bump x'
+} > "$copy"
+expect "h. a Step 8.5 after Step 9 fails" bad_pin_step "$copy" "not after Step 8 and before Step 9"
+mutate "$SHIP" 's/flow-devkit-pins --templates <version>/flow-devkit-pins --other <version>/' &&
+    expect "h. a missing --templates call fails" bad_pin_step "$copy" "does not run both"
+n=$((n + 1))
+copy="$TMPROOT/$n.md"
+sed -e 's/^flow-devkit-pins --templates <version>$/TMPL/' \
+    -e 's/^flow-devkit-pins --bump <version>$/flow-devkit-pins --templates <version>/' \
+    -e 's/^TMPL$/flow-devkit-pins --bump <version>/' "$SHIP" > "$copy"
+expect "h. --bump before --templates fails" bad_pin_step "$copy" "runs --bump before --templates"
+mutate "$SHIP" 's/Run this step only in the devkit repo/Run this step in each repo/' &&
+    expect "h. a Step 8.5 that is not devkit only fails" bad_pin_step "$copy" "does not say devkit only"
+mutate "$SHIP" 's/that moves the template pins/that moves a pin/' &&
+    expect "h. a Step 7 with no template pin text fails" bad_pin_step "$copy" "Step 7 does not say: It also opens"
+mutate "$SHIP" 's/devkit pin PRs in the caller repos/PRs in the caller repos/' &&
+    expect "h. a Step 7 with no caller PR text fails" bad_pin_step "$copy" "the devkit pin PRs in the caller repos"
+mutate "$SHIP" 's/only when a reusable workflow changed/in each case/' &&
+    expect "h. a Step 8.5 with no changed-workflow rule fails" bad_pin_step "$copy" "only when a reusable workflow changed"
+mutate "$SHIP" 's/^- Pin PRs:/- Pins:/' &&
+    expect "h. a Step 9 with no Pin PRs line fails" bad_pin_step "$copy" "no Pin PRs: line"
+mutate "$SHIP" 's/`devkit-pin\/\$ARGUMENTS` and the PR/the branch and the PR/' &&
+    expect "h. an Important with no devkit-pin/ bullet fails" bad_pin_step "$copy" "Important does not say"
+mutate "$SHIP" 's/also when the first one exits non-zero/in order/' &&
+    expect "h. a Step 8.5 that does not run both commands fails" bad_pin_step "$copy" "also when the first one"
+mutate "$SHIP" 's/^`flow-release-milestone` again./Run it again./' &&
+    expect "h. a Step 8.5 with no do-not-rerun rule fails" bad_pin_step "$copy" "flow-release-milestone"
+mutate "$SHIP" 's/each `manual` line and each `exists` line/each line/' &&
+    expect "h. a Step 8.5 with no manual/exists rule fails" bad_pin_step "$copy" "manual"
 
 harness_report

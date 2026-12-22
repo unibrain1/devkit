@@ -10,7 +10,7 @@ An earlier run merged the PR and then stopped. The milestone branch is gone, so 
 2. Find the milestone number as in Step 5, but use `state=all` in the `gh api` call. The milestone can be closed.
 3. Skip the rest of Step 1, and Steps 2 to 6.5.
 4. In Step 7, show the PR, the version, and the remaining steps: tag the merge commit, push the tag, create the release, close the milestone. Ask with AskUserQuestion: `Stop` or `Merge and release`.
-5. Go to Step 8. The script skips the steps that are already done.
+5. Go to Step 8. The script skips the steps that are already done. The resume run also opens the pin PRs in Step 8.5 (devkit only).
 
 ## ship-milestone Step 1: Marker or notes check failed
 

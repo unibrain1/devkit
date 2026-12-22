@@ -367,10 +367,12 @@ if [ "$mode" = "--pin" ]; then
         echo "${prog}: '${tag}' is not a tag of the form vX.Y.Z." >&2
         exit 2
     fi
-    # The old pin is "@main", or "@<40 hex>" with an optional "# vX.Y.Z"
-    # comment. Another repo's SHA line does not match.
-    pin_re='^([[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+unibrain1/devkit/[^@[:space:]]+)@(main|[0-9a-f]{40}([[:space:]]+#[[:space:]]*v[0-9]+\.[0-9]+\.[0-9]+)?)[[:space:]]*$'
-    # The sed that uses pin_re takes ~ as its delimiter, because pin_re has |.
+    # Only --pin needs the lib, so the other modes run from a copy of this
+    # file alone. The path is relative to the real script, so shellcheck
+    # cannot follow it.
+    # shellcheck source=/dev/null
+    . "$(dirname "$src")/lib/devkit-pin.sh"
+    : "${pin_re:?}"
     wf_dir="${top}/.github/workflows"
     # A glob in a folder that the script cannot read matches nothing, and
     # "no caller" would hide the callers.
@@ -407,7 +409,7 @@ if [ "$mode" = "--pin" ]; then
         [ -n "$rel" ] || continue
         f="${top}/${rel}"
         open_tmp "$rel"
-        sed -E "s~${pin_re}~\\1@${sha} # ${tag}~" "$f" > "$tmp" || write_failed "$rel"
+        sed -E "s~${pin_re}~\\1@${sha} # ${tag}\\5~" "$f" > "$tmp" || write_failed "$rel"
         perm=644
         if [ -x "$f" ]; then perm=755; fi
         # Do the link check again, so a link that appeared after the first

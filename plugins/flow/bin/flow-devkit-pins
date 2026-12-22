@@ -1,0 +1,994 @@
+#!/usr/bin/env bash
+#
+# Moves the devkit pins after a release. /flow:ship-milestone runs it in
+# devkit after Step 8 (the tag push). A caller pins each devkit workflow to a
+# commit SHA, so a release gets to a caller only through a PR that moves the
+# pin. The owner merges each PR at a milestone boundary (the devkit pin rule
+# in docs/ci-workflows.md). /flow:deps finds the PRs by the devkit-pin label.
+#
+# Usage:
+#   flow-devkit-pins --templates <tag>
+#   flow-devkit-pins --list [owner ...]
+#   flow-devkit-pins --bump <tag> [owner ...]
+#
+#   <tag>   A tag of the form vX.Y.Z. It must be in this repo and on origin,
+#           and both must name the same commit (--templates and --bump).
+#   owner   A GitHub user or org. Archived repos are left out. With no
+#           owner, the owners in FLOW_DEPS_OWNERS. With no variable, the
+#           owner of the current repo (from flow-repo).
+#
+# The script runs only in a devkit work tree: HEAD has a
+# .claude-plugin/marketplace.json named "devkit". In another repo it prints
+# one skip line and exits 0. The checks run in this order: usage (exit 2),
+# jq (exit 1), a git repository (exit 2), then the devkit check (skip, exit
+# 0). jq comes first because the devkit check reads the file with jq.
+#
+# A pin line is a line that matches pin_re in lib/devkit-pin.sh:
+# "uses: unibrain1/devkit/<path>@<40 hex>" with an optional "# vX.Y.Z"
+# comment, or the same line with "@main" (and no comment). The script keeps
+# the trailing white space of a pin line (a CRLF file too).
+#
+# --templates  Changes each pin line in
+#     plugins/flow/templates/*/.github/workflows/*.yml and *.yaml to
+#     "@<tag SHA> # <tag>". A file that is a symlink is skipped with a line
+#     on stderr. The change is made in a temp work tree at the tag commit,
+#     so the current checkout does not change. The script pushes the commit
+#     to branch devkit-pin/<tag> on origin, and opens a PR to main with the
+#     label devkit-pin. gh runs with -R <owner/repo> from the URL of origin
+#     when that is a github.com URL. Then a wrong default repo of gh cannot
+#     get the PR.
+#       exists <url>      An open PR exists already. The script stops.
+#       exists <branch> (no open PR, ...)   The branch exists with no open
+#                         PR. It can be partial. Exit 1.
+#     When no pin line changes, it prints "The template pins are at <tag>."
+#     and stops. When there is no template workflow file at all, it exits
+#     1. When "gh pr create" fails, the script deletes the pushed branch
+#     again. If that fails too, it says so on stderr.
+#
+# --list  Reads .github/workflows/*.yml and *.yaml on the default branch of
+#     each repo. Prints one line for each "uses: unibrain1/devkit/..." line,
+#     with a tab between the fields: repo, file, ref (main, a tag, or a
+#     SHA), and the vX.Y.Z of the comment (empty when there is none). A repo
+#     with no .github/workflows folder prints no line. An HTTP 404 for that
+#     folder prints one line on stderr (no access, or no folder).
+#
+# --bump  First finds the previous tag: the highest vX.Y.0 tag below <tag>
+#     (a milestone tag). A hotfix tag (patch above 0) and a pre-release tag
+#     do not count, so a hotfix that changed a reusable workflow does not
+#     hide the change. A reusable workflow is a .github/workflows file with
+#     workflow_call at <tag>. It prints one of these lines, then goes on or
+#     stops:
+#       No reusable workflow is in <tag>. No caller bump is needed.
+#                       (stops)
+#       No reusable workflow changed since <prev>. No caller bump is needed.
+#                       (stops)
+#       Reusable workflows changed since <prev>: <files>.
+#       No tag is below <tag>, so each reusable workflow counts as changed.
+#     Then, for each repo with a SHA pin that is not the tag SHA, the script:
+#       1. Changes each SHA pin line to "@<tag SHA> # <tag>". A pin on
+#          @main or on a tag does not change.
+#       2. Adds each permission that a job of the new reusable workflow asks
+#          for at a higher level than the caller job grants (write > read >
+#          none). The reusable workflow asks for its top-level permissions
+#          and the permissions of each job. A scope that the caller has
+#          goes up in place. A new scope goes on a new line after the last
+#          scope of the block. Each other line stays the same, byte for
+#          byte. No scope goes down or out.
+#       3. Makes the label devkit-pin, then makes branch devkit-pin/<tag>
+#          from the head of the default branch, writes each changed file
+#          there, and opens a PR with the label.
+#     It prints one line for each repo with a devkit caller:
+#       <repo>: opened <url>      The PR is open now. The line ends with
+#                                 " (write: <scope>, ...)" when the PR adds
+#                                 a scope at write. The PR body has one
+#                                 "WRITE: <scope>" line for each such scope.
+#       <repo>: exists <url>      An open PR exists already.
+#       <repo>: exists <branch> (no open PR, ...)   The branch exists with
+#                                 no open PR. It can be partial. The repo
+#                                 fails (exit 1).
+#       <repo>: current           Each SHA pin is at <tag>.
+#       <repo>: skip main         No SHA pin. A caller is on @main.
+#       <repo>: skip tag          No SHA pin and no @main line. A devkit
+#                                 ref is a tag (or devkit is only in a
+#                                 comment).
+#       <repo>: manual <reason>   The script changes no file in the repo.
+#     A repo is manual when one of these is true. The checks run in this
+#     order, and all of them run before the check for an open PR or the
+#     branch (so a manual repo never prints "exists"):
+#       - a workflow file that names unibrain1/devkit/ has a "uses:" line
+#         that the script cannot read (a quoted value, no @ ref);
+#       - in a file with a SHA pin that is not at <tag>, a job with a devkit
+#         SHA ref (also a job already at <tag>) calls a file that has no
+#         workflow_call at <tag>, or calls a file with permissions in a form
+#         other than a block map or {};
+#       - the caller job has no permissions block, or a block in a form
+#         other than a block map, or {} when a scope must be added (a
+#         job is checked one after the other, so the first one that fails
+#         gives the reason);
+#       - after that, the file has a different number of SHA pin lines than
+#         jobs that the script can read (a quoted job key, a flow map of
+#         jobs, and so on).
+#     A failure in one repo does not stop the other repos. The branch of a
+#     failed repo is deleted again. If that fails, stderr says so, and the
+#     branch can hold a part of the change: delete it, then run the script
+#     again.
+#
+# Environment:
+#   FLOW_DEPS_OWNERS  The default owners, with a space between them.
+#
+# Exit codes:
+#   0  Done, or nothing to do (also the skip outside devkit).
+#   1  A gh or git call failed, jq is not installed, or a branch exists with
+#      no open PR. stderr names it. --bump: the other repos were done first.
+#   2  Usage error, a bad owner, not in a git repository, or a tag that is
+#      not vX.Y.Z, not in this repo, not on origin, or not the same commit
+#      on origin.
+
+set -Eeuo pipefail
+
+prog="$(basename "$0")"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The path is relative to this script, so shellcheck cannot follow it.
+# shellcheck source=/dev/null
+. "${script_dir}/lib/devkit-pin.sh"
+: "${pin_re:?}"
+
+# A failed jq or git call must exit 1, the documented code, not its own.
+# shellcheck disable=SC2329 # called only through the ERR trap
+on_err() {
+    echo "${prog}: a command failed at line $1." >&2
+    exit 1
+}
+trap 'on_err "$LINENO"' ERR
+
+label_name="devkit-pin"
+label_color="0366d6"
+label_desc="Moves the devkit pin to a new release"
+repo_re='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
+file_re='^[A-Za-z0-9._-]+\.ya?ml$'
+# Each devkit uses line, also on a tag ref. Groups: 2 path, 3 ref, 4 comment.
+uses_re='^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+unibrain1/devkit/([^@[:space:]]+)@([^[:space:]#]+)([[:space:]]+#.*)?[[:space:]]*$'
+cmt_tag_re='^[[:space:]]+#[[:space:]]*(v[0-9]+\.[0-9]+\.[0-9]+)([[:space:]]|$)'
+# A uses line that names devkit, also in a form that uses_re cannot read.
+devkit_use_re='^[^#]*uses:[[:space:]]*["'"'"']?unibrain1/devkit/'
+# A caller job's uses value, with the comment removed.
+job_uses_re='^unibrain1/devkit/\.github/workflows/([A-Za-z0-9._-]+\.ya?ml)@([0-9a-f]{40})$'
+
+usage() {
+    {
+        echo "Usage: ${prog} --templates <tag>"
+        echo "       ${prog} --list [owner ...]"
+        echo "       ${prog} --bump <tag> [owner ...]"
+    } >&2
+    exit 2
+}
+
+mode="${1:-}"
+case "$mode" in
+    --templates) [ "$#" -eq 2 ] || usage ;;
+    --list) ;;
+    --bump) [ "$#" -ge 2 ] || usage ;;
+    *) usage ;;
+esac
+shift
+
+if ! command -v jq >/dev/null 2>&1; then
+    echo "${prog}: jq is not installed." >&2
+    exit 1
+fi
+if ! top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+    echo "${prog}: not in a git repository." >&2
+    exit 2
+fi
+
+# The same check as flow-move-stable. A file that jq cannot parse is a skip
+# here, because no release step of another repo must fail on it.
+is_devkit() {
+    local name
+    git -C "$top" cat-file -e HEAD:.claude-plugin/marketplace.json 2>/dev/null || return 1
+    name="$(git -C "$top" show HEAD:.claude-plugin/marketplace.json 2>/dev/null \
+        | jq -r '.name // empty' 2>/dev/null)" || return 1
+    [ "$name" = devkit ]
+}
+if ! is_devkit; then
+    echo "HEAD has no .claude-plugin/marketplace.json named devkit. Skip."
+    exit 0
+fi
+
+work="$(mktemp -d)"
+wt=""
+# shellcheck disable=SC2329 # called only through the EXIT trap
+cleanup() {
+    # Each "|| true" here is on purpose: the clean-up must not change the
+    # exit code of the script.
+    if [ -n "$wt" ]; then
+        git -C "$top" worktree remove --force "$wt" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$work"
+    if [ -n "$wt" ]; then git -C "$top" worktree prune >/dev/null 2>&1 || true; fi
+}
+trap cleanup EXIT
+
+# resolve_tag <tag>: set tag and tag_sha, or exit. The tag must be on origin
+# and name the same commit there. A local tag that was moved or never pushed
+# would put a SHA in the caller PRs that no release has. Nothing has changed
+# on GitHub when this exits.
+resolve_tag() {
+    local remote_refs remote_sha
+    tag="$1"
+    if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "${prog}: '${tag}' is not a tag of the form vX.Y.Z." >&2
+        exit 2
+    fi
+    if ! tag_sha="$(git -C "$top" rev-parse --verify --quiet "refs/tags/${tag}^{commit}")"; then
+        echo "${prog}: ${tag} is not a tag in this repo. Fetch the release tags from origin, then try again." >&2
+        exit 2
+    fi
+    # An annotated tag has a "^{}" line with the commit. A lightweight tag
+    # has only the plain line, and that is the commit.
+    if ! remote_refs="$(git -C "$top" ls-remote origin "refs/tags/${tag}^{}" "refs/tags/${tag}")"; then
+        echo "${prog}: git ls-remote failed for origin." >&2
+        exit 1
+    fi
+    remote_sha="$(awk -F '\t' -v p="refs/tags/${tag}^{}" '$2 == p { print $1; exit }' <<< "$remote_refs")"
+    [ -n "$remote_sha" ] || remote_sha="$(awk -F '\t' -v p="refs/tags/${tag}" '$2 == p { print $1; exit }' <<< "$remote_refs")"
+    if [ -z "$remote_sha" ]; then
+        echo "${prog}: ${tag} is not on origin. Push the tag, then try again." >&2
+        exit 2
+    fi
+    if [ "$remote_sha" != "$tag_sha" ]; then
+        echo "${prog}: ${tag} is ${tag_sha} here and ${remote_sha} on origin. Fix the local tag, then try again." >&2
+        exit 2
+    fi
+}
+
+# resolve_owners [owner ...]: set the owners array, or exit.
+resolve_owners() {
+    local o repo
+    owners=("$@")
+    if [ "${#owners[@]}" -eq 0 ]; then
+        read -ra owners <<< "${FLOW_DEPS_OWNERS:-}"
+    fi
+    if [ "${#owners[@]}" -eq 0 ]; then
+        repo="$("${script_dir}/flow-repo")" || exit 1
+        owners=("${repo%%/*}")
+    fi
+    for o in "${owners[@]}"; do
+        if ! [[ "$o" =~ ^[A-Za-z0-9._-]+$ ]] || [ "${o#-}" != "$o" ]; then
+            echo "${prog}: '${o}' is not an owner name." >&2
+            exit 2
+        fi
+    done
+}
+
+# list_repos <owner>: print the non-archived repos of the owner.
+list_repos() {
+    local out r
+    if ! out="$(gh repo list "$1" --no-archived --json nameWithOwner -L 1000 --jq '.[].nameWithOwner')"; then
+        echo "${prog}: gh repo list failed for owner $1." >&2
+        return 1
+    fi
+    while IFS= read -r r; do
+        [ -n "$r" ] || continue
+        if [[ "$r" =~ $repo_re ]]; then
+            printf '%s\n' "$r"
+        else
+            echo "${prog}: skipped the repo name '${r//[^[:print:]]/?}': it has a character that is not allowed." >&2
+        fi
+    done <<< "$out"
+}
+
+# fetch_callers <repo> <dir>: save each workflow file of the default branch
+# that names unibrain1/devkit/ to <dir>/f/<name>, its blob SHA to
+# <dir>/f/<name>.sha, and its name to <dir>/files. It runs in a condition,
+# where set -e has no effect, so each step checks its own result.
+fetch_callers() {
+    local repo="$1" dir="$2" names name
+    if ! mkdir -p "$dir/f" || ! : > "$dir/files"; then return 1; fi
+    if ! gh api "repos/${repo}/contents/.github/workflows" > "$dir/ls.json" 2> "$dir/ls.err"; then
+        # No folder, or an empty repo: the repo has no caller. A repo that
+        # the token cannot read gives the same 404, so say it.
+        if grep -q '(HTTP 404)' "$dir/ls.err"; then
+            echo "${prog}: ${repo}: no access or no workflows folder (HTTP 404)" >&2
+            return 0
+        fi
+        cat "$dir/ls.err" >&2
+        echo "${prog}: gh api failed for .github/workflows of ${repo}." >&2
+        return 1
+    fi
+    if ! names="$(jq -r 'if type == "array" then .[] | select(.type == "file") | .name else empty end' "$dir/ls.json")"; then
+        echo "${prog}: cannot parse the .github/workflows list of ${repo}." >&2
+        return 1
+    fi
+    while IFS= read -r name; do
+        case "$name" in
+            *.yml | *.yaml) ;;
+            *) continue ;;
+        esac
+        if ! [[ "$name" =~ $file_re ]]; then
+            echo "${prog}: ${repo}: skipped the file name '${name//[^[:print:]]/?}': it has a character that is not allowed." >&2
+            continue
+        fi
+        if ! gh api "repos/${repo}/contents/.github/workflows/${name}" > "$dir/get.json"; then
+            echo "${prog}: gh api failed for .github/workflows/${name} of ${repo}." >&2
+            return 1
+        fi
+        if ! jq -e '.encoding == "base64" and (.sha | type == "string" and test("^[0-9a-f]{40}$"))' \
+            "$dir/get.json" >/dev/null 2>&1; then
+            echo "${prog}: gh api gave no base64 content and blob SHA for .github/workflows/${name} of ${repo}." >&2
+            return 1
+        fi
+        # -j writes no newline at the end, so the file keeps its own last byte.
+        if ! jq -j '.content | gsub("\n"; "") | @base64d' "$dir/get.json" > "$dir/f/$name" \
+            || ! jq -r '.sha' "$dir/get.json" > "$dir/f/$name.sha"; then
+            echo "${prog}: cannot decode .github/workflows/${name} of ${repo}." >&2
+            return 1
+        fi
+        if grep -q 'unibrain1/devkit/' "$dir/f/$name"; then
+            printf '%s\n' "$name" >> "$dir/files" || return 1
+        fi
+    done <<< "$names"
+}
+
+# ensure_label [repo]: make the devkit-pin label. A label that exists is
+# not an error.
+ensure_label() {
+    local err="$work/label.err" args=()
+    [ -z "${1:-}" ] || args=(-R "$1")
+    if gh label create "$label_name" ${args[@]+"${args[@]}"} --color "$label_color" \
+        --description "$label_desc" >/dev/null 2> "$err"; then
+        return 0
+    fi
+    grep -qi 'already exists' "$err" && return 0
+    cat "$err" >&2
+    echo "${prog}: gh label create ${label_name} failed${1:+ for $1}." >&2
+    return 1
+}
+
+# ends_nl <file>: true when the file is empty or ends with a newline.
+ends_nl() {
+    [ ! -s "$1" ] || [ -z "$(tail -c 1 "$1")" ]
+}
+
+# transform <in> <out> <edits> <skip_main>: apply the permission edits of
+# <edits> (AWK_EDIT), then move the pin lines to the tag. skip_main=1 keeps
+# a pin on @main. The sed puts group 5 of pin_re back, so the trailing white
+# space of a pin line stays. The awk and sed add a newline to a last line
+# that has none. The copy gets the newline first, and the script removes it
+# again at the end, so the last byte of the file stays as it was.
+transform() {
+    local in="$1" out="$2" edits="$3" addr=""
+    [ "$4" != 1 ] || addr='/@main[[:space:]]*$/!'
+    cp "$in" "$work/t.in"
+    ends_nl "$in" || printf '\n' >> "$work/t.in"
+    DP_EDITS="$edits" LC_ALL=C awk "$AWK_EDIT" "$work/t.in" \
+        | LC_ALL=C sed -E "${addr}s~${pin_re}~\\1@${tag_sha} # ${tag}\\5~" > "$work/t.out"
+    if ends_nl "$in"; then
+        cat "$work/t.out" > "$out"
+    else
+        printf '%s' "$(cat "$work/t.out")" > "$out"
+    fi
+}
+
+# AWK_SCAN reads one workflow file and prints:
+#   T <form>                                 top-level permissions
+#   J <job> <form> <uses> <last> <indent>    each job, at the end
+#   S <ctx> <scope> <level> <line>           each scope of a block
+# <form> is block, empty ({}), none (no key), or other. A block with no
+# scope, a scope line that is not "scope: read|write|none", an anchor, an
+# alias, or a flow map with content is "other". <ctx> is the job name, or
+# (top). <last> is the line number of the last scope of the job block, and
+# <indent> the indent of its scopes. A job key matches [A-Za-z0-9_-]+, so
+# it is never "(top)".
+# shellcheck disable=SC2016 # awk code, not shell text
+AWK_SCAN='
+function strip(v) {
+    sub(/^[ \t]+/, "", v)
+    if (v ~ /^#/) return ""
+    sub(/[ \t]+#.*$/, "", v)
+    sub(/[ \t]+$/, "", v)
+    return v
+}
+function close_perm() {
+    if (perm_open && nent[ctx] == 0) form[ctx] = "other"
+    perm_open = 0
+}
+function open_perm(c, v, i) {
+    ctx = c
+    if (v == "") form[c] = "block"
+    else if (v == "{}") form[c] = "empty"
+    else form[c] = "other"
+    if (v == "") { perm_open = 1; perm_ind = i; ent_ind = -1; nent[c] = 0 }
+}
+BEGIN { in_jobs = 0; job = ""; job_ind = -1; perm_open = 0; nj = 0; ns = 0 }
+{
+    line = $0
+    if (line ~ /^[ \t]*$/ || line ~ /^[ \t]*#/) next
+    match(line, /^ */)
+    ind = RLENGTH
+    body = substr(line, ind + 1)
+    key = ""
+    val = ""
+    if (body ~ /^[A-Za-z0-9_-]+:([ \t]|$)/) {
+        c = index(body, ":")
+        key = substr(body, 1, c - 1)
+        val = strip(substr(body, c + 1))
+    }
+    if (perm_open) {
+        if (ind > perm_ind) {
+            if (ent_ind < 0) ent_ind = ind
+            if (ind != ent_ind || key == "" || val !~ /^(read|write|none)$/) {
+                form[ctx] = "other"
+            } else {
+                ns++
+                s_ctx[ns] = ctx; s_scope[ns] = key; s_lvl[ns] = val; s_line[ns] = NR
+                nent[ctx]++
+                last[ctx] = NR
+                eind[ctx] = ent_ind
+            }
+            next
+        }
+        close_perm()
+    }
+    if (ind == 0) {
+        in_jobs = (key == "jobs")
+        job = ""
+        job_ind = -1
+        if (key == "permissions") open_perm("(top)", val, 0)
+        next
+    }
+    if (!in_jobs) next
+    if (job_ind < 0) job_ind = ind
+    if (ind <= job_ind) {
+        job = ""
+        if (ind == job_ind && key != "") {
+            job = key
+            nj++
+            jname[nj] = job
+            prop_ind[job] = -1
+        }
+        next
+    }
+    if (job == "") next
+    if (prop_ind[job] < 0) prop_ind[job] = ind
+    if (ind != prop_ind[job]) next
+    if (key == "permissions") open_perm(job, val, ind)
+    else if (key == "uses") uses[job] = val
+}
+END {
+    close_perm()
+    if ("(top)" in form) print "T\t" form["(top)"]
+    for (i = 1; i <= nj; i++) {
+        j = jname[i]
+        print "J\t" j "\t" ((j in form) ? form[j] : "none") "\t" uses[j] "\t" (last[j] + 0) "\t" (eind[j] + 0)
+    }
+    for (i = 1; i <= ns; i++) print "S\t" s_ctx[i] "\t" s_scope[i] "\t" s_lvl[i] "\t" s_line[i]
+}
+'
+
+# AWK_EDIT copies a file and applies the edits in the file $DP_EDITS:
+#   R <line> <level>                         set the level of a scope line
+#   A <line> <indent> <scope> <level>        add a scope line after <line>
+# Only the level word of an R line changes. A comment after it stays.
+# shellcheck disable=SC2016 # awk code, not shell text
+AWK_EDIT='
+BEGIN {
+    ef = ENVIRON["DP_EDITS"]
+    while ((r = (getline l < ef)) > 0) {
+        split(l, a, "\t")
+        if (a[1] == "R") {
+            raise[a[2]] = a[3]
+        } else if (a[1] == "A") {
+            pad = ""
+            for (i = 0; i < a[3]; i++) pad = pad " "
+            add[a[2]] = add[a[2]] pad a[4] ": " a[5] "\n"
+        }
+    }
+    if (r < 0) exit 2
+}
+{
+    line = $0
+    if (FNR in raise) {
+        c = index(line, ":")
+        head = substr(line, 1, c)
+        rest = substr(line, c + 1)
+        match(rest, /^[ \t]+/)
+        head = head substr(rest, 1, RLENGTH)
+        rest = substr(rest, RLENGTH + 1)
+        rest = substr(rest, (substr(rest, 1, 5) == "write") ? 6 : 5)
+        line = head raise[FNR] rest
+    }
+    print line
+    if (FNR in add) printf "%s", add[FNR]
+}
+'
+
+rank() {
+    case "$1" in
+        write) echo 2 ;;
+        read) echo 1 ;;
+        *) echo 0 ;;
+    esac
+}
+
+# old_label <file>...: the old version for the "Bumps" line. It is the
+# first vX.Y.Z comment of a pin line that moves, else the first old ref, else
+# "unknown". The value is one word, so the Bumps line still matches the
+# Dependabot form that flow-deps-triage reads ("from <one word> to <word>").
+old_label() {
+    local f line ref cmt first_ref=""
+    for f in "$@"; do
+        while IFS= read -r line || [ -n "$line" ]; do
+            [[ "$line" =~ $pin_re ]] || continue
+            ref="${BASH_REMATCH[3]%%[[:space:]]*}"
+            cmt="${BASH_REMATCH[4]}"
+            [ "$ref" != "$tag_sha" ] || continue
+            if [[ "$cmt" =~ $cmt_tag_re ]]; then
+                printf '%s' "${BASH_REMATCH[1]}"
+                return 0
+            fi
+            [ -n "$first_ref" ] || first_ref="$ref"
+        done < "$f"
+    done
+    printf '%s' "${first_ref:-unknown}"
+}
+
+# --- --templates -----------------------------------------------------------
+
+if [ "$mode" = "--templates" ]; then
+    resolve_tag "$1"
+    branch="${label_name}/${tag}"
+    # The raw URL, not "remote get-url", which applies insteadOf. A URL that
+    # is not on github.com gives no -R, and gh picks the repo itself.
+    origin_repo=""
+    rflag=()
+    origin_url="$(git -C "$top" config --get remote.origin.url || true)"
+    if [[ "$origin_url" =~ github\.com[:/]([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)$ ]]; then
+        origin_repo="${BASH_REMATCH[1]%.git}"
+        rflag=(-R "$origin_repo")
+    fi
+    if ! url="$(gh pr list ${rflag[@]+"${rflag[@]}"} --head "$branch" --state open --json url --jq '.[0].url // empty')"; then
+        echo "${prog}: gh pr list failed for ${branch}." >&2
+        exit 1
+    fi
+    if [ -n "$url" ]; then
+        echo "exists ${url}"
+        exit 0
+    fi
+    if ! remote="$(git -C "$top" ls-remote --heads origin "refs/heads/${branch}")"; then
+        echo "${prog}: git ls-remote failed for origin." >&2
+        exit 1
+    fi
+    if [ -n "$remote" ]; then
+        echo "exists ${branch} (no open PR, the branch can be partial: delete it, then run again)"
+        exit 1
+    fi
+
+    # A temp work tree at the tag commit, so the checkout of the user does
+    # not change and the PR holds only the pin lines.
+    wt="${work}/wt"
+    if ! git -C "$top" worktree add --quiet --detach "$wt" "$tag_sha"; then
+        echo "${prog}: git worktree add failed for ${tag}." >&2
+        exit 1
+    fi
+    : > "${work}/none"
+    changed=()
+    old=""
+    seen=0
+    for f in "$wt"/plugins/flow/templates/*/.github/workflows/*.yml \
+        "$wt"/plugins/flow/templates/*/.github/workflows/*.yaml; do
+        # A link could point out of the work tree, and the write would
+        # follow it.
+        if [ -L "$f" ]; then
+            echo "${prog}: skipped ${f#"${wt}"/}: it is a symlink." >&2
+            continue
+        fi
+        [ -f "$f" ] || continue
+        seen=$((seen + 1))
+        transform "$f" "${work}/new" "${work}/none" 0
+        if ! cmp -s "$f" "${work}/new"; then
+            [ -n "$old" ] || old="$(old_label "$f")"
+            cat "${work}/new" > "$f"
+            changed+=("${f#"${wt}"/}")
+        fi
+    done
+    if [ "$seen" -eq 0 ]; then
+        echo "${prog}: ${tag} has no template workflow file in plugins/flow/templates/." >&2
+        exit 1
+    fi
+    if [ "${#changed[@]}" -eq 0 ]; then
+        echo "The template pins are at ${tag}."
+        exit 0
+    fi
+
+    {
+        echo "Move the template devkit pins to ${tag}"
+        echo
+        echo "A new repo from a family template must start on the reusable"
+        echo "workflows of the last release, so each template pin moves to ${tag}."
+    } > "${work}/msg"
+    {
+        echo "Bumps [unibrain1/devkit](https://github.com/unibrain1/devkit) from ${old} to ${tag}."
+        echo
+        echo "This PR moves each devkit pin in \`plugins/flow/templates/\` to the SHA of ${tag} (\`${tag_sha}\`). A new repo from a family template then starts on the workflows of this release."
+        echo
+        echo "Files:"
+        for rel in "${changed[@]}"; do echo "- \`${rel}\`"; done
+        echo
+        echo "Merge this PR at a milestone boundary only (devkit pin rule)."
+    } > "${work}/body.md"
+
+    ensure_label "$origin_repo" || exit 1
+    if ! git -C "$wt" add -- "${changed[@]}" || ! git -C "$wt" commit --quiet -F "${work}/msg"; then
+        echo "${prog}: git commit failed in the temp work tree." >&2
+        exit 1
+    fi
+    # A detached commit pushed to the branch name leaves no local branch,
+    # so a later run is not blocked by a stale branch.
+    if ! git -C "$wt" push --quiet origin "HEAD:refs/heads/${branch}"; then
+        echo "${prog}: git push of ${branch} to origin failed." >&2
+        exit 1
+    fi
+    if ! url="$(gh pr create ${rflag[@]+"${rflag[@]}"} --base main --head "$branch" --label "$label_name" \
+        --title "Move the template devkit pins to ${tag}" --body-file "${work}/body.md")"; then
+        # A branch with no PR would block the next run ("exists"). Delete it.
+        if git -C "$wt" push --quiet origin --delete "$branch"; then
+            echo "${prog}: gh pr create failed. The branch ${branch} is deleted from origin again. Run the script again." >&2
+        else
+            echo "${prog}: gh pr create failed, AND the branch ${branch} is still on origin. Delete it by hand (git push origin --delete ${branch}), then run the script again." >&2
+        fi
+        exit 1
+    fi
+    echo "opened ${url##*$'\n'}"
+    exit 0
+fi
+
+# --- --list ----------------------------------------------------------------
+
+if [ "$mode" = "--list" ]; then
+    resolve_owners "$@"
+    n=0
+    for owner in "${owners[@]}"; do
+        repos="$(list_repos "$owner")" || exit 1
+        while IFS= read -r repo; do
+            [ -n "$repo" ] || continue
+            n=$((n + 1))
+            d="${work}/repo/${n}"
+            fetch_callers "$repo" "$d" || exit 1
+            while IFS= read -r name; do
+                [ -n "$name" ] || continue
+                while IFS= read -r line || [ -n "$line" ]; do
+                    [[ "$line" =~ $uses_re ]] || continue
+                    ref="${BASH_REMATCH[3]}"
+                    cmt=""
+                    if [[ "${BASH_REMATCH[4]}" =~ $cmt_tag_re ]]; then cmt="${BASH_REMATCH[1]}"; fi
+                    printf '%s\t%s\t%s\t%s\n' "$repo" ".github/workflows/${name}" "$ref" "$cmt"
+                done < "${d}/f/${name}"
+            done < "${d}/files"
+        done <<< "$repos"
+    done
+    exit 0
+fi
+
+# --- --bump ----------------------------------------------------------------
+
+resolve_tag "$1"
+shift
+resolve_owners "$@"
+branch="${label_name}/${tag}"
+
+# ver_lt <a> <b>: true when vX.Y.Z <a> is lower than <b>. 10# stops a
+# leading zero from being read as octal.
+ver_lt() {
+    local a b i
+    IFS=. read -ra a <<< "${1#v}"
+    IFS=. read -ra b <<< "${2#v}"
+    for i in 0 1 2; do
+        if ((10#${a[i]} != 10#${b[i]})); then
+            ((10#${a[i]} < 10#${b[i]}))
+            return
+        fi
+    done
+    return 1
+}
+
+# The previous tag is the highest milestone tag (patch 0) below <tag>. A
+# hotfix tag does not count: the change of a hotfix to a reusable workflow
+# would then be hidden from the next release. A pre-release tag does not
+# match, so it does not count either.
+all_tags="$(git -C "$top" tag -l 'v*')"
+prev=""
+while IFS= read -r t; do
+    [[ "$t" =~ ^v[0-9]+\.[0-9]+\.0$ ]] || continue
+    if ver_lt "$t" "$tag" && { [ -z "$prev" ] || ver_lt "$prev" "$t"; }; then prev="$t"; fi
+done <<< "$all_tags"
+
+# The reusable workflows at the tag, and the permissions that each asks for.
+mkdir -p "${work}/rw"
+reusables=()
+wf_paths="$(git -C "$top" ls-tree --name-only "$tag_sha" .github/workflows/)"
+while IFS= read -r p; do
+    rn="${p#.github/workflows/}"
+    [[ "$rn" =~ $file_re ]] || continue
+    git -C "$top" show "${tag_sha}:${p}" > "${work}/rw/${rn}"
+    # A file, not a pipe: grep -q stops early, and with pipefail the
+    # SIGPIPE of git would read as "no workflow_call".
+    if grep -Eq '^[^#]*(^|[^A-Za-z0-9_-])workflow_call([^A-Za-z0-9_-]|$)' "${work}/rw/${rn}"; then
+        reusables+=("$rn")
+    fi
+done <<< "$wf_paths"
+
+if [ "${#reusables[@]}" -eq 0 ]; then
+    echo "No reusable workflow is in ${tag}. No caller bump is needed."
+    exit 0
+fi
+if [ -n "$prev" ]; then
+    diff_paths="$(git -C "$top" diff --name-only "$prev" "$tag_sha" -- .github/workflows/)"
+    moved=()
+    for rn in "${reusables[@]}"; do
+        if grep -qxF ".github/workflows/${rn}" <<< "$diff_paths"; then moved+=("$rn"); fi
+    done
+    if [ "${#moved[@]}" -eq 0 ]; then
+        echo "No reusable workflow changed since ${prev}. No caller bump is needed."
+        exit 0
+    fi
+    echo "Reusable workflows changed since ${prev}: ${moved[*]}."
+else
+    echo "No tag is below ${tag}, so each reusable workflow counts as changed."
+fi
+
+# For each reusable workflow: need/<name> holds "scope<TAB>level", the
+# highest level of each scope over the top-level block and each job block.
+# need/<name>.bad holds the reason when a block has another form.
+mkdir -p "${work}/need"
+for rn in "${reusables[@]}"; do
+    LC_ALL=C awk "$AWK_SCAN" "${work}/rw/${rn}" > "${work}/need/${rn}.scan"
+    if awk -F '\t' '($1 == "T" && $2 == "other") || ($1 == "J" && $3 == "other") { f = 1 }
+        END { exit !f }' "${work}/need/${rn}.scan"; then
+        echo "${rn} in ${tag} has a permissions block that is not a block map or {}" > "${work}/need/${rn}.bad"
+    fi
+    awk -F '\t' '
+        function rank(l) { return l == "write" ? 2 : (l == "read" ? 1 : 0) }
+        $1 == "S" { if (!($3 in m) || rank($4) > rank(m[$3])) m[$3] = $4 }
+        END { for (s in m) print s "\t" m[s] }' "${work}/need/${rn}.scan" \
+        | LC_ALL=C sort > "${work}/need/${rn}"
+done
+
+# process_repo <repo> <n>: bump one repo, and print its line. It runs in a
+# subshell with its own ERR trap, so a failure stops this repo only.
+process_repo() (
+    set -e
+    repo="$1"
+    d="${work}/repo/$2"
+    trap 'echo "${prog}: ${repo}: a command failed at line ${LINENO}." >&2; exit 1' ERR
+
+    if ! fetch_callers "$repo" "$d"; then exit 1; fi
+    [ -s "${d}/files" ] || exit 0
+
+    say() { printf '%s: %s\n' "$repo" "$*"; }
+
+    n_sha=0
+    n_main=0
+    : > "${d}/change"
+    while IFS= read -r name; do
+        f="${d}/f/${name}"
+        file_sha=0
+        file_cur=0
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ "$line" =~ $devkit_use_re ]] && ! [[ "$line" =~ $uses_re ]]; then
+                say "manual .github/workflows/${name} has a devkit line the script cannot read"
+                exit 0
+            fi
+            [[ "$line" =~ $uses_re ]] || continue
+            ref="${BASH_REMATCH[3]}"
+            if [ "$ref" = main ]; then
+                n_main=$((n_main + 1))
+            elif [[ "$line" =~ $pin_re ]]; then
+                file_sha=$((file_sha + 1))
+                [ "$ref" != "$tag_sha" ] || file_cur=$((file_cur + 1))
+            fi
+        done < "$f"
+        n_sha=$((n_sha + file_sha))
+        if [ "$file_sha" -gt "$file_cur" ]; then printf '%s\n' "$name" >> "${d}/change"; fi
+    done < "${d}/files"
+
+    if [ ! -s "${d}/change" ]; then
+        if [ "$n_sha" -gt 0 ]; then
+            say current
+        elif [ "$n_main" -gt 0 ]; then
+            say skip main
+        else
+            say skip tag
+        fi
+        exit 0
+    fi
+
+    : > "${d}/perms.md"
+    : > "${d}/writes"
+    mkdir -p "${d}/new"
+    while IFS= read -r name; do
+        f="${d}/f/${name}"
+        rel=".github/workflows/${name}"
+        LC_ALL=C awk "$AWK_SCAN" "$f" > "${d}/scan"
+        awk -F '\t' '$1 == "J"' "${d}/scan" > "${d}/jobs"
+        : > "${d}/edits"
+
+        # A reusable workflow is called only from a job uses: line. When the
+        # scan finds a different number of such jobs than such pin lines, a
+        # job is in a form the scan cannot read, and its permissions would
+        # not be checked.
+        pins=0
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ "$line" =~ $pin_re ]] && [[ "$line" =~ $uses_re ]] \
+                && [ "${BASH_REMATCH[3]}" != main ] \
+                && [[ "${BASH_REMATCH[2]}" == .github/workflows/* ]]; then
+                pins=$((pins + 1))
+            fi
+        done < "$f"
+        jobs=0
+        while IFS=$'\t' read -r _ job form uses last eind; do
+            [[ "$uses" =~ $job_uses_re ]] || continue
+            jobs=$((jobs + 1))
+            rn="${BASH_REMATCH[1]}"
+            where="${rel} job ${job}"
+            if [ ! -f "${work}/need/${rn}" ]; then
+                say "manual ${where} calls ${rn}, which has no workflow_call in ${tag}"
+                exit 0
+            fi
+            if [ -f "${work}/need/${rn}.bad" ]; then
+                say "manual $(cat "${work}/need/${rn}.bad")"
+                exit 0
+            fi
+            case "$form" in
+                block | empty) ;;
+                none)
+                    say "manual ${where} has no permissions block"
+                    exit 0
+                    ;;
+                *)
+                    say "manual ${where} has a permissions block that is not a block map"
+                    exit 0
+                    ;;
+            esac
+            while IFS=$'\t' read -r scope level; do
+                [ -n "$scope" ] || continue
+                have="$(awk -F '\t' -v j="$job" -v s="$scope" \
+                    '$1 == "S" && $2 == j && $3 == s { print $4 "\t" $5; exit }' "${d}/scan")"
+                have_lvl="${have%%$'\t'*}"
+                have_line="${have#*$'\t'}"
+                [ "$(rank "$level")" -gt "$(rank "${have_lvl:-none}")" ] || continue
+                if [ "$form" = empty ]; then
+                    say "manual ${where} has permissions: {} and needs ${scope}: ${level}"
+                    exit 0
+                fi
+                if [ -n "$have" ]; then
+                    printf 'R\t%s\t%s\n' "$have_line" "$level" >> "${d}/edits"
+                    echo "- \`${rel}\`, job \`${job}\`: \`${scope}: ${level}\` (was \`${have_lvl}\`)" >> "${d}/perms.md"
+                    if [ "$level" = write ]; then echo "$scope" >> "${d}/writes"; fi
+                else
+                    printf 'A\t%s\t%s\t%s\t%s\n' "$last" "$eind" "$scope" "$level" >> "${d}/edits"
+                    echo "- \`${rel}\`, job \`${job}\`: \`${scope}: ${level}\` (new)" >> "${d}/perms.md"
+                    if [ "$level" = write ]; then echo "$scope" >> "${d}/writes"; fi
+                fi
+            done < "${work}/need/${rn}"
+        done < "${d}/jobs"
+        if [ "$jobs" -ne "$pins" ]; then
+            say "manual ${rel} has a devkit workflow pin in a job form that the script cannot read"
+            exit 0
+        fi
+        transform "$f" "${d}/new/${name}" "${d}/edits" 1
+    done < "${d}/change"
+
+    if ! url="$(gh pr list -R "$repo" --head "$branch" --state open --json url --jq '.[0].url // empty')"; then
+        echo "${prog}: gh pr list failed for ${repo}." >&2
+        exit 1
+    fi
+    if [ -n "$url" ]; then
+        say "exists ${url}"
+        exit 0
+    fi
+    if ! ref="$(gh api "repos/${repo}/git/matching-refs/heads/${branch}" \
+        --jq ".[] | select(.ref == \"refs/heads/${branch}\") | .ref")"; then
+        echo "${prog}: gh api failed for the branches of ${repo}." >&2
+        exit 1
+    fi
+    if [ -n "$ref" ]; then
+        # A failed earlier run can leave the branch with no PR. Plain
+        # "exists" would hide that, and the owner would not open the PR.
+        say "exists ${branch} (no open PR, the branch can be partial: delete it, then run again)"
+        exit 1
+    fi
+
+    if ! base="$(gh api "repos/${repo}" --jq .default_branch)" || ! [[ "$base" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+        echo "${prog}: cannot read the default branch of ${repo}." >&2
+        exit 1
+    fi
+    if ! head="$(gh api "repos/${repo}/git/ref/heads/${base}" --jq .object.sha)" \
+        || ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "${prog}: cannot read the head of ${base} in ${repo}." >&2
+        exit 1
+    fi
+
+    # Do each step that can fail without a write first (the body, the
+    # PUT files, the label), so a failure leaves no branch.
+    moved_files=()
+    while IFS= read -r name; do moved_files+=("${d}/f/${name}"); done < "${d}/change"
+    old="$(old_label "${moved_files[@]}")"
+    {
+        echo "Bumps [unibrain1/devkit](https://github.com/unibrain1/devkit) from ${old} to ${tag}."
+        echo
+        echo "This PR moves each devkit SHA pin to ${tag} (\`${tag_sha}\`). A caller on \`@main\` or on a tag does not change."
+        echo
+        echo "Files:"
+        while IFS= read -r name; do echo "- \`.github/workflows/${name}\`"; done < "${d}/change"
+        echo
+        echo "Permissions added (a job of the new reusable workflow asks for them, and GitHub does not start a caller job that grants less):"
+        if [ -s "${d}/perms.md" ]; then cat "${d}/perms.md"; else echo "- None."; fi
+        if [ -s "${d}/writes" ]; then
+            echo
+            echo "This PR gives write access to the scopes below. Check each one before you merge."
+            sort -u "${d}/writes" | while IFS= read -r w; do echo "WRITE: ${w}"; done
+        fi
+        echo
+        echo "Merge this PR at a milestone boundary only (devkit pin rule)."
+    } > "${d}/body.md"
+    ensure_label "$repo" || exit 1
+
+    if ! gh api -X POST "repos/${repo}/git/refs" -f "ref=refs/heads/${branch}" -f "sha=${head}" >/dev/null; then
+        echo "${prog}: cannot make branch ${branch} in ${repo}." >&2
+        exit 1
+    fi
+    # From here, a failure must delete the branch again. A branch with no PR
+    # blocks the next run.
+    drop_branch() { # drop_branch <what failed>
+        echo "${prog}: ${repo}: $1" >&2
+        if gh api -X DELETE "repos/${repo}/git/refs/heads/${branch}" >/dev/null 2>&1; then
+            echo "${prog}: ${repo}: the branch ${branch} is deleted again. Run the script again." >&2
+        else
+            echo "${prog}: ${repo}: the branch ${branch} is still there, AND it can hold a part of the change. Delete it by hand, then run the script again." >&2
+        fi
+        exit 1
+    }
+    while IFS= read -r name; do
+        if ! jq -n --rawfile c "${d}/new/${name}" --arg m "Bump the devkit pin to ${tag}" \
+            --arg s "$(cat "${d}/f/${name}.sha")" --arg b "$branch" \
+            '{message: $m, content: ($c | @base64), sha: $s, branch: $b}' > "${d}/put.json"; then
+            drop_branch "cannot make the write request for .github/workflows/${name}."
+        fi
+        if ! gh api -X PUT "repos/${repo}/contents/.github/workflows/${name}" --input "${d}/put.json" >/dev/null; then
+            drop_branch "the write of .github/workflows/${name} failed."
+        fi
+    done < "${d}/change"
+
+    if ! url="$(gh pr create -R "$repo" --base "$base" --head "$branch" --label "$label_name" \
+        --title "Bump the devkit pin to ${tag}" --body-file "${d}/body.md")"; then
+        drop_branch "gh pr create failed."
+    fi
+    wlist="$(sort -u "${d}/writes" | paste -sd, - | sed 's/,/, /g')"
+    if [ -n "$wlist" ]; then
+        say "opened ${url##*$'\n'} (write: ${wlist})"
+    else
+        say "opened ${url##*$'\n'}"
+    fi
+)
+
+failed=0
+n=0
+for owner in "${owners[@]}"; do
+    repos="$(list_repos "$owner")" || exit 1
+    while IFS= read -r repo; do
+        [ -n "$repo" ] || continue
+        n=$((n + 1))
+        # The ERR trap and set -e of this shell would stop the loop on the
+        # first failed repo. process_repo sets its own.
+        trap - ERR
+        set +e
+        process_repo "$repo" "$n"
+        rc=$?
+        set -e
+        trap 'on_err "$LINENO"' ERR
+        [ "$rc" -eq 0 ] || failed=1
+    done <<< "$repos"
+done
+[ "$failed" -eq 0 ] || exit 1
+exit 0
