@@ -949,6 +949,17 @@ jobs:
     uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
+### devkit's own caller
+
+The file is `.github/workflows/devkit-secrets-scan.yml`. It runs on a pull
+request to `main` or `milestone/**`, and on a push to `main`. It calls
+`./.github/workflows/secrets-scan.yml`, so the job runs the file of the same
+commit.
+
+Add `secrets-scan / trufflehog` to the required checks of `main` only after
+the caller is on `main`. Before that, the check never reports on the PRs of
+other branches, and each merge waits.
+
 ## `node-site.yml`
 
 Builds and lints a Node static site on Cloudflare Pages or another host.
