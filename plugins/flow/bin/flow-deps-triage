@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 #
-# Lists the open Dependabot PRs and alerts of all repos of one or more
-# owners, and groups the PRs by unique bump. /flow:deps reads the output,
-# analyzes each unique bump once, and prints one table. The script only
-# reads. It changes nothing on GitHub.
+# Lists the open Dependabot PRs, the open PRs with the label devkit-pin from
+# the account of the user, and the alerts of all repos of one or more
+# owners. The account that ran flow-devkit-pins opens the devkit-pin PRs, so
+# a PR with that label from another account is not listed. It groups the PRs by
+# unique bump. /flow:deps reads the output, analyzes each unique bump once,
+# and prints one table. The script only reads. It changes nothing on GitHub.
 #
 # Usage: flow-deps-triage [--since DAYS] [owner ...]
 #   owner         A GitHub user or org. Archived repos are left out. With no
@@ -101,6 +103,10 @@ for owner in "${owners[@]}"; do
         --json repository,number,title,url -L 1000 --archived=false >> "$tmp/open.json"; then
         die "gh search prs (open) failed for owner $owner."
     fi
+    if ! gh search prs --label devkit-pin --author @me --state open --owner "$owner" \
+        --json repository,number,title,url -L 1000 --archived=false >> "$tmp/open.json"; then
+        die "gh search prs (devkit-pin) failed for owner $owner."
+    fi
     if ! gh search prs --author app/dependabot --merged --merged-at ">=$merged_from" \
         --owner "$owner" --json repository,number,title,url -L 1000 --archived=false >> "$tmp/merged.json"; then
         die "gh search prs (merged) failed for owner $owner."
@@ -132,7 +138,8 @@ for owner in "${owners[@]}"; do
     done <<< "$repos"
 done
 
-jq -r '.[] | [.repository.nameWithOwner, (.number | tostring), .title, .url] | @tsv' \
+# A PR with the label and from Dependabot is in both lists. unique_by keeps it once.
+jq -rs '(add // []) | unique_by(.url) | .[] | [.repository.nameWithOwner, (.number | tostring), .title, .url] | @tsv' \
     "$tmp/open.json" > "$tmp/open.tsv"
 while IFS=$'\t' read -r r n title url; do
     [ -n "$r" ] || continue

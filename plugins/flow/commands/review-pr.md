@@ -12,7 +12,7 @@ Review the **full accumulated branch diff**, as the CI review check does.
 This finds cross-commit issues (dead code, broken call interactions,
 unreachable paths) that per-file reviews miss. Run it before you push.
 
-**Review aspects (optional):** `$ARGUMENTS`  
+**Review aspects (optional):** `$ARGUMENTS`
 Available: `code` | `errors` | `comments` | `tests` | `security` | `spec` | `simplify` | `all`
 (default: every aspect except `simplify`)
 

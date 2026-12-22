@@ -435,7 +435,7 @@ flowchart LR
   }
 }</code></pre>
 <p>Install <code>flow@devkit</code> and <code>asd-ste100@devkit</code> at user scope. The steps are in <a href="install.md">docs/install.md</a>. <code>stable</code> is a branch that only moves forward. <code>/flow:ship-milestone</code> and the hotfix script move it after the tag push. A repo's <code>.claude/settings.json</code> holds no entry for these plugins. <code>flow-plugins --status</code> reports a project-level entry, pin, or install as a <code>conflict</code> with the exact fix. The SessionStart hook and the version gate in <code>flow-project-check</code> print one update line when a plugin is missing or stale. <code>/flow:setup</code> runs the line after approval.</p>
-<p>A plugin cannot ship a permission allowlist. Each project copies <code>templates/settings.json</code> one time when it migrates, and then owns its copy.</p>
+<p>A plugin cannot ship a permission allowlist. Each project copies <code>templates/settings.json</code> one time when it migrates, and then owns its copy. <code>/flow:setup</code> adds each missing allow entry later, after approval.</p>
 
 <h2 id="ci">Shared CI</h2>
 <div class="tbl">
@@ -480,6 +480,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: read
+      checks: read
       id-token: write
     uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
@@ -502,7 +503,7 @@ jobs:
   <tr><th></th><th colspan="2">Every repo</th></tr>
   <tr><td>Plugin</td><td colspan="2">User-level entry, <code>"ref": "stable"</code>, auto-update on. No project entry (#207).</td></tr>
   <tr><td>CI</td><td colspan="2"><code>uses: …@&lt;full SHA&gt; # vX.Y.Z</code> in every repo</td></tr>
-  <tr><td>How a change arrives</td><td colspan="2">Plugins: when <code>stable</code> moves at a release. CI: Dependabot opens one PR in each repo at the next weekly run after a devkit release. A person merges it at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
+  <tr><td>How a change arrives</td><td colspan="2">Plugins: when <code>stable</code> moves at a release. CI: <code>/flow:ship-milestone</code> opens a <code>devkit-pin</code> PR in each repo when a reusable workflow changed. Dependabot opens one PR weekly as a fallback. A person merges it at a milestone boundary only. See <a href="#main-match">section 8</a>.</td></tr>
   <tr><td>If a change is bad</td><td colspan="2">Fix devkit one time. A repo is not affected until its pin PR merges. A fix reaches a repo the same way.</td></tr>
 </table>
 </div>
@@ -581,7 +582,7 @@ jobs:
   <tr><td>1. Edit</td><td>Edit Registry's 1,052-line <code>claude-code-review.yml</code> on a branch.</td><td>Edit <code>claude-review.yml</code> on a devkit branch.</td></tr>
   <tr><td>2. Test</td><td>The PR that edits the file skips the review. You cannot see the change work before the merge.</td><td>Point the <code>devkit-sandbox</code> caller on <code>main</code> at your devkit branch. Open a test PR in the sandbox. The caller matches <code>main</code>, so the review runs your new logic.</td></tr>
   <tr><td>3. Merge</td><td>Merge to the milestone branch. Copy it to <code>main</code> for the parity rule.</td><td>Merge the devkit PR. Set the sandbox caller back to <code>@main</code>.</td></tr>
-  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>At the next milestone boundary, tag devkit. Dependabot opens one pin PR in each repo, Registry too. The review skips each PR one time. Merge each PR. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
+  <tr><td>4. Other repos</td><td>Make the same change in MyGunLog, where the first PR again skips the review.</td><td>At the next milestone boundary, tag devkit. Step 8.5 of <code>/flow:ship-milestone</code> opens one <code>devkit-pin</code> PR in each repo, Registry too. Dependabot is the fallback. The review skips each PR one time. Merge each PR. The next <code>/start-milestone</code> branches from this <code>main</code>.</td></tr>
 </table>
 </div>
 

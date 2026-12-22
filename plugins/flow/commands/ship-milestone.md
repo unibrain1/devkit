@@ -38,8 +38,11 @@ Step 1 finds a PR that an earlier run merged. Step 3 reuses an open PR.
 - The PR MUST target `main`, not any other branch.
 - Push only `milestone/$ARGUMENTS`, only to `origin`, and only for finding
   fixes in Step 4. After each verified fix push, Step 4 moves the `sha:`
-  line of the marker to the new tip. Never push `main`. Only
-  `flow-release-milestone` changes `main`, and it pushes only to `origin`.
+  line of the marker to the new tip. In the devkit repo, Step 8.5 also
+  pushes the new branch `devkit-pin/$ARGUMENTS`, only to `origin`. Never
+  push `main`. Only `flow-release-milestone` changes `main`, and it pushes
+  only to `origin`. In the caller repos, `flow-devkit-pins --bump` makes the
+  branch `devkit-pin/$ARGUMENTS` and the PR through the GitHub API.
 - This command does not finalize release notes. Send the user to
   `/flow:finish-milestone` if they are incomplete.
 - The `release` key sets the release type. `publish`, or no key, publishes
@@ -91,7 +94,8 @@ Before any other action, use TaskCreate to make one task for each step:
 find the state and check the branch, check the version and the milestone
 checks, create or reuse the PR, check the CI review and CI status, check
 the release preconditions, run the release checks and the required checks,
-ask the merge approval, run `flow-release-milestone`, output the summary.
+ask the merge approval, run `flow-release-milestone`, open the pin PRs
+(devkit only), output the summary.
 Set each task to `in_progress` when you begin it and `completed` on
 success. On failure, leave it `in_progress` and show the error.
 
@@ -478,7 +482,9 @@ Display:
 - Remind: "This will merge the PR, delete the `milestone/<version>` branch,
   create a tag, push to origin, and create a GitHub release." In the devkit
   repo (its `marketplace.json` is named `devkit`), add: "It also moves the
-  `stable` branch to the release commit, after the tag push." Then add the
+  `stable` branch to the release commit, after the tag push. It also opens a
+  PR that moves the template pins, and, when a reusable workflow changed, the
+  devkit pin PRs in the caller repos." Then add the
   merge method and the release case:
   - Merge method: squash if `main` requires linear history. Else a merge
     commit. The script chooses the method in Step 8 and prints it.
@@ -532,7 +538,7 @@ If the output stops at Step 12b (`flow-move-stable`), the tag is already on
 `origin` and the GitHub release does not exist. Exit 1 there means that
 `stable` is not an ancestor of the release commit. Check `origin/stable`
 and fix it by hand. Then run the script again: it skips the steps that
-are done.
+are done. After the fix, run the two pin commands of Step 8.5.
 
 On a non-zero exit, report the exact output and stop. Do not do the
 remaining steps by hand. Read `${CLAUDE_PLUGIN_ROOT}/skills/workflow/references/milestone-branches.md`, "ship-milestone Step 8: Script exits 1 or 2",
@@ -552,6 +558,33 @@ prints, the merge did not delete the branch. Read
 
 Then run `flow-milestone-count`. Show the count of milestones in progress.
 
+### Step 8.5: Open the pin PRs (devkit only)
+
+Run this step only in the devkit repo (its `marketplace.json` is named
+`devkit`). Otherwise, go to Step 9. The script also skips by itself in
+another repo. Run it after Step 8 exit 0 and the branch check:
+
+```bash
+flow-devkit-pins --templates <version>
+flow-devkit-pins --bump <version>
+```
+
+`--templates` opens one PR that moves the template pins to the new tag.
+`--bump` opens a `devkit-pin` PR in each caller repo that has an old pin. It
+does this only when a reusable workflow changed since the previous tag.
+Run both commands, also when the first one exits non-zero. Show the output
+of both commands. Keep the template PR line and the `--bump` result for
+Step 9.
+
+On a non-zero exit of one or both commands, tell the user to run each failed
+command again by hand after the fix. The release is done. Do not run
+`flow-release-milestone` again.
+
+List each `manual` line and each `exists` line of the `--bump` output as an
+open item, with what the user must do. For a `manual` line, the user edits
+the caller repo by hand. For an `exists` line, the user merges or deletes
+the branch.
+
 ### Step 9: Output summary and deploy
 
 ```text
@@ -563,11 +596,15 @@ Release <version> created
 - Milestone: closed
 - Branch: milestone/<version> deleted
 - CI review: <the Step 4 status>
+- Pin PRs: <template PR or message>, <N> caller PRs (<the --bump result>) (devkit repo only; otherwise omit)
 ```
 
 The merge method comes from the `Merge method:` line of the script. A
 resumed run after the merge prints no such line. Then write `not checked
 (resumed after the merge)`.
+
+If Step 8.5 listed an open item (a `manual` or `exists` line), show each
+one again after the summary, with what the user must do.
 
 Tell the user that the project's deploy procedure (`deploy` key) deploys the
 tag, never the current `main`. If the `deploy` key is present, name its

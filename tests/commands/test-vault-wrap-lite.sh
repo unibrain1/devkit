@@ -19,6 +19,8 @@
 #   - lock.md, pickup.md, tidy.md, SKILL.md and CLAUDE.md match (AC 7).
 #   - wrap appends its line when another wrap made the daily note first
 #     (issue #232).
+#   - wrap, pickup, tidy and ids.md keep the Open questions note in one
+#     `## <Hub>` section for each project (issue #301).
 #
 # ROOT points the test at a copy of the repo.
 #
@@ -167,7 +169,7 @@ has "wrap skips a metadata-only session" 'The session changed only metadata' "$W
 has "step 8 appends the hub line once" 'Append the hub log line once (step 6.5,' "$WRAP"
 has "step 8 writes no state block for an ended activity" \
     'Do not append a state block (step 6.1) for an ended activity.' "$WRAP"
-has "the open-questions append has a key" '-questions`' "$WRAP"
+has "the append of an absent open-questions section has a key" '-questions`' "$WRAP"
 has "commands/wrap.md stops without header.md" 'or `header.md` cannot be read, tell the user.' "$BRAIN/commands/wrap.md"
 has "step 0 lists the skip cases" \
     'Write nothing, and tell the user why, when one of these is' "$WRAP"
@@ -202,5 +204,83 @@ has "rule 9 names the adopted exception" \
 has "the append after an adopted create is outside the budget" \
     'the append after an adopted create (step 5.4)' "$WRAP"
 has "a normal wrap still makes 8 calls or fewer" 'makes 8 vault calls or fewer' "$WRAP"
+
+# Issue #301: Open questions has one `## <Hub>` section for each project.
+# step <file> <top-level step number>: the text of one numbered step.
+step() {
+    awk -v n="$2" '/^## Steps/ {s = 1; next} /^## / {s = 0}
+        s && $0 ~ "^" n "\\. " {on = 1; print; next}
+        on && /^[0-9]+\. / {on = 0} s && on' "$1" 2>/dev/null | tr -s ' \n' ' '
+}
+# in_step <label> <text> <step text> <file:step>
+in_step() {
+    if [[ "$3" == *"$2"* ]]; then
+        pass "$1"
+    else
+        fail "$1" "not in $4: $2"
+    fi
+}
+wrap7=$(step "$WRAP" 7)
+in_step "wrap 7.1 adds a line with edit_note insert_after" \
+    'one `edit_note` call (call 8)' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.1 uses an insert_after edit" \
+    'use an `insert_after` edit' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.1 stops a heading that is a prefix of another" \
+    'The newline stops `## Elan Registry` from matching `## Elan Registry Monitoring`.' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.1 anchors on the hub heading and its blank line" \
+    '(`"## <Hub>\n\n"`)' "$wrap7" "wrap.md step 7"
+in_step "wrap 7 puts other questions under ## Life" \
+    'goes under `## Life`' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.1 adds an absent section" \
+    'Append `## <Hub>` and its lines with `append_note`' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.2 moves the line to the Archive note" \
+    '`Archive/Open questions answered <YYYY>.md`' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.2 deletes the line from the Inbox note" \
+    'Then delete the line from the Inbox note' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.2 marks a dropped line" 'or `Dropped <date>` at the end' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.2 deletes with a delete edit" '(`delete`, the line as the find text)' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.2 writes under the hub heading of the Archive note" \
+    'under the `## <Hub>` heading, with `insert_after` as in step 7.1.' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.2 adds a new Archive note to its index" \
+    'and add it to `Archive/AGENTS.md`' "$wrap7" "wrap.md step 7"
+in_step "wrap 7.2 writes the Archive note first" \
+    'Write the Archive note first' "$wrap7" "wrap.md step 7"
+hasnt "wrap 7.2 does not check the line in the Inbox note" \
+    'Then check the line and add' "$WRAP"
+has "call 8 uses edit_note" \
+    '| 8 | `edit_note` `Inbox/Open questions.md` |' "$WRAP"
+hasnt "call 8 no longer appends" \
+    '| 8 | `append_note` `Inbox/Open questions.md` |' "$WRAP"
+has "the calls outside the budget name the answered case" \
+    'the calls for an answered or dropped open question (step' "$WRAP"
+
+pickup6=$(step "$REF/pickup.md" 6)
+pickup9=$(step "$REF/pickup.md" 9)
+in_step "pickup 6 reads the whole hub section" \
+    'Read the whole `## <Hub>` section.' "$pickup6" "pickup.md step 6"
+in_step "pickup 6 finds the 2 oldest open lines" \
+    'Find the 2 oldest open lines' "$pickup6" "pickup.md step 6"
+in_step "pickup 6 picks the oldest by the asked date" \
+    'by the `(asked <date>)` text' "$pickup6" "pickup.md step 6"
+in_step "pickup 9 asks about the 2 oldest lines in one question" \
+    'ask about the 2 oldest open lines from step 6 in one question: answer, keep, or drop.' \
+    "$pickup9" "pickup.md step 9"
+in_step "pickup 9 uses AskUserQuestion" 'ask with AskUserQuestion' "$pickup9" "pickup.md step 9"
+in_step "pickup 9 asks no more" 'Ask no more about open lines.' "$pickup9" "pickup.md step 9"
+
+tidy2=$(step "$REF/tidy.md" 2)
+in_step "tidy 2.1 moves each checked line at once" \
+    'Move each checked line at once' "$tidy2" "tidy.md step 2"
+in_step "tidy 2.1 moves the line under the heading of its project" \
+    '`Archive/Open questions answered <YYYY>.md`, under the heading of its project.' \
+    "$tidy2" "tidy.md step 2"
+in_step "tidy 2.2 moves a dropped line under the heading of its project" \
+    'with `Dropped <date>`, under the heading of its project.' "$tidy2" "tidy.md step 2"
+hasnt "tidy 2.1 has no 14-day wait" 'more than 14 days old' "$REF/tidy.md"
+
+has "ids.md has the hub Burgess" \
+    '| Burgess | `Projects/Client Sites/Burgess.md` | `c733aea5-20c7-4c6f-a00b-10226d80bbbd` |' "$IDS"
+has "ids.md has the hub Columbia Cascade" \
+    '| Columbia Cascade | `Projects/Client Sites/Columbia Cascade.md` | `d8e8191d-bfa1-40b8-8114-45470849e852` |' "$IDS"
 
 harness_report

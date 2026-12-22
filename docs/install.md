@@ -122,7 +122,8 @@ claude --plugin-dir /tmp/devkit/plugins/flow
    - adds the missing [baseline](baseline.md) files and installs the
      pre-commit hook when the repo has `.pre-commit-config.yaml`;
    - copies `.claude/settings.json` from the template when the repo has
-     none (see [settings-template.md](settings-template.md));
+     none, and adds the missing allow entries to one that exists (see
+     [settings-template.md](settings-template.md));
    - checks the user-level plugins, shows the update line when a plugin
      is missing or stale, and reports a project-level conflict (see
      [Install by hand](#install-by-hand));

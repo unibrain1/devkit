@@ -55,6 +55,8 @@ row_has "the card shows the triage count" 'the number of these issues'
 row_has "the card shows the count 14 days old or less" '14 days old or less'
 row_has "the card shows the age of the oldest issue" 'the age of the oldest issue'
 row_has "the card links to the GitHub issues page" 'GitHub issues page'
+row_has "the card shows the no-milestone count" 'The card also shows the count of open issues with no milestone.'
+row_has "the no-milestone count includes triage and non-triage issues" 'issues with and without the `triage` label'
 
 if [[ "$ROW" == *'Older issues show as one count'* ]]; then
     fail "the per-issue To decide text is gone" "the row still has 'Older issues show as one count'"

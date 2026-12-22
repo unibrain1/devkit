@@ -43,13 +43,14 @@ A wrap of work that continues makes 8 vault calls or fewer:
 | 5 | `append_note` resume prompt state block | Only when the state changed |
 | 6 | `edit_note` In progress row | Only when the state changed |
 | 7 | `append_note` hub log line | Only when the state changed |
-| 8 | `append_note` `Inbox/Open questions.md` | Only when the session has a new `unknown` |
+| 8 | `edit_note` `Inbox/Open questions.md` | Only when the session has a new `unknown` |
 
 These calls are outside the budget. Do them only when they apply: a
 `search_notes` for a prompt or a hub with no known docId, one retry after a
 refused write, the append after an adopted create (step 5.4), the end of an
-activity (step 8), an answered open question (step 7), a lesson (step 9), and
-an Inbox note (step 10).
+activity (step 8), the calls for an answered or dropped open question (step
+7.2: the Archive search, create, index edit, and write, and the Inbox delete), a lesson
+(step 9), and an Inbox note (step 10).
 
 ## Steps
 
@@ -131,16 +132,43 @@ an Inbox note (step 10).
       lines of the hub.
    6. The dashboard reads `Projects/In progress.md` live. Do not copy rows
       into `Dashboards/Home.html`.
-7. **Open questions.** In `Inbox/Open questions.md`:
-   1. Append one line for each fact that you wrote as `unknown` and that
-      only the user knows, in one call (call 8). Use the format
-      `- [ ] <question> (asked <date>) → [[<Note>]]` and the key
-      `wrap-<YYYY-MM-DD>-<activity-slug>-<id>-questions`.
+7. **Open questions.** `Inbox/Open questions.md` has one `## <Hub>`
+   section for each project. The section name is the hub name. A question
+   that is not about a project goes under `## Life`.
+   1. Add one line for each fact that you wrote as `unknown` and that
+      only the user knows, in one `edit_note` call (call 8). Use the format
+      `- [ ] <question> (asked <date>) → [[<Note>]]`. For each line, use an
+      `insert_after` edit. The anchor is the `## <Hub>` heading line and
+      the blank line after it (`"## <Hub>\n\n"`). The newline stops
+      `## Elan Registry` from matching `## Elan Registry Monitoring`.
+      If Baalda refuses the call because a section is absent, read the
+      note. Append `## <Hub>` and its lines with `append_note` and the key
+      `wrap-<YYYY-MM-DD>-<activity-slug>-<id>-questions`. Put all new lines
+      of the absent section in that append. Then do again each edit for a
+      section that exists. This is the one retry of rule 9.
    2. If the session answered an open line that it read before (for
-      example in a pickup), write the answer in the note that owns the
-      fact. Then check the line and add `Answered <date>: <answer>`, with
-      `edit_note` and the line as the find text.
-   3. Never check a line without an answer.
+      example in a pickup or in `/flow:plan-milestone`), or the user
+      dropped it, move the line. An answered or dropped line is a delta
+      (step 4):
+      1. If the line was answered, write the answer in the note that owns
+         the fact.
+      2. Find `Archive/Open questions answered <YYYY>.md` with
+         `search_notes`. `<YYYY>` is the year of the answer. If the note
+         does not exist, create it with the header of a new note
+         (`references/header.md`), the `## <Hub>` heading and the line as
+         its body, and add it to `Archive/AGENTS.md`. Then go to step 7.2.4.
+      3. Write the line to the Archive note, checked, with
+         `Answered <date>: <answer>` or `Dropped <date>` at the end. Put it
+         under the `## <Hub>` heading, with `insert_after` as in step 7.1.
+         If the heading is absent, append the heading and the line with
+         `append_note` and the key
+         `wrap-<YYYY-MM-DD>-<activity-slug>-<id>-answered`.
+      4. Then delete the line from the Inbox note with `edit_note`
+         (`delete`, the line as the find text). Write the Archive note
+         first, so a failed delete cannot lose the line. If the delete
+         fails, retry only the delete.
+   3. Never check a line without an answer or a drop. Do not keep a checked
+      line in the Inbox note.
 8. **End of work.** If the user says that the work ended, delete its row in
    place of the row edit. Do not decide this yourself: ask the user if it is
    not clear. Set the prompt's `state: done` and `status: deprecated`. Move the prompt

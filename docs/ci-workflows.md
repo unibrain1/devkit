@@ -35,10 +35,53 @@ Dependabot opens the bump PR at the next weekly run after a devkit release.
 The `github-actions` cooldown in the template `dependabot.yml` has
 `exclude: ["unibrain1/*"]`, so the 7-day wait does not apply to devkit. The
 devkit `dependabot.yml` also reads the template workflow folders, so each
-devkit tag opens one PR that moves the template pin.
+devkit tag opens one PR that moves the template pin. Step 8.5 of
+`/flow:ship-milestone` opens a `devkit-pin` PR for the same pin. Close the
+Dependabot PR when the `devkit-pin` PR is open.
 The `github-actions` entry has a `devkit` group (`unibrain1/devkit*`) before
 the `actions` group. The devkit pin PR is then not in the PR of the other
 action updates, which a person can merge at any time.
+
+The SHA pin stays. A `@stable` ref is rejected. A
+move of `stable` would change CI code that runs with the secrets of each
+repo, with no PR in that repo.
+
+The template pin lags one release by design, because a release cannot hold
+the SHA of its own tag. After Step 8 of `/flow:ship-milestone`,
+Step 8.5 runs `flow-devkit-pins --templates <tag>`. It opens one devkit PR
+that moves the template pins to the new tag.
+
+The same step runs `flow-devkit-pins --bump <tag>`. It runs only when a
+reusable workflow changed since the previous tag. It opens a PR in each
+caller repo that has an old pin. The PR also adds each job permission that
+the new workflow asks for and the caller job lacks. If a caller job has no
+`permissions` block, or has a `devkit` line or another form that the script
+cannot read, the script reports `manual` for it and changes nothing. A CRLF caller file that
+has a pin to move is also `manual`. Dependabot still opens its weekly PR as a
+fallback.
+
+A bump PR changes only workflow files, so the review Gate passes it with a
+warning and no model reads it. A green check on a `devkit-pin` PR is not a
+review. Read each `WRITE:` line in the PR body before the merge.
+
+Rules of the bump:
+
+- The check looks only at reusable workflow files in `.github/workflows`. A
+  change to a script or an action that they use does not trigger a bump.
+- The previous tag is the newest milestone tag (patch 0) below the new tag.
+  A hotfix that changed a reusable workflow still counts.
+- Origin must have the tag at the same commit. If not, the script exits 2.
+- An `exists` line with no open PR, and a `manual` line, need hand work.
+  Merge or delete the branch, or edit the caller by hand.
+- After a failed write, the script deletes its partial branch. If it cannot,
+  it says so, and you delete the branch by hand. A branch from an earlier run
+  with no open PR gives `exists` and exit 1.
+
+These PRs carry the label `devkit-pin`. `/flow:deps` lists them and merges
+them at a milestone boundary, on the answer of the owner. The command does
+not check the boundary. It finds only the PRs of the account of the user,
+because the search uses `--author @me`. Dependabot can open a PR for the
+same tag. Close that PR when the `devkit-pin` PR is open.
 
 A person merges a PR that moves the devkit pin only at a milestone boundary.
 That is after `/flow:ship-milestone` and before `/flow:start-milestone`.
@@ -80,8 +123,8 @@ A Claude Code review on a pull request, and on demand from a comment.
 
 | Job ID | Runs for |
 | --- | --- |
-| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. |
-| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. |
+| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. An unrelated label runs the job, and the job copies the last result (see the label row below). |
+| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. Each other label runs the job, and the job copies the last result (see the label row below). |
 | `comment-deep-review` | A `@claude deep-review` comment from the repo owner (OWNER), an org member (MEMBER), or a collaborator (COLLABORATOR). |
 
 ### Skipped reviews and limits
@@ -97,8 +140,28 @@ what to do:
 | `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
 | A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
 | A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
-| A label event | `pr-to-milestone-review`, `milestone-review` | The job runs only for the `person-reviewed` label, and for `deep-review` on a milestone PR. Another label is skipped. |
+| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. Another label (an unrelated label) runs only the steps before the model review (the stop steps and `Check extra_allowed_tools`) and `Check the last review` (issue #269). That step copies the result of the newest completed, non-skipped run of the job on the head: the check passes only when that run passed. No model review starts. With no such run, the check fails. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
 | A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
+
+An unrelated label must not skip the job. Each label event makes a new check
+run of each job on the head, and the check rollup shows only the newest run
+of a name. A skipped run would hide a failed run, and GitHub counts the skip
+as a pass. `Check the last review` reads the check runs, so the two jobs and
+each caller job need `checks: read`. A caller that does not grant it fails at
+startup. The bump PR of `flow-devkit-pins` adds it to the caller job when
+the job has a `permissions` block. Otherwise the repo is reported `manual`. A
+Dependabot bump to v1.10.0 or later needs it by hand.
+A failed or cancelled lookup run is a completed run too, so the next
+unrelated label copies its result. To end a copied failure, re-run the last
+run that did a review, or push a new commit.
+
+On a Dependabot PR, `pr-to-milestone-review` skips an unrelated label. A
+person can push to a Dependabot PR and get a failed review. A later
+unrelated label is skipped, so it can hide that failure. This risk is
+accepted.
+
+`comment-deep-review` runs only on `issue_comment`. Its check runs go to the
+default branch, not to the PR head, so a label does not change its result.
 
 `flow-verify-ci-review` exit 3 means the `[skip-review]` or `[WIP]` title. The check
 fails for that PR, so `/flow:ship-issue` and `/flow:ship-milestone` stop.
@@ -165,6 +228,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: read
+      checks: read
       id-token: write
     uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
@@ -513,14 +577,11 @@ Do these steps for each such release:
 
 1. Write the gap and the repo list in the "Deployment instructions" of the
    release notes, before the release.
-2. Right after the release, do not wait for the weekly Dependabot PR. In
-   each repo that calls a devkit workflow, bump the pin to the SHA of the
-   new tag. Read each pin with:
-
-   ```sh
-   gh api repos/<owner>/<repo>/contents/.github/workflows/claude-code-review.yml \
-     --jq .content | base64 -d | grep 'unibrain1/devkit/'
-   ```
+2. Right after the release, do not wait for the weekly Dependabot PR.
+   `/flow:ship-milestone` Step 8.5 runs `flow-devkit-pins --bump <tag>`. It
+   bumps the pin to the SHA of the new tag in each repo that calls a devkit
+   workflow. Read each pin with `flow-devkit-pins --list`. To run the bump
+   again by hand, use `flow-devkit-pins --bump <tag>`.
 
 3. Merge each bump at a milestone boundary only (no milestone or issue
    branch open), or update the open branches from `main` after the merge.
@@ -1007,13 +1068,19 @@ each other tag, for example `v1.2.3-rc1`, `v1.2.3-beta.1`, `v1.2`,
 `main`, on a `workflow_dispatch` run, on a commit SHA that is not 40 hex
 characters, and on a ref with a line break. The job then pushes no image.
 
-Each pushed image gets two OCI labels. A pull request build gets the
-revision label only:
+Each pushed image gets three OCI labels. A pull request build gets the
+source and revision labels only:
 
 | Label | Pull request | `main` | `vX.Y.Z` | `vX.Y.Z-rc.N` |
 | --- | --- | --- | --- | --- |
 | `org.opencontainers.image.version` | None | `edge` | `X.Y.Z` | `X.Y.Z-rc.N` |
 | `org.opencontainers.image.revision` | The full SHA | The full SHA | The full SHA | The full SHA |
+| `org.opencontainers.image.source` | The repo URL | The repo URL | The repo URL | The repo URL |
+
+The repo URL is `https://github.com/<owner>/<repo>`, from the caller repo,
+not from the `image` input. Repo Pulse uses it to match a running container
+to its repo. The step stops the job when the repo name is not
+`<owner>/<repo>`.
 
 The version label has no `v`, so it is the same text as the image tag. On
 a pull request, the SHA is the SHA of the merge commit.
@@ -1130,8 +1197,12 @@ the `exclude` input.
 The job takes the required check names from the `required_checks` key of
 `.claude/project.md` on the base branch. A PR cannot change its own gate.
 With no key, the names come from the branch protection (`gh pr checks
---required`). With no name from either source, nothing merges. The job
-polls `gh pr checks` every 30 seconds:
+--required`). With no name from either source, nothing merges. A name from
+the branch protection can hold a comma, for example
+`Build, Java lint & API tests`. A name in the `required_checks` key cannot,
+because the key is a list separated by commas (see
+[project-md.md](project-md.md)). The job polls `gh pr checks` every 30
+seconds:
 
 - All names pass: `gh pr merge --squash --match-head-commit <head SHA>`. A
   push after the wait stops the merge.

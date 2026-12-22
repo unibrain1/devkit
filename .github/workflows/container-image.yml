@@ -93,8 +93,11 @@ jobs:
             stop "The image name is not valid. Use letters, digits, and . _ / - only. Do not add a tag."
           fi
           num='(0|[1-9][0-9]*)'
-          # Each build gets the revision label, a PR build too, so the SHA
-          # check comes before the event check.
+          # Each build gets the source and revision labels, a PR build too,
+          # so the repo and SHA checks come before the event check.
+          if ! [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            stop "The repository name is not owner/repo. The job writes no tags."
+          fi
           if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
             stop "The commit SHA is not valid. The job writes no tags."
           fi
@@ -119,7 +122,10 @@ jobs:
           else
             stop "The ref is not main, a vX.Y.Z release tag, or a vX.Y.Z-rc.N pre-release tag. The job writes no tags."
           fi
-          labels="org.opencontainers.image.revision=$SHA"
+          # Repo Pulse matches a running container to its repo by the source
+          # label. It comes from the repo, not the image input.
+          labels="org.opencontainers.image.source=https://github.com/$REPOSITORY"
+          labels="$labels"$'\n'"org.opencontainers.image.revision=$SHA"
           if [ -n "$version" ]; then
             labels="$labels"$'\n'"org.opencontainers.image.version=$version"
           fi

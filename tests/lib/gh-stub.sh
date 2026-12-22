@@ -18,6 +18,9 @@
 #   STUB_PR_JSON        JSON file for `gh pr view`.
 #   STUB_PR_FILES       JSON file for `gh api repos/*/pulls/*/files`: an
 #                       array of {filename: ...}. Unset: the call fails.
+#   STUB_CHECK_RUNS     JSON file for `gh api repos/*/commits/*/check-runs*`:
+#                       an object with a check_runs array. Unset: the call
+#                       fails.
 #   STUB_MAIN_BLOB      The .sha for `gh api repos/*/contents/*?ref=main`.
 #   STUB_HEAD_BLOB      The .sha for the same call with any other ref,
 #                       except $STUB_MERGE_BASE_SHA.
@@ -160,6 +163,14 @@ case "${positional[0]:-}" in
                 else
                     printf '%s\n' "$json"
                 fi
+                exit $?
+                ;;
+            repos/*/commits/*/check-runs*)
+                if [ -z "${STUB_CHECK_RUNS:-}" ]; then
+                    echo "gh: no check runs fixture (stub)" >&2
+                    exit 1
+                fi
+                emit_file "$STUB_CHECK_RUNS"
                 exit $?
                 ;;
             repos/*/pulls/*/files)

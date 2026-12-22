@@ -13,6 +13,8 @@ name: Claude Code Review
 #   milestone-review        : deep review for a milestone PR into the
 #                              default branch, on open / ready_for_review /
 #                              the deep-review label.
+#                              Any other label runs only the lookup of
+#                              the last review result (issue #269).
 #   comment-deep-review     : deep review on demand, from a
 #                              "@claude deep-review" PR comment by OWNER,
 #                              MEMBER, or COLLABORATOR.
@@ -29,6 +31,19 @@ name: Claude Code Review
 # pass.
 # comment-deep-review runs on each request from an OWNER, MEMBER, or
 # COLLABORATOR.
+#
+# A label that is not a review label (issue #269): each label event makes a
+# new check run of each job on the head, and the rollup shows only the
+# newest run. So the two pull_request jobs run on each label. For a label
+# other than person-reviewed (and deep-review in milestone-review), the job
+# runs only its stop steps, "Check extra_allowed_tools", and "Check the last
+# review". That step copies the result of the newest completed, non-skipped
+# run of the job on the head, and no model review starts. It reads the check
+# runs, so these jobs and each caller job need `checks: read`. In
+# pr-to-milestone-review, a label on a Dependabot PR stays skipped (only
+# person-reviewed runs the job there). comment-deep-review runs only on
+# issue_comment, and its check runs go to the default branch, so a label
+# does not change its result.
 #
 # Limits (issue #86): each review job has timeout-minutes, and a concurrency
 # group for each job and PR. A push cancels the running review of that PR
@@ -259,7 +274,8 @@ jobs:
         ) &&
         (
           github.event.action != 'labeled' ||
-          github.event.label.name == 'person-reviewed'
+          github.event.label.name == 'person-reviewed' ||
+          github.event.pull_request.user.login != 'dependabot[bot]'
         ) &&
         github.actor != 'dependabot[bot]'
       ) ||
@@ -271,10 +287,14 @@ jobs:
     concurrency:
       group: claude-review-pr-to-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+    # Issue #269: true for a label that is not a review label.
+    env:
+      LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'person-reviewed' }}
     permissions:
       contents: read
       pull-requests: write
       issues: read
+      checks: read
       id-token: write
 
     steps:
@@ -403,8 +423,62 @@ jobs:
             exit 1
           fi
 
+      # Issue #269: each label event makes a new check run for this job on
+      # the head, and the check rollup shows only the newest run of a name.
+      # A skipped run would replace a failed run, and GitHub counts a skip as
+      # a pass. So for a label that is not a review label, the job runs the
+      # steps up to this one, and this step copies the result of the newest
+      # completed, non-skipped run of this job on the head. Each later step
+      # skips, so no model review starts. A label run waits in the
+      # concurrency group, so a running review completes first. A second
+      # label cancels the earlier waiting run, which can be a review run. It
+      # shows as cancelled and not as a pass. If GitHub records the
+      # cancelled run as completed, the next label copies that result, and
+      # the check fails. No such run, or a failed lookup, fails the check. A
+      # failed lookup is a completed run too, so the next label copies it.
+      # To end a copied failure, re-run the last run that did a review, or
+      # push a new commit.
+      - name: Check the last review
+        if: env.LOOKUP_ONLY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          JOB_ID: pr-to-milestone-review
+          NEXT_STEP: "Push a new commit to review the head again. After a person review, a user who can write to this repo can add the person-reviewed label."
+        run: |
+          set -euo pipefail
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The head SHA '${HEAD_SHA}' is not a 40-character SHA. Cannot find the last review run, so the check fails."
+            exit 1
+          fi
+          # A called job has the check name "<caller job> / <job ID>".
+          if ! RUNS=$(gh api --paginate "repos/${REPO}/commits/${HEAD_SHA}/check-runs?filter=all&per_page=100" \
+              --jq '.check_runs[] | select(.name == env.JOB_ID or (.name | endswith(" / " + env.JOB_ID))) | select(.status == "completed" and .conclusion != "skipped") | {id, conclusion, completed_at}'); then
+            echo "::error::The check runs of ${HEAD_SHA} could not be read. Cannot find the last review run, so the check fails. To end a copied failure, re-run the last run that did a review."
+            exit 1
+          fi
+          if ! LAST=$(jq -rs 'sort_by([.completed_at, .id]) | last | .conclusion // ""' <<< "$RUNS"); then
+            echo "::error::The check runs of ${HEAD_SHA} are not valid JSON. Cannot find the last review run, so the check fails. To end a copied failure, re-run the last run that did a review."
+            exit 1
+          fi
+          case "$LAST" in
+            success)
+              echo "The newest completed run of ${JOB_ID} on ${HEAD_SHA} passed. A label that is not a review label keeps that result."
+              ;;
+            "")
+              echo "::error::No completed run of ${JOB_ID} is on ${HEAD_SHA}, so the check fails. ${NEXT_STEP}"
+              exit 1
+              ;;
+            *)
+              echo "::error::The newest completed run of ${JOB_ID} on ${HEAD_SHA} has the result '${LAST}'. A label that is not a review label keeps that result, so the check fails. ${NEXT_STEP} To end a copied failure, re-run the last run that did a review."
+              exit 1
+              ;;
+          esac
+
       - name: Resolve PR context
         id: ctx
+        if: env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
@@ -454,6 +528,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Checkout PR
+        if: env.LOOKUP_ONLY != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -465,6 +540,7 @@ jobs:
       # verdict for the current head.
       - name: Record head SHA
         id: head
+        if: env.LOOKUP_ONLY != 'true'
         env:
           WANT_SHA: ${{ steps.ctx.outputs.head_sha }}
         run: |
@@ -485,6 +561,7 @@ jobs:
       # that the prompt reads. A failed gh call fails the step, so the review
       # does not run without the comments.
       - name: Fetch PR context
+        if: env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUM: ${{ steps.ctx.outputs.pr_number }}
@@ -513,6 +590,7 @@ jobs:
 
       - name: Run Claude Issue-Level Review
         id: claude-review
+        if: env.LOOKUP_ONLY != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -739,7 +817,7 @@ jobs:
       # and the Gate read its result, so the two steps cannot disagree.
       - name: Check workflow match
         id: match
-        if: always()
+        if: always() && env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -838,7 +916,7 @@ jobs:
 
       - name: Post review
         id: post
-        if: always()
+        if: always() && env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STRUCTURED_OUTPUT: ${{ steps.claude-review.outputs.structured_output }}
@@ -1030,12 +1108,12 @@ jobs:
       # the Post review outputs, never from model text. Keep the name format
       # the same as the name that run_confirms in the flow scripts builds.
       - name: Verdict sha=${{ steps.head.outputs.sha }} blocking=${{ steps.post.outputs.blocking }} important=${{ steps.post.outputs.important }}
-        if: always() && steps.post.outputs.verdict == 'ok'
+        if: always() && steps.post.outputs.verdict == 'ok' && env.LOOKUP_ONLY != 'true'
         run: echo "The step name records the verdict for the flow scripts."
 
       - name: Gate
         id: gate
-        if: always()
+        if: always() && env.LOOKUP_ONLY != 'true'
         env:
           VERDICT: ${{ steps.post.outputs.verdict }}
           BLOCKING: ${{ steps.post.outputs.blocking }}
@@ -1177,10 +1255,7 @@ jobs:
         github.event.action == 'opened' ||
         github.event.action == 'ready_for_review' ||
         github.event.action == 'synchronize' ||
-        (
-          github.event.action == 'labeled' &&
-          (github.event.label.name == 'deep-review' || github.event.label.name == 'person-reviewed')
-        )
+        github.event.action == 'labeled'
       )
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1189,10 +1264,14 @@ jobs:
     concurrency:
       group: claude-review-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+    # Issue #269: true for a label that is not a review label.
+    env:
+      LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'deep-review' && github.event.label.name != 'person-reviewed' }}
     permissions:
       contents: read
       pull-requests: write
       issues: read
+      checks: read
       id-token: write
 
     steps:
@@ -1354,7 +1433,61 @@ jobs:
             exit 1
           fi
 
+      # Issue #269: each label event makes a new check run for this job on
+      # the head, and the check rollup shows only the newest run of a name.
+      # A skipped run would replace a failed run, and GitHub counts a skip as
+      # a pass. So for a label that is not a review label, the job runs the
+      # steps up to this one, and this step copies the result of the newest
+      # completed, non-skipped run of this job on the head. Each later step
+      # skips, so no model review starts. A label run waits in the
+      # concurrency group, so a running review completes first. A second
+      # label cancels the earlier waiting run, which can be a review run. It
+      # shows as cancelled and not as a pass. If GitHub records the
+      # cancelled run as completed, the next label copies that result, and
+      # the check fails. No such run, or a failed lookup, fails the check. A
+      # failed lookup is a completed run too, so the next label copies it.
+      # To end a copied failure, re-run the last run that did a review, or
+      # push a new commit.
+      - name: Check the last review
+        if: env.LOOKUP_ONLY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          JOB_ID: milestone-review
+          NEXT_STEP: "Add the deep-review label to review the head again. If the label is on the PR, remove it and add it again."
+        run: |
+          set -euo pipefail
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The head SHA '${HEAD_SHA}' is not a 40-character SHA. Cannot find the last review run, so the check fails."
+            exit 1
+          fi
+          # A called job has the check name "<caller job> / <job ID>".
+          if ! RUNS=$(gh api --paginate "repos/${REPO}/commits/${HEAD_SHA}/check-runs?filter=all&per_page=100" \
+              --jq '.check_runs[] | select(.name == env.JOB_ID or (.name | endswith(" / " + env.JOB_ID))) | select(.status == "completed" and .conclusion != "skipped") | {id, conclusion, completed_at}'); then
+            echo "::error::The check runs of ${HEAD_SHA} could not be read. Cannot find the last review run, so the check fails. To end a copied failure, re-run the last run that did a review."
+            exit 1
+          fi
+          if ! LAST=$(jq -rs 'sort_by([.completed_at, .id]) | last | .conclusion // ""' <<< "$RUNS"); then
+            echo "::error::The check runs of ${HEAD_SHA} are not valid JSON. Cannot find the last review run, so the check fails. To end a copied failure, re-run the last run that did a review."
+            exit 1
+          fi
+          case "$LAST" in
+            success)
+              echo "The newest completed run of ${JOB_ID} on ${HEAD_SHA} passed. A label that is not a review label keeps that result."
+              ;;
+            "")
+              echo "::error::No completed run of ${JOB_ID} is on ${HEAD_SHA}, so the check fails. ${NEXT_STEP}"
+              exit 1
+              ;;
+            *)
+              echo "::error::The newest completed run of ${JOB_ID} on ${HEAD_SHA} has the result '${LAST}'. A label that is not a review label keeps that result, so the check fails. ${NEXT_STEP} To end a copied failure, re-run the last run that did a review."
+              exit 1
+              ;;
+          esac
+
       - name: Checkout repository
+        if: env.LOOKUP_ONLY != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -1362,6 +1495,7 @@ jobs:
 
       - name: Collect merged issue PR list
         id: merged-prs
+        if: env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MILESTONE_BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -1385,6 +1519,7 @@ jobs:
       # payload has the head SHA, which the verdict line must name.
       - name: Record head SHA
         id: head
+        if: env.LOOKUP_ONLY != 'true'
         env:
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -1400,6 +1535,7 @@ jobs:
       # that the prompt reads. A failed gh call fails the step, so the review
       # does not run without the comments.
       - name: Fetch PR context
+        if: env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUM: ${{ github.event.pull_request.number }}
@@ -1428,6 +1564,7 @@ jobs:
 
       - name: Run Claude Milestone-Level Review
         id: claude-review
+        if: env.LOOKUP_ONLY != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -1672,7 +1809,7 @@ jobs:
       # and the Gate read its result, so the two steps cannot disagree.
       - name: Check workflow match
         id: match
-        if: always()
+        if: always() && env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -1771,7 +1908,7 @@ jobs:
 
       - name: Post review
         id: post
-        if: always()
+        if: always() && env.LOOKUP_ONLY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STRUCTURED_OUTPUT: ${{ steps.claude-review.outputs.structured_output }}
@@ -1932,12 +2069,12 @@ jobs:
       # the Post review outputs, never from model text. Keep the name format
       # the same as the name that run_confirms in the flow scripts builds.
       - name: Verdict sha=${{ steps.head.outputs.sha }} blocking=${{ steps.post.outputs.blocking }} important=${{ steps.post.outputs.important }}
-        if: always() && steps.post.outputs.verdict == 'ok'
+        if: always() && steps.post.outputs.verdict == 'ok' && env.LOOKUP_ONLY != 'true'
         run: echo "The step name records the verdict for the flow scripts."
 
       - name: Gate
         id: gate
-        if: always()
+        if: always() && env.LOOKUP_ONLY != 'true'
         env:
           VERDICT: ${{ steps.post.outputs.verdict }}
           BLOCKING: ${{ steps.post.outputs.blocking }}
