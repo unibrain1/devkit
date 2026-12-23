@@ -118,8 +118,10 @@ skill, in this order:
 
 1. Tag the patch release: `flow-release-hotfix <pr-number>`. It tags the merge
    commit with the next patch version and creates the GitHub release. In a
-   container repo, the tag moves the image tag `latest`.
-2. Deploy with the `deploy` procedure.
+   container repo, the published release starts the image publish. A draft
+   release publishes nothing until you publish it.
+2. Deploy with the `deploy` procedure. In a container repo, wait until
+   `image / Build` passes, then pin the new `X.Y.Z` on the host. `latest` alone deploys nothing.
 3. Merge `main` into the open milestone branch, if one exists.
 
 Then tell the user to run `/clear` first, and to type one of these commands:
