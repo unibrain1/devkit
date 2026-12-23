@@ -7,10 +7,10 @@ Each caller job must grant the permissions that the shared jobs need, as in
 the examples below. A new repo gives the workflow token read access only,
 and a called job cannot get more than its caller. Without the block, the
 run fails at startup with "This run likely failed because of a workflow
-file issue". `node-site.yml` needs only read access, so its callers need
-no block. The `secrets-scan.yml` caller needs only read access too, but
-it sets `contents: read`. The block gives the token least privilege, and
-CodeQL flags a caller job with no block. See
+file issue". The `node-site.yml` and `secrets-scan.yml` callers need only
+read access, but they set `contents: read` too. The block gives the token
+least privilege, and CodeQL flags a caller job with no block.
+`flow-devkit-pins --bump` also reports `manual` for a job with no block. See
 [design section 6](design.html#ci) for the shared-CI design and
 [section 8](design.html#main-match) for the main-match rule that every caller must follow.
 
@@ -69,13 +69,58 @@ Rules of the bump:
 - The check looks only at reusable workflow files in `.github/workflows`. A
   change to a script or an action that they use does not trigger a bump.
 - The previous tag is the newest milestone tag (patch 0) below the new tag.
-  A hotfix that changed a reusable workflow still counts.
+  A hotfix that changed a reusable workflow still counts. A hotfix tag is
+  never the previous tag: the bump to v1.10.0 compared with v1.9.0, not with
+  v1.9.1.
 - Origin must have the tag at the same commit. If not, the script exits 2.
 - An `exists` line with no open PR, and a `manual` line, need hand work.
   Merge or delete the branch, or edit the caller by hand.
 - After a failed write, the script deletes its partial branch. If it cannot,
   it says so, and you delete the branch by hand. A branch from an earlier run
   with no open PR gives `exists` and exit 1.
+- The bump commits are not signed, because the script writes them through the
+  GitHub API. A repo whose base branch requires signed commits blocks the PR.
+  See [Sign a bump PR](#sign-a-bump-pr).
+
+### Sign a bump PR
+
+Use this for a repo that requires signed commits. The steps replace the
+unsigned commits of the PR branch with one signed commit. Run them in a clone
+of that repo, all in the same shell. Put the PR branch, the base branch, and
+the PR title in place of `<pr-branch>`, `<base>`, and `<title>`.
+
+First, make a temporary worktree and read what you are about to sign:
+
+```bash
+git fetch origin &&
+  old="$(git rev-parse origin/<pr-branch>)" &&
+  dir="$(mktemp -d)" &&
+  git worktree add --detach "$dir" "$old" &&
+  git log origin/<base>.."$old" &&
+  git diff origin/<base>..."$old"
+```
+
+Stop if the log holds a commit that the script did not make, or if the diff
+holds a change other than the pin lines and the permissions that the PR body
+names. Your signature covers all of it.
+
+Then sign and push. Each step runs only when the step before it passed, so
+an unsigned commit is not pushed. The push fails if the branch moved after
+you read it.
+
+```bash
+git -C "${dir:?}" reset --soft "$(git merge-base origin/<base> "$old")" &&
+  git -C "$dir" commit -S -m "<title>" &&
+  git -C "$dir" cat-file commit HEAD | grep -q '^gpgsig' &&
+  git -C "$dir" push --force-with-lease=<pr-branch>:"$old" origin HEAD:<pr-branch>
+```
+
+The PR must then show the commit as Verified. If it does not, add your
+signing key to your GitHub account. Last, remove the worktree:
+
+```bash
+git worktree remove --force "${dir:?}"
+```
 
 These PRs carry the label `devkit-pin`. `/flow:deps` lists them and merges
 them at a milestone boundary, on the answer of the owner. The command does
@@ -995,6 +1040,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pages_functions: true
@@ -1025,6 +1072,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       lint_script: lint
