@@ -110,6 +110,35 @@ jobs:
           # needs them (seen in devkit-sandbox).
           fetch-depth: 1
 
+      # The checkout puts its token in a file that .git/config names with
+      # includeIf, and a read-only git command can print it. The action does not
+      # remove it from such a file. So this step moves it to .git/config,
+      # where the action removes it before Claude starts. The reason is in
+      # docs/ci-workflows.md, "File reach of `@claude`".
+      - name: Move the checkout token to .git/config
+        if: steps.fork.outputs.fork == 'false'
+        run: |
+          set -euo pipefail
+          key='http.https://github.com/.extraheader'
+          header="$(git config --get "$key")" || {
+            echo "::error::No checkout token is in the git config, so @claude does not run."
+            exit 1
+          }
+          { git config --local --get-regexp '^includeif\..*\.path$' || true; } | cut -d' ' -f2- | while IFS= read -r file; do
+            if [ -f "$file" ]; then git config --file "$file" --unset-all "$key" || true; fi
+          done
+          git config --local "$key" "$header"
+          if [ "$(git config --show-origin --get-all "$key" | cut -f1)" != "file:.git/config" ]; then
+            echo "::error::The checkout token is still in a file other than .git/config, so @claude does not run."
+            exit 1
+          fi
+
+      # --add-dir needs both folders when the session starts. The action makes
+      # github-ci-logs only when Claude downloads a log.
+      - name: Make the folders for CI logs and images
+        if: steps.fork.outputs.fork == 'false'
+        run: mkdir -p "${RUNNER_TEMP}/github-ci-logs" /tmp/github-images
+
       - name: Run Claude Code
         if: steps.fork.outputs.fork == 'false'
         id: claude
@@ -118,12 +147,34 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
+          # With this input, the action writes no token to .git/config. It is
+          # the main control for that token, because a read-only command with a
+          # glob passes the deny rule for .git/. The reason is in
+          # docs/ci-workflows.md, "File reach of `@claude`".
+          allowed_bots: "github-actions[bot]"
+          # Tag mode adds bare Read, Grep, Glob and LS, so a path rule in
+          # --allowedTools has no effect. These settings limit the file reach.
+          # The reason is in docs/ci-workflows.md, "File reach of `@claude`".
+          settings: |
+            {
+              "permissions": {
+                "blockReadsOutsideWorkingDirectories": true,
+                "deny": ["Read(./.git/**)", "Bash(gh pr view:*)", "Bash(gh issue view:*)"]
+              }
+            }
           # --allowedTools has no git prefix (issue #29). The reason is in
           # docs/ci-workflows.md, "No git read commands for Claude".
-          # --permission-mode acceptEdits keeps --allowedTools a strict
+          # It has no gh view or comment command. The reason is in "File
+          # reach of `@claude`".
+          # --disallowedTools keeps push off. The action also denies its own
+          # git-push.sh wrapper for this rule.
+          # --permission-mode acceptEdits keeps --allowedTools a narrow
           # list. The reason is in docs/ci-workflows.md, "Permission mode".
           claude_args: >-
             --permission-mode acceptEdits
             --model ${{ inputs.model }}
+            --add-dir ${{ runner.temp }}/github-ci-logs
+            --add-dir /tmp/github-images
+            --disallowedTools "Bash(git push:*)"
             --allowedTools
-            "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh issue comment:*),Bash(gh issue view:*),Read,Grep,Glob${{ inputs.extra_allowed_tools != '' && format(',{0}', inputs.extra_allowed_tools) || '' }}"
+            "Bash(gh pr diff:*)${{ inputs.extra_allowed_tools != '' && format(',{0}', inputs.extra_allowed_tools) || '' }}"

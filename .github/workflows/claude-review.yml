@@ -51,8 +51,9 @@ name: Claude Code Review
 # running review.
 #
 # Bot actors: claude-code-action rejects a bot actor unless allowed_bots
-# lists it. pr-to-milestone-review lists only github-actions[bot], the
-# author of upstream-sync PRs (issues #91, #127). Dependabot PRs are
+# lists it. Each review job lists only github-actions[bot], the author of
+# upstream-sync PRs (issues #91, #127). The input also keeps the token of
+# the action out of .git/config (issue #65). Dependabot PRs are
 # skipped in the job if:, because a Dependabot-triggered run gets only
 # Dependabot secrets, so CLAUDE_CODE_OAUTH_TOKEN is empty there (Registry
 # #1937, Registry #1938). See docs/ci-workflows.md, "Bot actors".
@@ -600,6 +601,15 @@ jobs:
           # @claude comment trigger) and stops the prompt from running
           # automatically. Omitting it lets the action detect agent mode
           # from the prompt input.
+          # allowed_bots also keeps the GitHub token of the action out of
+          # .git/config. The deny rule is the second layer. The reason is in
+          # docs/ci-workflows.md, "File reach of the review".
+          settings: |
+            {
+              "permissions": {
+                "deny": ["Read(./.git/**)"]
+              }
+            }
           # --allowedTools has no git prefix (issue #29). The reason is in
           # docs/ci-workflows.md, "No git read commands for Claude".
           # Read, Grep and Glob are path-scoped (issue #47). The reason is in
@@ -1568,7 +1578,18 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Only this bot, never '*'. See "Bot actors" above.
+          allowed_bots: "github-actions[bot]"
           # Do NOT set track_progress — see pr-to-milestone-review above.
+          # allowed_bots also keeps the GitHub token of the action out of
+          # .git/config. The deny rule is the second layer. The reason is in
+          # docs/ci-workflows.md, "File reach of the review".
+          settings: |
+            {
+              "permissions": {
+                "deny": ["Read(./.git/**)"]
+              }
+            }
           # --allowedTools has no git prefix (issue #29). The reason is in
           # docs/ci-workflows.md, "No git read commands for Claude".
           # Read, Grep and Glob are path-scoped (issue #47). The reason is in
@@ -2464,6 +2485,16 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # allowed_bots also keeps the GitHub token of the action out of
+          # .git/config. The deny rule is the second layer. The reason is in
+          # docs/ci-workflows.md, "File reach of the review".
+          allowed_bots: "github-actions[bot]"
+          settings: |
+            {
+              "permissions": {
+                "deny": ["Read(./.git/**)"]
+              }
+            }
           # --allowedTools has no git prefix (issue #29). The reason is in
           # docs/ci-workflows.md, "No git read commands for Claude".
           # Read, Grep and Glob are path-scoped (issue #47). The reason is in
