@@ -20,16 +20,24 @@ hadolint and builds the image. The tags come from the event:
 
 | Event | Image tags |
 | --- | --- |
-| A PR | None. CI builds the image and does not push it. |
-| A push to `main` | `edge` and `sha-<7 hex>`. |
-| A tag `vX.Y.Z` | `X.Y.Z`, `X.Y`, and `latest`. |
-| A tag `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` only. A pre-release does not move `latest` or `X.Y`. |
+| A PR | None by default. With `push-pr-image`, `sha-<40 hex>`. |
+| A push to `main` | `edge` and `sha-<40 hex>`. |
+| A published release `vX.Y.Z` | `X.Y.Z`, `X.Y`, and `latest`. |
+| A published pre-release `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` only. |
+| A tag push | None. |
 
-The host pulls `latest` or a version tag. It never pulls `edge`, a `sha-`
-tag, or `main`. Thus only a release changes what the host runs.
+`latest` moves only for the highest stable version. `X.Y` moves only for
+the highest version of its line. The release tag must point to a commit on
+`main`.
 
-A hotfix also gets a patch tag, for example `v1.2.4`, so that `latest`
-moves to the fix.
+The host pins an exact `X.Y.Z`. It never pulls `latest`, `edge`, a `sha-`
+tag, or `main`. Thus only a change of the pin changes what the host runs.
+
+Each build gets the build args `VERSION`, `REVISION`, and `CREATED`.
+The job runs the smoke test `scripts/smoke-test.sh` when the file exists.
+
+A hotfix publishes a patch release, for example `v1.2.4`. The release
+publishes the image. Then change the pin on the host to `1.2.4`.
 
 GitHub CI (`.github/workflows/ci.yml`) runs the lint and the tests of the
 app.
@@ -46,7 +54,7 @@ app.
 
 - Do not read, change, or commit an `.env` file.
 - Do not put a secret in the image or in a build argument.
-- Do not point the host at `edge`, a `sha-` tag, or `main`.
+- Do not point the host at `latest`, `edge`, a `sha-` tag, or `main`.
 - Do not push to `main` directly. Use a PR.
 
 <!-- flow:begin rev 5 -->

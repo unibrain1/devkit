@@ -1811,5 +1811,27 @@ rule_check "the pin rule names the devkit-pin label" 'devkit-pin'
 rule_check "the pin rule says that @stable is rejected" '`@stable`.* is rejected'
 rule_check "the pin rule says that the template pin lags one release" 'template pin lags one release'
 rule_check "the pin rule says that /flow:deps merges the PRs at a milestone boundary (AC 6)" '/flow:deps. lists them and merges'
+rule_check "the pin rule says that the bump commits are not signed (#330)" 'bump commits are not signed'
+# shellcheck disable=SC2016 # a regex, not shell text
+rule_check "the pin rule gives the signed commit step (#330)" 'git -C "\$dir" commit -S '
+# shellcheck disable=SC2016 # a regex, not shell text
+rule_check "a commit with no signature is not pushed (#330)" "grep -q '\^gpgsig' &&\$"
+# shellcheck disable=SC2016 # a regex, not shell text
+rule_check "the signed commit step resets the unsigned commits (#330)" '^git -C "\$\{dir:\?\}" reset --soft '
+# shellcheck disable=SC2016 # a regex, not shell text
+rule_check "the signed commit step pushes with a lease on the read commit (#330)" 'push --force-with-lease=<pr-branch>:"\$old" '
+# shellcheck disable=SC2016 # a regex, not shell text
+rule_check "the signed commit step shows the diff before the signature (#330)" 'git diff origin/<base>\.\.\."\$old"'
+# The permissions rule is above the pin rule section, so these two read the
+# whole file, with the line breaks removed.
+flat="$(tr '\n' ' ' < "$DOC")"
+doc_check() { # doc_check <label> <pattern>: anywhere in the file
+    if printf '%s\n' "$flat" | grep -qE -- "$2"; then pass "docs: $1"; else fail "docs: $1" "no match in $DOC for: $2"; fi
+}
+doc_check "a hotfix tag is never the previous tag (#330)" 'A hotfix tag is +never the previous tag: the bump to v1\.10\.0 compared with v1\.9\.0, not with +v1\.9\.1'
+# shellcheck disable=SC2016 # a regex with backquotes, not shell text
+doc_check "a job with no permissions block is manual (#330)" '`flow-devkit-pins --bump` also reports `manual` for a job with no block'
+# shellcheck disable=SC2016 # a regex with backquotes, not shell text
+doc_check "the node-site callers set contents: read (#330)" '`node-site.yml` and `secrets-scan.yml` callers need only read access, but they set `contents: read`'
 
 harness_report

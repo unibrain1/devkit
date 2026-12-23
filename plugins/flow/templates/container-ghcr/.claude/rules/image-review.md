@@ -11,6 +11,11 @@ repo. Add the rules of this repo to each section.
   argument.
 - Keep `.dockerignore` up to date, so that the build context holds no
   secret and no local file.
+- The Dockerfile takes `ARG VERSION`, `ARG REVISION`, and `ARG CREATED`.
+  Declare `CREATED` late. It changes at each build, so an early line breaks
+  the layer cache.
+- `scripts/smoke-test.sh` is executable. It gets the variables `IMAGE`,
+  `VERSION`, and `REVISION`.
 
 ## App and tests
 

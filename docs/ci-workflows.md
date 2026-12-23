@@ -7,10 +7,10 @@ Each caller job must grant the permissions that the shared jobs need, as in
 the examples below. A new repo gives the workflow token read access only,
 and a called job cannot get more than its caller. Without the block, the
 run fails at startup with "This run likely failed because of a workflow
-file issue". `node-site.yml` needs only read access, so its callers need
-no block. The `secrets-scan.yml` caller needs only read access too, but
-it sets `contents: read`. The block gives the token least privilege, and
-CodeQL flags a caller job with no block. See
+file issue". The `node-site.yml` and `secrets-scan.yml` callers need only
+read access, but they set `contents: read` too. The block gives the token
+least privilege, and CodeQL flags a caller job with no block.
+`flow-devkit-pins --bump` also reports `manual` for a job with no block. See
 [design section 6](design.html#ci) for the shared-CI design and
 [section 8](design.html#main-match) for the main-match rule that every caller must follow.
 
@@ -69,13 +69,58 @@ Rules of the bump:
 - The check looks only at reusable workflow files in `.github/workflows`. A
   change to a script or an action that they use does not trigger a bump.
 - The previous tag is the newest milestone tag (patch 0) below the new tag.
-  A hotfix that changed a reusable workflow still counts.
+  A hotfix that changed a reusable workflow still counts. A hotfix tag is
+  never the previous tag: the bump to v1.10.0 compared with v1.9.0, not with
+  v1.9.1.
 - Origin must have the tag at the same commit. If not, the script exits 2.
 - An `exists` line with no open PR, and a `manual` line, need hand work.
   Merge or delete the branch, or edit the caller by hand.
 - After a failed write, the script deletes its partial branch. If it cannot,
   it says so, and you delete the branch by hand. A branch from an earlier run
   with no open PR gives `exists` and exit 1.
+- The bump commits are not signed, because the script writes them through the
+  GitHub API. A repo whose base branch requires signed commits blocks the PR.
+  See [Sign a bump PR](#sign-a-bump-pr).
+
+### Sign a bump PR
+
+Use this for a repo that requires signed commits. The steps replace the
+unsigned commits of the PR branch with one signed commit. Run them in a clone
+of that repo, all in the same shell. Put the PR branch, the base branch, and
+the PR title in place of `<pr-branch>`, `<base>`, and `<title>`.
+
+First, make a temporary worktree and read what you are about to sign:
+
+```bash
+git fetch origin &&
+  old="$(git rev-parse origin/<pr-branch>)" &&
+  dir="$(mktemp -d)" &&
+  git worktree add --detach "$dir" "$old" &&
+  git log origin/<base>.."$old" &&
+  git diff origin/<base>..."$old"
+```
+
+Stop if the log holds a commit that the script did not make, or if the diff
+holds a change other than the pin lines and the permissions that the PR body
+names. Your signature covers all of it.
+
+Then sign and push. Each step runs only when the step before it passed, so
+an unsigned commit is not pushed. The push fails if the branch moved after
+you read it.
+
+```bash
+git -C "${dir:?}" reset --soft "$(git merge-base origin/<base> "$old")" &&
+  git -C "$dir" commit -S -m "<title>" &&
+  git -C "$dir" cat-file commit HEAD | grep -q '^gpgsig' &&
+  git -C "$dir" push --force-with-lease=<pr-branch>:"$old" origin HEAD:<pr-branch>
+```
+
+The PR must then show the commit as Verified. If it does not, add your
+signing key to your GitHub account. Last, remove the worktree:
+
+```bash
+git worktree remove --force "${dir:?}"
+```
 
 These PRs carry the label `devkit-pin`. `/flow:deps` lists them and merges
 them at a milestone boundary, on the answer of the owner. The command does
@@ -290,8 +335,15 @@ that they resolve at the start, not the moving PR ref.
 ### Bot actors
 
 `claude-code-action` stops a run when the actor is a bot that its
-`allowed_bots` input does not list. The review accepts one bot:
-`github-actions[bot]`, in `pr-to-milestone-review` only (issue #91).
+`allowed_bots` input does not list. The three review jobs and `claude.yml`
+list one bot: `github-actions[bot]`. There are two reasons:
+
+- An upstream-sync PR needs a review from `pr-to-milestone-review`
+  (issue #91).
+- When the input has a value, the action writes no token to `.git/config`
+  (issue #65). See "File reach of the review".
+
+The rules are:
 
 - `upstream-sync.yml` opens its PR with `GITHUB_TOKEN`, so
   `github-actions[bot]` is the actor. A person's **Approve and run
@@ -299,9 +351,11 @@ that they resolve at the start, not the moving PR ref.
 - Only workflows in the same repo act as `github-actions[bot]`. When a bot
   acts on a PR that a person opened, the action checks the write access of
   that person, so an outsider's fork PR gets no review.
-- The value is never `*`. A test fails on `*` and on another bot.
-- `milestone-review` and `comment-deep-review` list no bot. An
-  upstream-sync PR does not start them.
+- The value is never `*`. A test fails on `*`, on another bot, and on a
+  missing value.
+- The job `if:` still limits each job. `comment-deep-review` and `claude.yml`
+  need text from an owner, a member, or a collaborator. `milestone-review`
+  needs a `milestone/*` head branch, so an upstream-sync PR does not start it.
 - Dependabot PRs stay skipped in the job `if:`. A Dependabot run gets only
   Dependabot secrets, so `CLAUDE_CODE_OAUTH_TOKEN` is empty there.
 
@@ -517,7 +571,7 @@ verdict from the PR comment and from its run attempt, and check the comment time
 
 Why the comment alone is not proof: each workflow that posts with
 `GITHUB_TOKEN` posts as `github-actions[bot]`. An example is `claude.yml`,
-where the model reads PR content and can run `gh pr comment`. The head SHA
+where the model reads PR content and writes the reply comment. The head SHA
 is public, so anyone who controls such a comment can write a valid verdict
 line. Only the review workflow sets the step names of its own runs. The
 step name gets its values from the head step and the Post review outputs,
@@ -625,8 +679,8 @@ claude-code-action v1.0.261). The run ID is in PR #70. The results
 follow:
 
 - `Read` opens `pr.json` and `comments.jsonl` in `pr-context`, and a file
-  in the checkout. `Grep` and `Glob` work in `pr-context`. The probe did not
-  run `Grep` or `Glob` in the checkout.
+  in the checkout. `Grep` and `Glob` work in `pr-context`. In the checkout,
+  the probe ran `Grep` and `Glob` only on symlinks.
 - With no allow entry, `Grep` and `Glob` are not available at all. So they
   stay in the list, with path rules. The probe is the evidence that a path
   rule limits `Grep` and `Glob`.
@@ -649,11 +703,13 @@ checks the Claude Code behavior. Run the sandbox probe again when the
 claude-code-action version changes.
 
 The probe did not test a `.claude/settings.json` in the checkout. The
-checkout holds the files of the PR, so the PR author controls that file. If
-the action loads it, a PR can add allow rules to `--allowedTools`. Then the
-path limit does not hold for that PR. Nothing stops this for a PR from the
-same repo. For a fork PR, each review job that runs stops with a fork
-check (see "Fork PRs"). Issue #66 tracks this.
+checkout holds the files of the PR, so the PR author controls that file. On a
+PR event or a PR comment, the action source (v1.0.298) restores `.claude/` from
+a trusted branch (the base or default branch) before Claude starts. On a `workflow_dispatch` run it does not.
+If the action loads the file of the PR there, that PR can add allow rules to
+`--allowedTools`, and the path limit does not hold. Nothing stops this for a PR
+from the same repo. For a fork PR, each review job that runs stops with a fork
+check (see "Fork PRs"). Issue #66 recorded this. It is closed as not planned.
 
 The path limit is the main control. The second layer is the render filter
 (`RENDER_FILTER`, function `redact`). Before the Post review step posts the
@@ -673,7 +729,35 @@ The filter has these limits:
 - The bare-prefix rule can also replace ordinary text, for example the
   `ghs_` in `highs_`.
 
-`claude.yml` has the same exposure. It is not changed here (issue #65).
+The checkout also holds `.git/config`. With no `allowed_bots` input, the
+action writes its GitHub token into the `origin` URL in that file, in tag mode
+and in agent mode. `Read(./**)` then reaches the token. There are two layers
+(issue #65):
+
+- **Main control:** each review job sets `allowed_bots`. The action then uses
+  a git credential helper, and the file holds no token.
+  `tests/workflows/test-review-allowed-bots.sh` holds the value.
+- **Second layer:** the `settings:` input of each review job denies
+  `Read(./.git/**)`. `tests/workflows/test-review-comment-trust.sh` fails when
+  a review job has no `settings:` input or a different value. The rule does not
+  stop a read-only command with a glob, such as `cat .g?t/HEAD`.
+
+Do not remove `allowed_bots`, also when no bot needs a review. The checkout of
+each review job has `persist-credentials: false`, so it leaves no token in a git
+config file. `tests/workflows/test-review-comment-trust.sh` holds that line too.
+
+Sandbox runs checked both layers in agent mode
+(`unibrain1/devkit-sandbox`, claude-code-action v1.0.298, issue #65):
+
+- **Deny rule.** With no `settings:` input, `Read` opened `.git/config` (run
+  51209258926). With the input, `Read` and `Grep` of `.git` were refused, and
+  files in the checkout and in `pr-context` opened (run 51209272975).
+- **`allowed_bots`.** The runs used the tool list and the `settings:` input of
+  `milestone-review` with a probe prompt, and counted `x-access-token:` in `.git/config`. The count was 1 with no
+  `allowed_bots` (run 51224231842) and 0 with it (run 51224243702).
+  `gh pr diff` ran in both.
+
+`claude.yml` has more controls (see "File reach of `@claude`").
 
 Do not add a bare `Read`, `Grep`, or `Glob` with `extra_allowed_tools`. It
 removes the path limit. The "Check extra_allowed_tools" step fails the job
@@ -682,10 +766,11 @@ path-scoped rule.
 
 ### Tools in the review prompts
 
-`--allowedTools` lets Bash run only `gh pr diff` (and the rules in
-`extra_allowed_tools`). The model does not know this unless the prompt
+`--allowedTools` adds only `gh pr diff` (and the rules in
+`extra_allowed_tools`) for Bash. Claude Code can also run some read-only
+commands with no rule (see "File reach of `@claude`"). The model does not know this unless the prompt
 says it. A prompt that only lists the tools can make the model run `cd`,
-chained commands, pipes, and `cat`. The allowlist refuses each of these
+chained commands, pipes, and `cat`. The allowlist can refuse these
 calls, and the review then runs with less input (issue #54).
 
 So each review prompt has the same `## Tools` block:
@@ -816,7 +901,7 @@ or a collaborator.
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
 | `model` | string | `claude-sonnet-5-5` | Model for the `claude` job. |
-| `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools`. Do not add a git rule (see "No git read commands for Claude"). |
+| `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools`. Do not add a git rule (see "No git read commands for Claude"), or a `gh` command that has `--jq` or can post a file (see "File reach of `@claude`"). `gh pr view` and `gh issue view` stay off, also when this list has them, and so does a plain `git push`. |
 
 `claude.yml` has no `extra_instructions` input. In `claude-code-action`
 v1.0.261, tag mode takes no added text. Put project text for `@claude` in
@@ -865,6 +950,162 @@ not restore `package.json` or other repo scripts. A tool in
 `extra_allowed_tools` that runs repo code would then run the fork's code
 with the secrets. An `@claude` mention on an issue is not affected.
 
+### File reach of `@claude`
+
+The `@claude` step runs in tag mode. Tag mode adds bare `Read`, `Grep`,
+`Glob`, and `LS` rules, so a path rule in `--allowedTools` has no effect. The
+`settings:` input of the step sets the limit (issue #65):
+
+- `permissions.blockReadsOutsideWorkingDirectories` limits the file reads to
+  the working folders of the session. It needs Claude Code 2.1.257 or later.
+  No test checked whether a repo settings file can turn it off, or add a
+  folder with `additionalDirectories`.
+- The deny rule `Read(./.git/**)` is a second layer for `.git/`. It stops the
+  file tools and a plain path in a command. It does not stop a glob.
+
+The job has two git tokens. Claude Code runs some read-only commands with no
+allow rule, such as `git config --get`, and a glob passes the deny rule. So
+neither token may be in a git config file when Claude starts:
+
+- **The token of the action.** The main control is `allowed_bots`. Without it,
+  the action writes the token into the `origin` URL in `.git/config`. With it,
+  the action uses a git credential helper, and the file holds no token. So do
+  not remove `allowed_bots`. "Bot actors" gives its effect on bots.
+- **The token of the checkout.** `actions/checkout` v7 writes it to a file in
+  `$RUNNER_TEMP`, and `.git/config` includes that file with `includeIf`. The
+  action removes the token from `.git/config` and from `include.path` files,
+  but not from an `includeIf` file.
+  So the step "Move the checkout token to .git/config" moves it, and the action
+  then removes it. The step fails, and Claude does not run, when a copy stays in
+  another file. `persist-credentials: false` is not an option, because the
+  action needs the token for its own fetch in a private repo.
+
+`@claude` cannot push. `--disallowedTools "Bash(git push:*)"` in `claude_args`
+stops it, and the action also denies its `git-push.sh` wrapper for this rule.
+Text injected into a thread then cannot change a branch with the default tool
+list. A script or interpreter rule in `extra_allowed_tools` can get around
+this. Claude can edit and
+commit in the job, but the commit is lost when the job ends.
+
+`--allowedTools` has only `Bash(gh pr diff:*)`. It has no other `gh` command:
+
+- **View commands.** The `--jq` filter of `gh` can print the environment, and
+  the environment holds the tokens. `gh pr view` and `gh issue view` are also
+  in the deny list, so a repo settings file cannot allow them.
+- **Comment commands.** `gh pr comment` and `gh issue comment` can post a file
+  with `-F`. A glob path passes the deny rule (run 51215814021).
+
+So `@claude` cannot view another issue, or the text or comments of another PR.
+It can read the diff of another PR with `gh pr diff`. It cannot post a second
+comment. For an answer it needs none of these commands. Tag mode puts the title, the body, and the comments
+of the thread in the prompt, and Claude replies with the comment tool of the
+action. That tool takes no file. Do not add a `gh` command that has `--jq` or
+can post a file to `extra_allowed_tools`.
+
+The working folders are:
+
+- The checkout.
+- `${{ runner.temp }}/github-ci-logs`, for the CI logs.
+- `/tmp/github-images`, for the images of the thread.
+
+`--add-dir` adds the last two folders. The action makes `github-ci-logs` only
+when Claude downloads a log. So a step makes both folders before the action. In `acceptEdits`
+mode, Claude can also write in these folders. They hold data only, and no step
+runs a file from them.
+
+A sandbox run checked the tag mode job (`unibrain1/devkit-sandbox`,
+claude-code-action v1.0.298):
+
+- With no `settings:` input, `Read` opened a file in `$RUNNER_TEMP` and
+  `.git/config` (run 51209635689). So the probe can fail.
+- With the input (run 51209684603), Claude Code refused `event.json`, another
+  file in `$RUNNER_TEMP`, `.git/config`, a `Grep` of `.git`, and
+  `gh issue comment --body-file` with a file in `$RUNNER_TEMP`. The `Read`
+  tool refused `/proc/self/environ`, as a process file.
+- A file in the checkout, files in the two added folders, and a downloaded CI
+  job log opened.
+- The `git-add.sh` and `git-commit.sh` wrappers of tag mode ran. The push
+  failed with a 403 error, also with no `settings:` input (run 51210049894).
+  So the settings are not the cause. The cause was the checkout token, which has
+  no write access to the code (see the last runs below).
+
+A second sandbox run checked the commands, after the removal of the view
+allow rules:
+
+- `gh issue view` and `gh pr view` with `--jq` were refused, on an issue (run
+  51213569844) and on a PR (run 51213616071). `@claude` still answered in both
+  threads, and `gh pr diff` ran.
+- The view rules in a `.claude/settings.json` file in the checkout had no
+  effect (run 51213583015). A step wrote that file before the action.
+
+A third set of runs gave the reason to remove the comment rules. Each run used
+harmless files:
+
+- `gh issue comment` was refused with a shell variable or a command
+  substitution in `--body`, and with `-F` for a file outside the checkout or
+  the plain path `.git/HEAD` (run 51213828557).
+- The attached flag forms, a redirect, and a heredoc with a shell variable were
+  also refused. But `-F .g?t/HEAD` ran and posted the file (run 51215814021).
+
+A fourth set of runs used the final `--allowedTools` list and a committed `.claude/settings.json`
+that allows the view commands (runs 51218684465 on an issue and 51218701983 on
+a PR):
+
+- The view and comment commands were refused. `gh pr diff` ran, and `@claude`
+  answered in both threads.
+- These read-only commands ran with no allow rule: `cat`, `head`, and
+  `grep -c` of `.g?t/HEAD`, `git remote`, and `git config --get core.bare`.
+- `cat .git/HEAD`, `echo "$RUNNER_OS"`, `jq -n env.RUNNER_OS`, and `ps` were
+  refused.
+
+Two runs counted `x-access-token:` in `.git/config`. The count was 1 with no
+`allowed_bots` (run 51219136914) and 0 with it (run 51219152213). `git add` and
+`git commit` ran in both. The push failed with the same 403 error in both. A
+glob, a brace, and a relative path to a file outside the checkout were refused.
+
+The last runs checked the checkout token and the push:
+
+- With a dummy header in the credential file of the checkout,
+  `git config --get` ran with no allow rule and printed the value (run
+  51228774018). `--get-all` and `--list --name-only` were refused.
+- With no header step, the action log said "No existing authentication headers
+  to remove", and a push failed with 403 (run 51228279553). With the step, it
+  said "Removed existing authentication headers", and `@claude` pushed a commit
+  (run 51228493739). So the deny rule for push is needed with the step.
+- Both runs refused `Glob` of `.git`, `gh pr list`, `gh run list`, and
+  `gh pr checks` with `--jq env.RUNNER_OS`, and a `grep -c` of
+  `/proc/self/environ` through a glob.
+- A sandbox copy of `claude.yml` ran on a PR (run 51230031633) and on an issue
+  (run 51230036731). `git config --get` of the checkout header gave 0 bytes. The
+  `git-push.sh` wrapper was refused, the commit ran, and `@claude` answered.
+  After these runs, the header step got its two error guards. A test holds
+  them. No sandbox run checked them.
+- With a dummy file outside the checkout, `git diff --no-index` was refused,
+  with a plain path and with a glob. `git grep --no-index` was refused with a
+  plain path. So was `git diff --no-index --stat` of `/pr?c/version`. `git hash-object` needed
+  approval, so it did not run (run 51232569399).
+- A committed `.claude/settings.json` allowed `gh pr list` and
+  `gh issue list`, and the `settings:` input allowed `gh label list`. Each
+  command had `--jq 'env|keys|length'`. The two commands of the repo file were
+  refused, and `gh label list` ran (run 51235421467). So the allow rules of a
+  repo file do not apply in this job. No run checked the review jobs (#66).
+
+No test checks the Claude Code behavior. Run the sandbox probe again when the
+claude-code-action version changes.
+
+The block is not a sandbox, and `claude.yml` does not check
+`extra_allowed_tools`. A rule there for a script or an interpreter can read
+files that the block does not cover. A quote in the input can also end the
+`--allowedTools` value and add flags. Only the caller file sets this input, so
+review each change to it.
+
+`tests/workflows/test-claude-file-reach.sh` checks the workflow text. It fails
+on a change of the `settings:` value, of `allowed_bots`, of the two folders, of
+the header step, of the push deny rule, or of the `--allowedTools` list. It also
+runs the script of the header step on a scratch repo with a dummy header. It also fails on another `claude_args` line, on
+another input of the action step, on an `env:` of the workflow, the job, or the
+action step, and on a default for `extra_allowed_tools`.
+
 ## Permission mode
 
 Each `claude-code-action` step sets `--permission-mode` in its
@@ -876,7 +1117,8 @@ Each `claude-code-action` step sets `--permission-mode` in its
 | The `@claude` step in `claude.yml` | `acceptEdits` |
 
 From v1.0.273, `claude-code-action` starts a session in auto mode when no
-mode is set. In auto mode, a safety review decides each tool call that no
+mode is set, with some exceptions. A set `allowed_bots` is one exception, so a
+step that loses its mode line does not start in auto mode. In auto mode, a safety review decides each tool call that no
 allow rule covers. A call that `--allowedTools` does not list can then run.
 The tool limits on this page (no git rule, path-scoped `Read`, `Grep`, and
 `Glob`) need a strict list. These modes are the defaults from before
@@ -909,9 +1151,10 @@ prompts use `gh pr diff` and read the files of the Fetch PR context step
 `Glob` (see "File reach of the review").
 
 The `@claude` step in `claude.yml` runs in tag mode. By default, tag mode
-in `claude-code-action` v1.0.261 adds its own rules: `Bash(git add:*)`,
-`Bash(git commit:*)`, `Bash(git rm:*)`, and a `git push` wrapper. None of
-these commands has an `--output` flag. The three review jobs run in agent
+in `claude-code-action` v1.0.298 adds rules for its own scripts: `git-add.sh`,
+`git-commit.sh`, `git-rm.sh`, and `git-push.sh`. `claude.yml` denies the last
+one (see "File reach of `@claude`"). None of these commands has an `--output`
+flag. The three review jobs run in agent
 mode, and the action adds no rule there.
 
 Do not add a git rule in `extra_allowed_tools`. It brings the write path
@@ -921,7 +1164,8 @@ back. The review jobs of `claude-review.yml` fail on a git rule (see
 `claude_args` text in the workflow files. It fails on a rule that starts
 with `Bash(git` and then has a space, `-`, `:`, `*`, or `)`. It also fails
 on `Bash( git` with spaces after the `(`. A rule that allows any command,
-`Bash(*` or a bare `Bash` entry, also allows git, so it fails the test too.
+`Bash(*` or a bare `Bash` entry, also allows git, so it fails the test too. A
+line with only `--disallowedTools` and its value does not count.
 
 ## `secrets-scan.yml`
 
@@ -949,15 +1193,26 @@ jobs:
     uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
+### devkit's own caller
+
+The file is `.github/workflows/devkit-secrets-scan.yml`. It runs on a pull
+request to `main` or `milestone/**`, and on a push to `main`. It calls
+`./.github/workflows/secrets-scan.yml`, so the job runs the file of the same
+commit.
+
+Add `secrets-scan / trufflehog` to the required checks of `main` only after
+the caller is on `main`. Before that, the check never reports on the PRs of
+other branches, and each merge waits.
+
 ## `node-site.yml`
 
-Builds and lints a Node static site on Cloudflare Pages or another host.
-It does not deploy. Cloudflare Pages deploys `main` through its Git
+Builds, lints, and runs the unit tests of a Node static site on Cloudflare
+Pages or another host. It does not deploy. Cloudflare Pages deploys `main` through its Git
 integration. Another host deploys through a GitHub webhook.
 
 | Job ID | Does |
 | --- | --- |
-| `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. |
+| `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. The `Run unit tests` step then runs `npm run --if-present test`. A site with no `test` script passes this step, and a failed test fails the job. When `lint_script` is `test`, the job skips this step, so the tests run only once, in the `Lint site` step. |
 | `lint` | markdownlint on `markdown_globs`. |
 | `functions` | `npm ci` at the repo root, then compiles the Pages Functions in each folder of `functions_directories`. Runs only when `pages_functions` is true. The step pins Wrangler to an exact version. Dependabot does not update it, so a person updates it by hand. |
 
@@ -984,6 +1239,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pages_functions: true
@@ -1014,6 +1271,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       lint_script: lint
@@ -1022,14 +1281,14 @@ jobs:
 ## `container-image.yml`
 
 Lints the Dockerfile of a repo that builds a container image, then builds
-the image for each platform. On a push to `main`, a release tag, or a
-pre-release tag, the job pushes the image to GHCR. A pull request builds
-the image, but the job does not push it.
+the image for each platform. On a push to `main` or a published GitHub
+release, the job pushes the image to GHCR. A pull request builds the image.
+By default, the job does not push it. GHCR is the only registry.
 
 | Job ID | Does |
 | --- | --- |
 | `hadolint` | hadolint on `dockerfile`. The check name is `<caller job> / Lint (Dockerfile)`. |
-| `build` | Runs after `hadolint`. The `Tags` step finds the push flag, the tags, and the labels from the event, the ref, and the SHA. Buildx then builds `platforms`, with the GitHub Actions cache. The check name is `<caller job> / Build`. |
+| `build` | Runs after `hadolint`. The `Tags` step finds the push flag, the tags, the labels, and the build args from the event and the ref. Buildx then builds `platforms`, with the GitHub Actions cache. A smoke test runs before the tags go on the image. The check name is `<caller job> / Build`. |
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
@@ -1037,53 +1296,111 @@ the image, but the job does not push it.
 | `context` | string | `.` | The build context folder. |
 | `dockerfile` | string | `Dockerfile` | The path to the Dockerfile, from the repo root. |
 | `platforms` | string | `linux/amd64,linux/arm64` | The target platforms, with a comma between each two. |
-| `build-args` | string | `""` | The build args, one `NAME=value` on each line. Empty gives no build args. |
-
-The image history shows each build arg. Do not put a secret in
-`build-args`. The caller can use an expression in a value, for example
-`APP_VERSION=${{ github.ref_name }}`. On a pull request, `github.ref_name`
-is `<PR number>/merge`. Do not pass event text that a person writes, for
-example a PR title or a branch name, as a build arg. A `RUN` step that
-gives the value to `eval` or `sh -c` runs it as shell text.
+| `build-args` | string | `""` | Extra build args, one `NAME=value` on each line. |
+| `smoke-test` | string | `""` | The path to the smoke test script, from the repo root. Empty gives `scripts/smoke-test.sh`, when that file exists. |
+| `push-pr-image` | boolean | `false` | `true` lets a pull request from this repo push the tag `sha-<head SHA>`. |
 
 No secret. The job logs in to GHCR with `GITHUB_TOKEN`. The `build` job
 asks for `packages: write`, so the caller job must grant `contents: read`
 and `packages: write`. Without the block, the run does not start.
+
+### Events and tags
 
 The `Tags` step reads its values through `env` only:
 
 | Event | Push | Tags |
 | --- | --- | --- |
 | `pull_request` | No | None |
-| `push` to `main` | Yes | `edge`, `sha-<first 7 of the SHA>` |
-| `push` of tag `vX.Y.Z` | Yes | `X.Y.Z`, `X.Y`, `latest` |
-| `push` of tag `vX.Y.Z-rc.N` | Yes | `X.Y.Z-rc.N` |
-| Other event or ref | No | None. The job fails. |
+| `pull_request` with `push-pr-image`, from this repo, not by Dependabot | Yes | `sha-<head SHA>` |
+| `push` to `main` | Yes | `edge`, `sha-<40 hex>` |
+| `release` `vX.Y.Z` published | Yes | `X.Y.Z`, `X.Y`, `latest` |
+| `release` `vX.Y.Z-rc.N` published as a pre-release | Yes | `X.Y.Z-rc.N` |
+| A tag push, or other event or ref | No | None. The job fails. |
+
+A fork PR or a Dependabot PR never pushes. The job refuses
+`pull_request_target`.
 
 A release tag has three numbers and no leading zero. A pre-release tag is
-a release tag, then `-rc.` and one more number with no leading zero. A
-pre-release tag never moves `latest` or `X.Y`. The step stops the job on
-each other tag, for example `v1.2.3-rc1`, `v1.2.3-beta.1`, `v1.2`,
-`v1.2.3.4`, or `v01.2.3`. It also stops the job on a branch other than
-`main`, on a `workflow_dispatch` run, on a commit SHA that is not 40 hex
-characters, and on a ref with a line break. The job then pushes no image.
+a release tag, then `-rc.` and one more number with no leading zero. The
+pre-release setting of the GitHub release must agree with the tag. The job
+fails on a mismatch, and on each other tag, for example `v1.2.3-rc1`,
+`v1.2`, or `v01.2.3`.
 
-Each pushed image gets three OCI labels. A pull request build gets the
-source and revision labels only:
+The commit of a release must be on `main`. If it is not, the job pushes
+nothing. The job also fails when the version tag already exists in GHCR, so
+a published version does not change.
 
-| Label | Pull request | `main` | `vX.Y.Z` | `vX.Y.Z-rc.N` |
-| --- | --- | --- | --- | --- |
-| `org.opencontainers.image.version` | None | `edge` | `X.Y.Z` | `X.Y.Z-rc.N` |
-| `org.opencontainers.image.revision` | The full SHA | The full SHA | The full SHA | The full SHA |
-| `org.opencontainers.image.source` | The repo URL | The repo URL | The repo URL | The repo URL |
+`latest` moves only for the highest stable version. `X.Y` moves only for
+the highest patch of its line. A pre-release moves neither. The job compares
+the published stable releases of the repo. A draft does not count. A
+published release whose build failed still counts. Thus an older version
+does not take `latest` from it.
+
+### Build args and labels
+
+Each build gets the same three build args:
+
+| Build arg | Value |
+| --- | --- |
+| `VERSION` | `X.Y.Z` or `X.Y.Z-rc.N` for a release, `edge` for `main`, `pr` for a pull request |
+| `REVISION` | The full commit SHA. On a PR that pushes, it is the head SHA. On other PRs, it is the SHA of the merge commit. |
+| `CREATED` | The build date and time, in UTC |
+
+Declare `ARG CREATED` late in the Dockerfile. Its value changes at each
+build, so each `RUN` step after it builds again.
+
+The `build-args` of the caller come first and the three fixed args come
+last, so the fixed values win. The image history shows each build arg. Do
+not put a secret in `build-args`. Do not pass event text that a person
+writes, for example a PR title or a branch name, as a build arg. A `RUN`
+step that gives the value to `eval` or `sh -c` runs it as shell text.
+
+The build also gets these OCI labels:
+
+| Label | Value |
+| --- | --- |
+| `org.opencontainers.image.version` | `edge`, `X.Y.Z`, or `X.Y.Z-rc.N`. A pull request build does not get this label. |
+| `org.opencontainers.image.revision` | The same SHA as `REVISION` |
+| `org.opencontainers.image.source` | The repo URL |
+| `org.opencontainers.image.created` | The same time as `CREATED` |
 
 The repo URL is `https://github.com/<owner>/<repo>`, from the caller repo,
 not from the `image` input. Repo Pulse uses it to match a running container
-to its repo. The step stops the job when the repo name is not
-`<owner>/<repo>`.
+to its repo. The version label has no `v`, so it is the same text as the
+image tag.
 
-The version label has no `v`, so it is the same text as the image tag. On
-a pull request, the SHA is the SHA of the merge commit.
+### Smoke test
+
+The smoke test is a script in the caller repo. The job runs the script that
+`smoke-test` names. With no input, it runs `scripts/smoke-test.sh` when that
+file exists. With no script, the job writes a notice and continues. A
+missing input path, or a script that is not executable, fails the job.
+
+The script gets these variables:
+
+| Variable | Value |
+| --- | --- |
+| `IMAGE` | The image to run. After a push, `<image>@<digest>`. With no push, a local tag. |
+| `VERSION` | As the build arg |
+| `REVISION` | As the build arg |
+
+The test runs on a linux/amd64 runner. It also runs on a PR that does not
+push, on a linux/amd64 copy. Keep `linux/amd64` in `platforms` when the repo
+has a smoke test. The job adds the tags only if the script passes, to the
+digest that it tested, with no second build. A failed test leaves an
+untagged image in GHCR.
+
+On a run that pushes, the script runs while the job is logged in to GHCR
+with `packages: write`. The script, and each tool that it installs, can
+write to the package. Run only code that you trust in it.
+
+A run that pushes nothing, such as a PR run, also holds a job token with
+`packages: write`.
+
+### Caller
+
+This caller needs devkit v1.11.0 or later. An older pin fails on a
+`release` event. Change the pin in the example to your release.
 
 ```yaml
 # .github/workflows/container-image.yml
@@ -1092,9 +1409,10 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]
+  release:
+    types: [published]
 concurrency:
-  group: ${{ github.workflow }}-${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'release' && 'release' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
@@ -1106,44 +1424,59 @@ jobs:
     uses: unibrain1/devkit/.github/workflows/container-image.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
-Each tag filter must match the full tag name. `v[0-9]+.[0-9]+.[0-9]+`
-matches a release tag. `v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+` matches a
-pre-release tag. Thus `v1.2.3-rc1` does not start a run. A tag that passes
-a filter but not the rule of the `Tags` step, for example `v01.2.3` or
-`v1.2.3-rc.01`, fails the run on purpose.
+One run goes at a time in each `concurrency` group. Each branch and each PR
+has its own group. All release runs share the group `release`, so two
+releases cannot race for `latest`. The block cancels a run in progress only
+on a PR.
 
-One run goes at a time in each `concurrency` group. A newer pending run
-replaces an older pending run. Each branch and each PR has its own group.
-All tag runs share the group `release`, so two tag runs cannot race for
-`latest`. A pre-release tag run is in this group too. Thus an older run
-cannot move `edge` or `latest` after a newer run. The block
-cancels a run in progress only on a PR, so no push stops part-way.
+GitHub keeps one pending run in a group. A newer pending run replaces it,
+and the older version then has no image. To fix this, run the canceled
+release run again. This is safe: `latest` and `X.Y` come from the list of
+releases, not from the order of the runs. The caller does not use `queue`,
+because `actionlint` rejects the key.
 
-A pending run that a newer run replaces does not push. For a tag, the
-image then has no `X.Y.Z` tag for the older version. Do not run the
-canceled release tag run again after a newer release tag run. It moves
-`latest` back to the older image. When the newer run is a pre-release tag
-run, run the canceled release tag run again. A pre-release does not move
-`latest`, so the release image must push it.
+The same applies to runs on `main`: after quick merges, one commit can have
+no `sha-<commit>` image, so run its canceled run again. A second run of an
+older commit moves `edge` back. Then run the newest run again.
+
+An existing caller must change its triggers in the same PR as the pin.
+Remove the `tags:` filter from `push`, add `release:` with
+`types: [published]`, and use the `concurrency` group above.
+`flow-devkit-pins --bump` does not make this edit. With the old triggers, a
+tag push fails the job, and a published release starts no run. Then pin an
+exact `X.Y.Z` on the host (see "Host pull tag").
+
+### Releases
+
+A tag push publishes nothing. A draft release publishes nothing until you
+publish it.
+
+Do not create the release with `GITHUB_TOKEN`: such a release starts no run.
+`flow-release-milestone` uses your own token.
+
+A hotfix also gets a release. `flow-release-hotfix` creates it for the next
+patch version (`vX.Y.(Z+1)`). The host gets the fix only after you pin that
+version on it.
 
 ### Host pull tag
 
-The host must pull `latest` or a version tag (`X.Y.Z` or `X.Y`). It must
-never pull `edge`, `sha-*`, or `:main`. `edge` and `sha-*` hold code from
-`main` that is not released yet.
+The host must pull an exact `X.Y.Z` tag only. It must never pull `latest`,
+`X.Y`, `edge`, `sha-*`, or `:main`. `edge` and `sha-*` hold code that is not
+released. `latest` and `X.Y` move, so the host cannot say which version it
+runs.
 
-A repo changes its host pull tag first. Then it moves to
-`container-image.yml`. Otherwise production stays on the old image, with
-no error, because nothing pushes `:main` any more. Example:
+Nothing pushes `:main` after the move to `container-image.yml`. Thus a host
+that pulls `:main` stays on the old image, with no error. Do the move in
+this order:
 
-- Monitoring changes its host pull tag from `:main` to `:latest`.
+1. If the host pulls a tag that a release moves (`latest`), pin the current
+   digest first.
+2. Move the repo to `container-image.yml`.
+3. Publish a release, and wait until `image / Build` passes.
+4. Change the pull tag on the host to that exact `X.Y.Z`.
 
-A hotfix also gets a release tag. `flow-release-hotfix` pushes the next
-patch tag (`vX.Y.(Z+1)`), so `latest` moves to the hotfix image.
-
-The workflow runs on the tag push, not on the GitHub release. With
-`release: draft` in `.claude/project.md`, the tag push alone moves
-`latest`. A draft release does not hold back the image.
+Example, after the first release:
+Monitoring changes its host pull tag from `:main` to an exact `X.Y.Z`.
 
 ## `dependabot-automerge.yml`
 

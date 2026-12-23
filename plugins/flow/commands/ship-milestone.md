@@ -619,6 +619,8 @@ they run:
 gh release edit <version> --draft=false --repo $REPO
 ```
 
+In a container repo, publish first, because the publish builds the image.
+
 In the **publish** case, the release is already public. Do not tell the
 user to publish it.
 

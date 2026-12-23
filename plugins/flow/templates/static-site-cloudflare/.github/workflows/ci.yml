@@ -1,5 +1,5 @@
-# Site CI from devkit (docs/families.md). node-site.yml builds the site and
-# lints the Markdown. It does not deploy: Cloudflare Pages deploys main
+# Site CI from devkit (docs/families.md). node-site.yml builds the site, runs
+# the unit tests, and lints the Markdown. It does not deploy: Cloudflare Pages deploys main
 # through its Git integration. Edit a caller only at a milestone boundary
 # (docs/design.html, section 8, "Rules that follow").
 name: CI
@@ -12,6 +12,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/node-site.yml@748041233bcc219478948be29b730b0bf2b04696 # v1.10.0
     # A site with Pages Functions in functions/ also compiles them:
     # with:

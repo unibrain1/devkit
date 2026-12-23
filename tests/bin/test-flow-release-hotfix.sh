@@ -470,7 +470,9 @@ echo "release create v1.4.1 --draft" > "$STATE/release.v1.4.1"
 : > "$STATE/calls"
 OUT="$(run_hotfix "$PR" 2>&1)"
 STATUS=$?
-if [ "$STATUS" -eq 0 ] && [ "$(creates)" -eq 0 ] && [ -n "$(git -C "$ORIGIN" tag --list v1.4.1)" ]; then
+if [ "$STATUS" -eq 0 ] && [ "$(creates)" -eq 0 ] && [ -n "$(git -C "$ORIGIN" tag --list v1.4.1)" ] \
+    && printf '%s' "$OUT" | grep -q 'Its release is a DRAFT' \
+    && ! printf '%s' "$OUT" | grep -q 'tagged and released'; then
     pass "draft release v1.4.1, release: draft -> tag pushed, no create"
 else
     fail "draft release v1.4.1, release: draft -> tag pushed, no create" "exit: $STATUS (want 0)" "output: [$OUT]"
