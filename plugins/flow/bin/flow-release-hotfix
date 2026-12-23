@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Tags a merged hotfix PR with the next patch version and creates its GitHub
 # release. A hotfix gets the tag vX.Y.(Z+1), where vX.Y.Z is the newest
-# release tag on main. In a container repo, the vX.Y.Z tag moves the image
-# tag `latest`. The flow:hotfix skill runs this script after
-# /flow:ship-issue merges the hotfix PR into main.
+# release tag on main. In a container repo, the published release starts the
+# image publish, and the host needs a new X.Y.Z pin. A draft release
+# publishes nothing until you publish it. The flow:hotfix skill runs this
+# script after /flow:ship-issue merges the hotfix PR into main.
 #
 # Usage: flow-release-hotfix [--dry-run] <pr-number>
 #
