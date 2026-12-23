@@ -251,6 +251,22 @@ command that the line prints:
 A project-level or local-level install of these plugins is also a
 conflict. Uninstall it with the scope that the line names.
 
+## Deploy a release
+
+This is the deploy procedure of devkit (the `deploy` key of its
+`.claude/project.md`). devkit has no server. A merge to `main` alone gives
+no user the change.
+
+1. `/flow:ship-milestone` tags the release commit and moves `stable` to it.
+   `flow-release-hotfix` does the same for a hotfix. Do not move `stable`
+   by hand.
+2. Each machine gets the plugins from `stable`. To get the release at once,
+   run the update line in [Install by hand](#install-by-hand). Then restart
+   the session.
+3. A caller repo gets the workflow changes only when it moves its pin. The
+   release opens the `devkit-pin/vX.Y.Z` PRs. Read the "Deployment
+   instructions" of the [release notes](releases/) before you merge them.
+
 ## Work on devkit
 
 To change devkit itself, see
