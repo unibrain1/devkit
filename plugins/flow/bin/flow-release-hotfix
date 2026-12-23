@@ -322,6 +322,8 @@ fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run: no tag and no release changed."
+elif [ "$RELEASE_FLAG" = "--draft" ]; then
+  echo "Hotfix ${NEXT} is tagged. Its release is a DRAFT. Publish the release to release the hotfix."
 else
   echo "Hotfix ${NEXT} is tagged and released."
 fi

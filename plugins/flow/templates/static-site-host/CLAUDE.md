@@ -24,8 +24,8 @@ A push to `main` deploys the site. The push starts the webhook on the
 host. The deploy script on the host gets `main`, builds the site with
 `npm run build`, and copies `_site/` to the web folder with rsync.
 
-GitHub CI (`.github/workflows/ci.yml`) builds and runs `npm run lint`. It
-does not deploy.
+GitHub CI (`.github/workflows/ci.yml`) builds, runs `npm run lint`, and
+runs the unit tests. It does not deploy.
 
 ## Key Conventions
 

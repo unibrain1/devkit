@@ -240,9 +240,10 @@ CI calls the reusable `container-image.yml`. See
 Dockerfile with hadolint and builds the image. A PR only builds the image,
 unless the caller sets `push-pr-image`. A push to `main` pushes the tags
 `edge` and `sha-<40 hex>`. A published release `vX.Y.Z` pushes `X.Y.Z`,
-`X.Y`, and `latest`. A published pre-release `vX.Y.Z-rc.N` pushes
-`X.Y.Z-rc.N` only. A tag push publishes nothing. Each pushed image gets the
-OCI labels `org.opencontainers.image.version`,
+`X.Y`, and `latest`. `X.Y` and `latest` move only for the highest version.
+A published pre-release `vX.Y.Z-rc.N` pushes
+`X.Y.Z-rc.N` only. A tag push publishes nothing. Each image from `main` or a
+release gets the OCI labels `org.opencontainers.image.version`,
 `org.opencontainers.image.revision`,
 `org.opencontainers.image.source`, and
 `org.opencontainers.image.created`. A PR build gets no version label.

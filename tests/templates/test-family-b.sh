@@ -517,7 +517,7 @@ EOF
         fail "container-ghcr: CLAUDE.md flow block equals claude-block.md and the web-app block"
     fi
     got=""
-    for f in '| A PR | None. CI builds the image and does not push it. |' \
+    for f in '| A PR | None by default. With `push-pr-image`, `sha-<40 hex>`. |' \
         '| A push to `main` | `edge` and `sha-<40 hex>`. |' \
         '| A published release `vX.Y.Z` | `X.Y.Z`, `X.Y`, and `latest`. |' \
         '| A published pre-release `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` only. |' \

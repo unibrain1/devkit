@@ -709,7 +709,7 @@ a trusted branch (the base or default branch) before Claude starts. On a `workfl
 If the action loads the file of the PR there, that PR can add allow rules to
 `--allowedTools`, and the path limit does not hold. Nothing stops this for a PR
 from the same repo. For a fork PR, each review job that runs stops with a fork
-check (see "Fork PRs"). Issue #66 tracks this.
+check (see "Fork PRs"). Issue #66 recorded this. It is closed as not planned.
 
 The path limit is the main control. The second layer is the render filter
 (`RENDER_FILTER`, function `redact`). Before the Post review step posts the
@@ -766,10 +766,11 @@ path-scoped rule.
 
 ### Tools in the review prompts
 
-`--allowedTools` lets Bash run only `gh pr diff` (and the rules in
-`extra_allowed_tools`). The model does not know this unless the prompt
+`--allowedTools` adds only `gh pr diff` (and the rules in
+`extra_allowed_tools`) for Bash. Claude Code can also run some read-only
+commands with no rule (see "File reach of `@claude`"). The model does not know this unless the prompt
 says it. A prompt that only lists the tools can make the model run `cd`,
-chained commands, pipes, and `cat`. The allowlist refuses each of these
+chained commands, pipes, and `cat`. The allowlist can refuse these
 calls, and the review then runs with less input (issue #54).
 
 So each review prompt has the same `## Tools` block:
@@ -1074,9 +1075,11 @@ The last runs checked the checkout token and the push:
 - Both runs refused `Glob` of `.git`, `gh pr list`, `gh run list`, and
   `gh pr checks` with `--jq env.RUNNER_OS`, and a `grep -c` of
   `/proc/self/environ` through a glob.
-- The final workflow ran on a PR (run 51230031633) and on an issue (run
-  51230036731). `git config --get` of the checkout header gave 0 bytes. The
+- A sandbox copy of `claude.yml` ran on a PR (run 51230031633) and on an issue
+  (run 51230036731). `git config --get` of the checkout header gave 0 bytes. The
   `git-push.sh` wrapper was refused, the commit ran, and `@claude` answered.
+  After these runs, the header step got its two error guards. A test holds
+  them. No sandbox run checked them.
 - With a dummy file outside the checkout, `git diff --no-index` was refused,
   with a plain path and with a glob. `git grep --no-index` was refused with a
   plain path. So was `git diff --no-index --stat` of `/pr?c/version`. `git hash-object` needed
@@ -1114,8 +1117,8 @@ Each `claude-code-action` step sets `--permission-mode` in its
 | The `@claude` step in `claude.yml` | `acceptEdits` |
 
 From v1.0.273, `claude-code-action` starts a session in auto mode when no
-mode is set, with some exceptions. A set `allowed_bots` is one, so each step
-now has that second guard too. In auto mode, a safety review decides each tool call that no
+mode is set, with some exceptions. A set `allowed_bots` is one exception, so a
+step that loses its mode line does not start in auto mode. In auto mode, a safety review decides each tool call that no
 allow rule covers. A call that `--allowedTools` does not list can then run.
 The tool limits on this page (no git rule, path-scoped `Read`, `Grep`, and
 `Glob`) need a strict list. These modes are the defaults from before
@@ -1391,6 +1394,9 @@ On a run that pushes, the script runs while the job is logged in to GHCR
 with `packages: write`. The script, and each tool that it installs, can
 write to the package. Run only code that you trust in it.
 
+A run that pushes nothing, such as a PR run, also holds a job token with
+`packages: write`.
+
 ### Caller
 
 This caller needs devkit v1.11.0 or later. An older pin fails on a
@@ -1432,6 +1438,13 @@ because `actionlint` rejects the key.
 The same applies to runs on `main`: after quick merges, one commit can have
 no `sha-<commit>` image, so run its canceled run again. A second run of an
 older commit moves `edge` back. Then run the newest run again.
+
+An existing caller must change its triggers in the same PR as the pin.
+Remove the `tags:` filter from `push`, add `release:` with
+`types: [published]`, and use the `concurrency` group above.
+`flow-devkit-pins --bump` does not make this edit. With the old triggers, a
+tag push fails the job, and a published release starts no run. Then pin an
+exact `X.Y.Z` on the host (see "Host pull tag").
 
 ### Releases
 

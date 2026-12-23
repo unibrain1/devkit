@@ -1,5 +1,5 @@
-# Site CI from devkit (docs/families.md). node-site.yml builds the site and
-# lints the Markdown. It does not deploy: Cloudflare Pages deploys main
+# Site CI from devkit (docs/families.md). node-site.yml builds the site, runs
+# the unit tests, and lints the Markdown. It does not deploy: Cloudflare Pages deploys main
 # through its Git integration. Edit a caller only at a milestone boundary
 # (docs/design.html, section 8, "Rules that follow").
 name: CI

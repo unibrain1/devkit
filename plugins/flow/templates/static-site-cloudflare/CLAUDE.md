@@ -21,8 +21,8 @@ Cloudflare Pages deploys `main` through its Git integration. Cloudflare
 builds each push with `npm run build` and serves `_site/`. Cloudflare also
 makes a preview for each PR branch.
 
-GitHub CI (`.github/workflows/ci.yml`) builds and lints. It does not
-deploy. If the site has Pages Functions in `functions/`, set
+GitHub CI (`.github/workflows/ci.yml`) builds, lints, and runs the unit
+tests. It does not deploy. If the site has Pages Functions in `functions/`, set
 `pages_functions: true` in `ci.yml`. CI then compiles the functions.
 
 ## Key Conventions

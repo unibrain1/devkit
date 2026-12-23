@@ -20,7 +20,7 @@ hadolint and builds the image. The tags come from the event:
 
 | Event | Image tags |
 | --- | --- |
-| A PR | None. CI builds the image and does not push it. |
+| A PR | None by default. With `push-pr-image`, `sha-<40 hex>`. |
 | A push to `main` | `edge` and `sha-<40 hex>`. |
 | A published release `vX.Y.Z` | `X.Y.Z`, `X.Y`, and `latest`. |
 | A published pre-release `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` only. |
