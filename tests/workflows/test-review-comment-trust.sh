@@ -60,6 +60,11 @@ WANT_TOOLS="\"$TOOLS_BASE$TOOLS_SUFFIX\""
 # test holds each step to that tested form.
 # shellcheck disable=SC2016 # the expression is literal workflow text
 WANT_ADDDIR='--add-dir ${{ runner.temp }}/pr-context'
+# The settings: input of each Claude step, with its lines joined by a space.
+# With no allowed_bots, .git/config in the checkout holds the GitHub token of
+# the action, so Read(./**) must not reach it (issue #65). A settings value can
+# also add allow rules, so only this one value passes.
+WANT_SETTINGS='settings: | { "permissions": { "deny": ["Read(./.git/**)"] } }'
 
 # read_filter <file>
 # Prints the value of the workflow-level TRUSTED_COMMENTS_JQ key. The key is
@@ -101,9 +106,9 @@ read_filter() {
 #     run after the fetch step fails. The lookup guard of the fetch step is
 #     allowed here too, with the same text.
 #   - The Claude step has a with: key other than claude_code_oauth_token,
-#     allowed_bots, claude_args, and prompt. test-review-allowed-bots.sh
-#     checks the allowed_bots value. Or a claude_args line is not one of
-#     these:
+#     allowed_bots, settings, claude_args, and prompt.
+#     test-review-allowed-bots.sh checks the allowed_bots value. Or a
+#     claude_args line is not one of these:
 #       - a "--permission-mode default" line
 #       - a "--allowedTools" line
 #       - its value line, equal to WANT_TOOLS
@@ -115,11 +120,18 @@ read_filter() {
 #     --allowedTools line, and one --add-dir line. Without the
 #     --permission-mode line, claude-code-action v1.0.273 and later start
 #     the session in auto mode, and --allowedTools is then not a strict list.
+#   - The checkout before the Claude step has no "persist-credentials: false"
+#     line, or there is no checkout. With the default, the token of the job is
+#     in a file that git config can print (issue #65).
+#   - The claude_args: key line is not "claude_args: >-". Text on that line
+#     would add flags that the line checks do not see.
+#   - The Claude step has no settings: input, or its value is not equal to
+#     WANT_SETTINGS.
 # A step ends at the next step ("      - ") or the next job. With no Claude
 # step at all, it prints a problem, because a loop over no steps checks
 # nothing.
 check_file() {
-    awk -v file="$1" -v want="$WANT_TOOLS" -v wantdir="$WANT_ADDDIR" '
+    awk -v file="$1" -v want="$WANT_TOOLS" -v wantdir="$WANT_ADDDIR" -v wantset="$WANT_SETTINGS" '
         BEGIN {
             WEIGHT = "Only these comments carry rebuttal weight"
             PERSON_RULE = "`role` is `person`: a comment with `association` OWNER, MEMBER, or COLLABORATOR. " WEIGHT "."
@@ -182,16 +194,28 @@ check_file() {
             if (tools != want) print file ":" c " --allowedTools is not the allowed list: " tools
             if (nadd != 1) print file ":" c " Claude step has " nadd + 0 " --add-dir lines, not 1"
             if (nperm != 1) print file ":" c " Claude step has " nperm + 0 " --permission-mode default lines, not 1"
+            if (!checkouts) print file ":" c " job has no checkout step before the Claude step"
+            if (keeps) print file ":" c " a checkout step has no persist-credentials: false"
+            if (argskey != "claude_args: >-") print file ":" c " the claude_args key line is not the allowed line: " argskey
+            argskey = ""
+            if (settings != wantset) print file ":" c " settings is not the allowed value: " (settings == "" ? "(none)" : settings)
+            settings = ""
             c = 0; tools = ""; ntools = 0; nadd = 0; nperm = 0; block = ""
         }
-        function close_step() { close_fetch(); close_claude() }
+        function close_checkout() {
+            if (co) { checkouts++; if (!nopersist) keeps = 1 }
+            co = 0; nopersist = 0
+        }
+        function close_step() { close_checkout(); close_fetch(); close_claude() }
         /^ *TRUSTED_COMMENTS_JQ:/ { keys++; if (!inenv || !/^  TRUSTED_COMMENTS_JQ:/) badkey = NR }
         /^jobs:/ { injobs = 1 }
         /^env:/ { inenv = 1; next }
         /^[^ #]/ { inenv = 0 }
-        injobs && /^  [^ #][^:]*:[ ]*$/ { close_step(); fetch = 0 }
+        injobs && /^  [^ #][^:]*:[ ]*$/ { close_step(); fetch = 0; checkouts = 0; keeps = 0 }
         /^      - / { close_step(); sseg = "" }
         { sseg = sseg "\n" $0 }
+        !/^ *#/ && index($0, "actions/checkout@") { co = 1 }
+        /^          persist-credentials: false$/ { nopersist = 1 }
         /^      - name: Fetch PR context$/ { f = NR; fseg = ""; fcode = ""; ffirst = ""; frun = 0; fjq = 0 }
         f { fseg = fseg "\n" $0 }
         f && frun && !/^ *#/ && !/^ *$/ {
@@ -212,9 +236,16 @@ check_file() {
         # block. Lines below claude_args are its flags.
         c && /^          [^ #]/ {
             key = $0; sub(/^ +/, "", key); sub(/:.*/, "", key)
-            if (key != "claude_code_oauth_token" && key != "allowed_bots" && key != "claude_args" && key != "prompt") print file ":" NR " Claude step has the with: key " key
+            if (key != "claude_code_oauth_token" && key != "allowed_bots" && key != "settings" && key != "claude_args" && key != "prompt") print file ":" NR " Claude step has the with: key " key
             block = key
+            if (key == "claude_args") { line = $0; sub(/^ +/, "", line); argskey = argskey line }
+            # A second settings: key adds its text, so the value differs.
+            if (key == "settings") { line = $0; sub(/^ +/, "", line); settings = settings line }
             next
+        }
+        c && block == "settings" && /^            / {
+            line = $0; sub(/^ +/, "", line)
+            settings = settings " " line
         }
         c && block == "claude_args" && /^            / && !/^ *#/ {
             line = $0; sub(/^ +/, "", line)
@@ -273,6 +304,24 @@ emit_env() {
     printf 'env:\n  TRUSTED_COMMENTS_JQ: >-\n    %s\n\njobs:\n' "$1"
 }
 
+# emit_settings <variant>: writes the settings: input of a fixture job.
+emit_settings() {
+    local deny='"deny": ["Read(./.git/**)"]'
+    case "$1" in
+        settings-missing) return ;;
+        settings-inline) echo '          settings: "{}"' ; return ;;
+        settings-allow) deny="$deny, \"allow\": [\"Bash(gh:*)\"]" ;;
+        settings-other-deny) deny='"deny": ["Read(./.env)"]' ;;
+        settings-empty-deny) deny='"deny": []' ;;
+    esac
+    echo '          settings: |'
+    echo '            {'
+    echo '              "permissions": {'
+    echo "                $deny"
+    echo '              }'
+    echo '            }'
+}
+
 # shellcheck disable=SC2016 # the fixture text is literal
 # emit_job <name> <variant>: writes one fixture job to stdout. variant is
 # "good", or one of the broken variants in the loop below.
@@ -282,6 +331,16 @@ emit_job() {
     local jqline='          printf "%s" "$RAW" | jq -c "$TRUSTED_COMMENTS_JQ" > "$OUT/comments.jsonl"'
     echo "  $1:"
     echo '    steps:'
+    if [ "$2" != no-checkout ]; then
+        echo '      - uses: actions/checkout@0000000000000000000000000000000000000000'
+        echo '        with:'
+        case "$2" in
+            keep-creds) echo '          fetch-depth: 0' ;;
+            keep-creds-true) echo '          persist-credentials: true' ;;
+            keep-creds-comment) echo '          # persist-credentials: false' ;;
+            *) echo '          persist-credentials: false' ;;
+        esac
+    fi
     if [ "$2" != no-fetch ]; then
         echo '      - name: Fetch PR context'
         [ "$2" = fetch-if ] && echo '        if: false'
@@ -322,7 +381,12 @@ emit_job() {
     echo '        uses: anthropics/claude-code-action@0000000000000000000000000000000000000000'
     [ "$2" = claude-continue ] && echo '        continue-on-error: true'
     echo '        with:'
-    echo '          claude_args: >-'
+    emit_settings "$2"
+    if [ "$2" = args-key-flag ]; then
+        echo '          claude_args: --allowedTools "Bash(gh:*)"'
+    else
+        echo '          claude_args: >-'
+    fi
     case "$2" in
         no-perm-mode) ;;
         perm-mode-auto) echo '            --permission-mode auto' ;;
@@ -347,7 +411,6 @@ emit_job() {
         *) echo "            $WANT_ADDDIR" ;;
     esac
     [ "$2" = input-tools ] && echo '          allowed_tools: "Bash(gh:*)"'
-    [ "$2" = settings-input ] && echo '          settings: "{}"'
     echo '          prompt: |'
     echo '            Read `${{ runner.temp }}/pr-context/pr.json`.'
     echo '            Read `${{ runner.temp }}/pr-context/comments.jsonl`.'
@@ -409,11 +472,13 @@ done
 for variant in no-fetch commented-fetch fetch-if fetch-continue fetch-or-true \
     fetch-exit0 commented-set set-late set-plus-e github-env github-env-heredoc \
     no-trust prompt-fetch api-tool issue-tool step-env two-tools oneline-tools \
-    dash-tools input-tools settings-input bypass skip-perms settings-arg \
+    dash-tools input-tools settings-missing settings-inline settings-allow \
+    settings-other-deny settings-empty-deny bypass skip-perms settings-arg \
     model-plus schema-plus claude-if claude-continue bare-read bare-grep bare-glob \
     no-add-dir add-dir-wrong no-role-person no-earlier-review no-safe-guard \
     old-bot-weight weight-before-list trusted-comment no-perm-mode \
-    perm-mode-auto fetch-guard-or claude-guard-always; do
+    perm-mode-auto fetch-guard-or claude-guard-always no-checkout keep-creds \
+    keep-creds-true keep-creds-comment args-key-flag; do
     fixture "$TMPROOT/$variant.yml" "$variant"
     expect "a fixture with a $variant job fails" "$TMPROOT/$variant.yml" fail
 done

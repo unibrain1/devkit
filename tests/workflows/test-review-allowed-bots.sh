@@ -3,11 +3,10 @@
 # Tests the allowed_bots value of the Claude steps in claude-review.yml
 # (issue #91). upstream-sync opens its PR as github-actions[bot], and
 # claude-code-action stops a run for a bot that allowed_bots does not list.
-#   - The Claude step of pr-to-milestone-review lists github-actions[bot]
-#     and no other bot.
+# The input also keeps the token of the action out of .git/config (issue #65).
+#   - The Claude step of each review job lists github-actions[bot] and no
+#     other bot.
 #   - No allowed_bots value has '*'.
-#   - The Claude steps of milestone-review and comment-deep-review list no
-#     bot.
 #   - The job if: of pr-to-milestone-review has the Dependabot condition.
 #   - upstream-sync.yml opens its PR with github.token, so the actor is
 #     github-actions[bot] (issue #127).
@@ -58,18 +57,15 @@ check_bots() {
         end
         def say(ok, label) puts "#{ok ? "PASS" : "FAIL"} #{label}" end
 
-        steps = claude_steps(jobs["pr-to-milestone-review"])
-        say(steps.size == 1, "pr-to-milestone-review has one Claude step")
-        vals = steps.map { |s| (s["with"] || {})["allowed_bots"] }
-        say(vals == ["github-actions[bot]"], "pr-to-milestone-review: allowed_bots is github-actions[bot] only (found: #{vals.inspect})")
+        %w[pr-to-milestone-review milestone-review comment-deep-review].each do |name|
+          steps = claude_steps(jobs[name])
+          say(steps.size == 1, "#{name} has one Claude step")
+          vals = steps.map { |s| (s["with"] || {})["allowed_bots"] }
+          say(vals == ["github-actions[bot]"], "#{name}: allowed_bots is github-actions[bot] only (found: #{vals.inspect})")
+        end
 
         all = jobs.values.flat_map { |j| claude_steps(j) }.map { |s| (s["with"] || {})["allowed_bots"].to_s }
         say(all.none? { |v| v.include?("*") }, "no allowed_bots value has *")
-
-        %w[milestone-review comment-deep-review].each do |name|
-          s = claude_steps(jobs[name])
-          say(!s.empty? && s.none? { |x| (x["with"] || {}).key?("allowed_bots") }, "#{name}: Claude steps list no bot")
-        end
 
         cond = (jobs["pr-to-milestone-review"] || {})["if"].to_s
         say(cond.include?("github.actor != \x27dependabot[bot]\x27"), "pr-to-milestone-review: job if: has the Dependabot condition")
@@ -112,22 +108,31 @@ must_fail() {
     fi
 }
 
-ANCHOR='          allowed_bots: "github-actions[bot]"'
+# change_bots <n> <value>: prints the review workflow with <value> in the
+# n-th allowed_bots line. With no value, the line is removed.
+change_bots() {
+    awk -v want="$1" -v value="$2" '
+        /^          allowed_bots:/ && ++n == want {
+            if (value == "") next
+            print "          allowed_bots: \"" value "\""
+            next
+        }
+        { print }
+    ' "$REVIEW"
+}
 
-sed 's/^          allowed_bots: "github-actions\[bot\]"$/          allowed_bots: "*"/' "$REVIEW" > "$TMPROOT/star.yml"
-must_fail "allowed_bots '*'" "$TMPROOT/star.yml" "$SYNC" "$DOCS" "no allowed_bots value has *"
-
-sed 's/^          allowed_bots: "github-actions\[bot\]"$/          allowed_bots: "github-actions[bot],renovate[bot]"/' "$REVIEW" > "$TMPROOT/two.yml"
-must_fail "a second bot" "$TMPROOT/two.yml" "$SYNC" "$DOCS" "pr-to-milestone-review: allowed_bots is github-actions[bot] only"
-
-grep -v -F -x "$ANCHOR" "$REVIEW" > "$TMPROOT/none.yml"
-must_fail "no allowed_bots" "$TMPROOT/none.yml" "$SYNC" "$DOCS" "pr-to-milestone-review: allowed_bots is github-actions[bot] only"
-
-# Add allowed_bots to each claude_code_oauth_token line after the first one,
-# so the two other jobs list a bot.
-awk -v a="$ANCHOR" '{ print } /^          claude_code_oauth_token:/ { n++; if (n > 1) print a }' "$REVIEW" > "$TMPROOT/other.yml"
-must_fail "a bot on milestone-review" "$TMPROOT/other.yml" "$SYNC" "$DOCS" "milestone-review: Claude steps list no bot"
-must_fail "a bot on comment-deep-review" "$TMPROOT/other.yml" "$SYNC" "$DOCS" "comment-deep-review: Claude steps list no bot"
+# The jobs, in the order of the file.
+n=0
+for job in pr-to-milestone-review milestone-review comment-deep-review; do
+    n=$((n + 1))
+    want="$job: allowed_bots is github-actions[bot] only"
+    change_bots "$n" "" > "$TMPROOT/none.yml"
+    must_fail "no allowed_bots in $job" "$TMPROOT/none.yml" "$SYNC" "$DOCS" "$want"
+    change_bots "$n" "github-actions[bot],renovate[bot]" > "$TMPROOT/two.yml"
+    must_fail "a second bot in $job" "$TMPROOT/two.yml" "$SYNC" "$DOCS" "$want"
+    change_bots "$n" "*" > "$TMPROOT/star.yml"
+    must_fail "allowed_bots '*' in $job" "$TMPROOT/star.yml" "$SYNC" "$DOCS" "no allowed_bots value has *"
+done
 
 grep -v -F "github.actor != 'dependabot[bot]'" "$REVIEW" > "$TMPROOT/nodep.yml"
 must_fail "no Dependabot skip" "$TMPROOT/nodep.yml" "$SYNC" "$DOCS" "pr-to-milestone-review: job if: has the Dependabot condition"

@@ -30,7 +30,9 @@ WORKFLOW_DIR="${WORKFLOW_DIR:-$REAL_REPO/.github/workflows}"
 # a git rule or an any-command Bash rule in its claude_args block, or no
 # claude_args block. A git rule is "Bash(git" and then a space, "-", ":",
 # "*" or ")". Spaces after "(" count too. An any-command rule is "Bash(*"
-# or a bare "Bash" entry, because each one also allows git. The claude_args
+# or a bare "Bash" entry (a ${{ }} expression can follow it), because each
+# one also allows git. A line with only --disallowedTools and one quoted value
+# takes rights away, so it does not count. The claude_args
 # block ends at the next line with the same or a lower indent. A step ends
 # at the next line that starts a step ("- ") at the same or a lower indent.
 # A rule outside claude_args (a comment, a run: script) does not count.
@@ -59,9 +61,10 @@ bad_steps() {
         in_step && /^ *claude_args:/ {
             in_args = 1; has_args = 1; args_indent = indent($0)
         }
+        in_args && /^ *--disallowedTools "[^"]*"$/ { next }
         in_args && /Bash\( *git[- :*)]/ && !git_line { git_line = NR }
         in_args && /^ *--permission-mode (default|acceptEdits)$/ { perm_line = NR }
-        in_args && (/Bash\( *\*/ || /(^|[",'"'"' ])Bash([",'"'"' ]|$)/) && !any_line { any_line = NR }
+        in_args && (/Bash\( *\*/ || /(^|[",'"'"' ])Bash([",'"'"' $]|$)/) && !any_line { any_line = NR }
         END { close_step() }
     ' "$1"
 }
@@ -158,9 +161,24 @@ else
     fail "a git rule outside claude_args does not fail the check"
 fi
 
+# A deny line is not an allow rule. The real claude.yml has one, so the check
+# above covers the pass. Another flag on that line must still count.
+sed 's/--disallowedTools "Bash(git push:\*)"/& --allowedTools "Bash(git log:*)"/' \
+    "$WORKFLOW_DIR/claude.yml" > "$TMPROOT/deny-plus.yml"
+if bad_steps "$TMPROOT/deny-plus.yml" | grep -q 'git rule'; then
+    pass "an allow rule on the --disallowedTools line fails the check"
+else
+    fail "an allow rule on the --disallowedTools line fails the check"
+fi
+if grep -qE '^ *--disallowedTools "Bash\(git push:\*\)"$' "$WORKFLOW_DIR/claude.yml"; then
+    pass "claude.yml has the deny line that the check skips"
+else
+    fail "claude.yml has the deny line that the check skips"
+fi
+
 # A step with no claude_args must fail the check: with no --allowedTools,
 # the action does not limit Claude to the read-only tools.
-grep -v -e 'claude_args:' -e '--allowedTools' -e '"Bash(gh pr comment' \
+grep -v -e 'claude_args:' -e '--allowedTools' -e '"Bash(gh pr diff' \
     "$WORKFLOW_DIR/claude.yml" > "$TMPROOT/no-args.yml"
 if bad_steps "$TMPROOT/no-args.yml" | grep -q 'no claude_args'; then
     pass "a step with no claude_args fails the check"
