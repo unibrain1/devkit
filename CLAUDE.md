@@ -36,7 +36,8 @@ no marketplace entry, so devkit has none in `.claude/settings.json`.
 - Lint: the `lint` key in `.claude/project.md`. Use shellcheck 0.12.0, the
   version that `self-test.yml` pins.
 - `main` requires `lint`, `test (ubuntu-24.04)`,
-  `semgrep-cloud-platform/scan`, and `GitGuardian Security Checks`.
+  `semgrep-cloud-platform/scan`, `GitGuardian Security Checks`, and
+  `secrets-scan / trufflehog`.
 
 ## Rules
 
