@@ -7,10 +7,10 @@ Each caller job must grant the permissions that the shared jobs need, as in
 the examples below. A new repo gives the workflow token read access only,
 and a called job cannot get more than its caller. Without the block, the
 run fails at startup with "This run likely failed because of a workflow
-file issue". `node-site.yml` needs only read access, so its callers need
-no block. The `secrets-scan.yml` caller needs only read access too, but
-it sets `contents: read`. The block gives the token least privilege, and
-CodeQL flags a caller job with no block. See
+file issue". The `node-site.yml` and `secrets-scan.yml` callers need only
+read access, but they set `contents: read` too. The block gives the token
+least privilege, and CodeQL flags a caller job with no block.
+`flow-devkit-pins --bump` also reports `manual` for a job with no block. See
 [design section 6](design.html#ci) for the shared-CI design and
 [section 8](design.html#main-match) for the main-match rule that every caller must follow.
 
@@ -69,13 +69,58 @@ Rules of the bump:
 - The check looks only at reusable workflow files in `.github/workflows`. A
   change to a script or an action that they use does not trigger a bump.
 - The previous tag is the newest milestone tag (patch 0) below the new tag.
-  A hotfix that changed a reusable workflow still counts.
+  A hotfix that changed a reusable workflow still counts. A hotfix tag is
+  never the previous tag: the bump to v1.10.0 compared with v1.9.0, not with
+  v1.9.1.
 - Origin must have the tag at the same commit. If not, the script exits 2.
 - An `exists` line with no open PR, and a `manual` line, need hand work.
   Merge or delete the branch, or edit the caller by hand.
 - After a failed write, the script deletes its partial branch. If it cannot,
   it says so, and you delete the branch by hand. A branch from an earlier run
   with no open PR gives `exists` and exit 1.
+- The bump commits are not signed, because the script writes them through the
+  GitHub API. A repo whose base branch requires signed commits blocks the PR.
+  See [Sign a bump PR](#sign-a-bump-pr).
+
+### Sign a bump PR
+
+Use this for a repo that requires signed commits. The steps replace the
+unsigned commits of the PR branch with one signed commit. Run them in a clone
+of that repo, all in the same shell. Put the PR branch, the base branch, and
+the PR title in place of `<pr-branch>`, `<base>`, and `<title>`.
+
+First, make a temporary worktree and read what you are about to sign:
+
+```bash
+git fetch origin &&
+  old="$(git rev-parse origin/<pr-branch>)" &&
+  dir="$(mktemp -d)" &&
+  git worktree add --detach "$dir" "$old" &&
+  git log origin/<base>.."$old" &&
+  git diff origin/<base>..."$old"
+```
+
+Stop if the log holds a commit that the script did not make, or if the diff
+holds a change other than the pin lines and the permissions that the PR body
+names. Your signature covers all of it.
+
+Then sign and push. Each step runs only when the step before it passed, so
+an unsigned commit is not pushed. The push fails if the branch moved after
+you read it.
+
+```bash
+git -C "${dir:?}" reset --soft "$(git merge-base origin/<base> "$old")" &&
+  git -C "$dir" commit -S -m "<title>" &&
+  git -C "$dir" cat-file commit HEAD | grep -q '^gpgsig' &&
+  git -C "$dir" push --force-with-lease=<pr-branch>:"$old" origin HEAD:<pr-branch>
+```
+
+The PR must then show the commit as Verified. If it does not, add your
+signing key to your GitHub account. Last, remove the worktree:
+
+```bash
+git worktree remove --force "${dir:?}"
+```
 
 These PRs carry the label `devkit-pin`. `/flow:deps` lists them and merges
 them at a milestone boundary, on the answer of the owner. The command does
@@ -1158,13 +1203,13 @@ other branches, and each merge waits.
 
 ## `node-site.yml`
 
-Builds and lints a Node static site on Cloudflare Pages or another host.
-It does not deploy. Cloudflare Pages deploys `main` through its Git
+Builds, lints, and runs the unit tests of a Node static site on Cloudflare
+Pages or another host. It does not deploy. Cloudflare Pages deploys `main` through its Git
 integration. Another host deploys through a GitHub webhook.
 
 | Job ID | Does |
 | --- | --- |
-| `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. |
+| `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. The `Run unit tests` step then runs `npm run --if-present test`. A site with no `test` script passes this step, and a failed test fails the job. When `lint_script` is `test`, the job skips this step, so the tests run only once, in the `Lint site` step. |
 | `lint` | markdownlint on `markdown_globs`. |
 | `functions` | `npm ci` at the repo root, then compiles the Pages Functions in each folder of `functions_directories`. Runs only when `pages_functions` is true. The step pins Wrangler to an exact version. Dependabot does not update it, so a person updates it by hand. |
 
@@ -1191,6 +1236,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       pages_functions: true
@@ -1221,6 +1268,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site:
+    permissions:
+      contents: read
     uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
     with:
       lint_script: lint
@@ -1229,14 +1278,14 @@ jobs:
 ## `container-image.yml`
 
 Lints the Dockerfile of a repo that builds a container image, then builds
-the image for each platform. On a push to `main`, a release tag, or a
-pre-release tag, the job pushes the image to GHCR. A pull request builds
-the image, but the job does not push it.
+the image for each platform. On a push to `main` or a published GitHub
+release, the job pushes the image to GHCR. A pull request builds the image.
+By default, the job does not push it. GHCR is the only registry.
 
 | Job ID | Does |
 | --- | --- |
 | `hadolint` | hadolint on `dockerfile`. The check name is `<caller job> / Lint (Dockerfile)`. |
-| `build` | Runs after `hadolint`. The `Tags` step finds the push flag, the tags, and the labels from the event, the ref, and the SHA. Buildx then builds `platforms`, with the GitHub Actions cache. The check name is `<caller job> / Build`. |
+| `build` | Runs after `hadolint`. The `Tags` step finds the push flag, the tags, the labels, and the build args from the event and the ref. Buildx then builds `platforms`, with the GitHub Actions cache. A smoke test runs before the tags go on the image. The check name is `<caller job> / Build`. |
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
@@ -1244,53 +1293,108 @@ the image, but the job does not push it.
 | `context` | string | `.` | The build context folder. |
 | `dockerfile` | string | `Dockerfile` | The path to the Dockerfile, from the repo root. |
 | `platforms` | string | `linux/amd64,linux/arm64` | The target platforms, with a comma between each two. |
-| `build-args` | string | `""` | The build args, one `NAME=value` on each line. Empty gives no build args. |
-
-The image history shows each build arg. Do not put a secret in
-`build-args`. The caller can use an expression in a value, for example
-`APP_VERSION=${{ github.ref_name }}`. On a pull request, `github.ref_name`
-is `<PR number>/merge`. Do not pass event text that a person writes, for
-example a PR title or a branch name, as a build arg. A `RUN` step that
-gives the value to `eval` or `sh -c` runs it as shell text.
+| `build-args` | string | `""` | Extra build args, one `NAME=value` on each line. |
+| `smoke-test` | string | `""` | The path to the smoke test script, from the repo root. Empty gives `scripts/smoke-test.sh`, when that file exists. |
+| `push-pr-image` | boolean | `false` | `true` lets a pull request from this repo push the tag `sha-<head SHA>`. |
 
 No secret. The job logs in to GHCR with `GITHUB_TOKEN`. The `build` job
 asks for `packages: write`, so the caller job must grant `contents: read`
 and `packages: write`. Without the block, the run does not start.
+
+### Events and tags
 
 The `Tags` step reads its values through `env` only:
 
 | Event | Push | Tags |
 | --- | --- | --- |
 | `pull_request` | No | None |
-| `push` to `main` | Yes | `edge`, `sha-<first 7 of the SHA>` |
-| `push` of tag `vX.Y.Z` | Yes | `X.Y.Z`, `X.Y`, `latest` |
-| `push` of tag `vX.Y.Z-rc.N` | Yes | `X.Y.Z-rc.N` |
-| Other event or ref | No | None. The job fails. |
+| `pull_request` with `push-pr-image`, from this repo, not by Dependabot | Yes | `sha-<head SHA>` |
+| `push` to `main` | Yes | `edge`, `sha-<40 hex>` |
+| `release` `vX.Y.Z` published | Yes | `X.Y.Z`, `X.Y`, `latest` |
+| `release` `vX.Y.Z-rc.N` published as a pre-release | Yes | `X.Y.Z-rc.N` |
+| A tag push, or other event or ref | No | None. The job fails. |
+
+A fork PR or a Dependabot PR never pushes. The job refuses
+`pull_request_target`.
 
 A release tag has three numbers and no leading zero. A pre-release tag is
-a release tag, then `-rc.` and one more number with no leading zero. A
-pre-release tag never moves `latest` or `X.Y`. The step stops the job on
-each other tag, for example `v1.2.3-rc1`, `v1.2.3-beta.1`, `v1.2`,
-`v1.2.3.4`, or `v01.2.3`. It also stops the job on a branch other than
-`main`, on a `workflow_dispatch` run, on a commit SHA that is not 40 hex
-characters, and on a ref with a line break. The job then pushes no image.
+a release tag, then `-rc.` and one more number with no leading zero. The
+pre-release setting of the GitHub release must agree with the tag. The job
+fails on a mismatch, and on each other tag, for example `v1.2.3-rc1`,
+`v1.2`, or `v01.2.3`.
 
-Each pushed image gets three OCI labels. A pull request build gets the
-source and revision labels only:
+The commit of a release must be on `main`. If it is not, the job pushes
+nothing. The job also fails when the version tag already exists in GHCR, so
+a published version does not change.
 
-| Label | Pull request | `main` | `vX.Y.Z` | `vX.Y.Z-rc.N` |
-| --- | --- | --- | --- | --- |
-| `org.opencontainers.image.version` | None | `edge` | `X.Y.Z` | `X.Y.Z-rc.N` |
-| `org.opencontainers.image.revision` | The full SHA | The full SHA | The full SHA | The full SHA |
-| `org.opencontainers.image.source` | The repo URL | The repo URL | The repo URL | The repo URL |
+`latest` moves only for the highest stable version. `X.Y` moves only for
+the highest patch of its line. A pre-release moves neither. The job compares
+the published stable releases of the repo. A draft does not count. A
+published release whose build failed still counts. Thus an older version
+does not take `latest` from it.
+
+### Build args and labels
+
+Each build gets the same three build args:
+
+| Build arg | Value |
+| --- | --- |
+| `VERSION` | `X.Y.Z` or `X.Y.Z-rc.N` for a release, `edge` for `main`, `pr` for a pull request |
+| `REVISION` | The full commit SHA. On a PR that pushes, it is the head SHA. On other PRs, it is the SHA of the merge commit. |
+| `CREATED` | The build date and time, in UTC |
+
+Declare `ARG CREATED` late in the Dockerfile. Its value changes at each
+build, so each `RUN` step after it builds again.
+
+The `build-args` of the caller come first and the three fixed args come
+last, so the fixed values win. The image history shows each build arg. Do
+not put a secret in `build-args`. Do not pass event text that a person
+writes, for example a PR title or a branch name, as a build arg. A `RUN`
+step that gives the value to `eval` or `sh -c` runs it as shell text.
+
+The build also gets these OCI labels:
+
+| Label | Value |
+| --- | --- |
+| `org.opencontainers.image.version` | `edge`, `X.Y.Z`, or `X.Y.Z-rc.N`. A pull request build does not get this label. |
+| `org.opencontainers.image.revision` | The same SHA as `REVISION` |
+| `org.opencontainers.image.source` | The repo URL |
+| `org.opencontainers.image.created` | The same time as `CREATED` |
 
 The repo URL is `https://github.com/<owner>/<repo>`, from the caller repo,
 not from the `image` input. Repo Pulse uses it to match a running container
-to its repo. The step stops the job when the repo name is not
-`<owner>/<repo>`.
+to its repo. The version label has no `v`, so it is the same text as the
+image tag.
 
-The version label has no `v`, so it is the same text as the image tag. On
-a pull request, the SHA is the SHA of the merge commit.
+### Smoke test
+
+The smoke test is a script in the caller repo. The job runs the script that
+`smoke-test` names. With no input, it runs `scripts/smoke-test.sh` when that
+file exists. With no script, the job writes a notice and continues. A
+missing input path, or a script that is not executable, fails the job.
+
+The script gets these variables:
+
+| Variable | Value |
+| --- | --- |
+| `IMAGE` | The image to run. After a push, `<image>@<digest>`. With no push, a local tag. |
+| `VERSION` | As the build arg |
+| `REVISION` | As the build arg |
+
+The test runs on a linux/amd64 runner. It also runs on a PR that does not
+push, on a linux/amd64 copy. Keep `linux/amd64` in `platforms` when the repo
+has a smoke test. The job adds the tags only if the script passes, to the
+digest that it tested, with no second build. A failed test leaves an
+untagged image in GHCR.
+
+On a run that pushes, the script runs while the job is logged in to GHCR
+with `packages: write`. The script, and each tool that it installs, can
+write to the package. Run only code that you trust in it.
+
+### Caller
+
+This caller needs devkit v1.11.0 or later. An older pin fails on a
+`release` event. Change the pin in the example to your release.
 
 ```yaml
 # .github/workflows/container-image.yml
@@ -1299,9 +1403,10 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]
+  release:
+    types: [published]
 concurrency:
-  group: ${{ github.workflow }}-${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'release' && 'release' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
@@ -1313,44 +1418,52 @@ jobs:
     uses: unibrain1/devkit/.github/workflows/container-image.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
 ```
 
-Each tag filter must match the full tag name. `v[0-9]+.[0-9]+.[0-9]+`
-matches a release tag. `v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+` matches a
-pre-release tag. Thus `v1.2.3-rc1` does not start a run. A tag that passes
-a filter but not the rule of the `Tags` step, for example `v01.2.3` or
-`v1.2.3-rc.01`, fails the run on purpose.
+One run goes at a time in each `concurrency` group. Each branch and each PR
+has its own group. All release runs share the group `release`, so two
+releases cannot race for `latest`. The block cancels a run in progress only
+on a PR.
 
-One run goes at a time in each `concurrency` group. A newer pending run
-replaces an older pending run. Each branch and each PR has its own group.
-All tag runs share the group `release`, so two tag runs cannot race for
-`latest`. A pre-release tag run is in this group too. Thus an older run
-cannot move `edge` or `latest` after a newer run. The block
-cancels a run in progress only on a PR, so no push stops part-way.
+GitHub keeps one pending run in a group. A newer pending run replaces it,
+and the older version then has no image. To fix this, run the canceled
+release run again. This is safe: `latest` and `X.Y` come from the list of
+releases, not from the order of the runs. The caller does not use `queue`,
+because `actionlint` rejects the key.
 
-A pending run that a newer run replaces does not push. For a tag, the
-image then has no `X.Y.Z` tag for the older version. Do not run the
-canceled release tag run again after a newer release tag run. It moves
-`latest` back to the older image. When the newer run is a pre-release tag
-run, run the canceled release tag run again. A pre-release does not move
-`latest`, so the release image must push it.
+The same applies to runs on `main`: after quick merges, one commit can have
+no `sha-<commit>` image, so run its canceled run again. A second run of an
+older commit moves `edge` back. Then run the newest run again.
+
+### Releases
+
+A tag push publishes nothing. A draft release publishes nothing until you
+publish it.
+
+Do not create the release with `GITHUB_TOKEN`: such a release starts no run.
+`flow-release-milestone` uses your own token.
+
+A hotfix also gets a release. `flow-release-hotfix` creates it for the next
+patch version (`vX.Y.(Z+1)`). The host gets the fix only after you pin that
+version on it.
 
 ### Host pull tag
 
-The host must pull `latest` or a version tag (`X.Y.Z` or `X.Y`). It must
-never pull `edge`, `sha-*`, or `:main`. `edge` and `sha-*` hold code from
-`main` that is not released yet.
+The host must pull an exact `X.Y.Z` tag only. It must never pull `latest`,
+`X.Y`, `edge`, `sha-*`, or `:main`. `edge` and `sha-*` hold code that is not
+released. `latest` and `X.Y` move, so the host cannot say which version it
+runs.
 
-A repo changes its host pull tag first. Then it moves to
-`container-image.yml`. Otherwise production stays on the old image, with
-no error, because nothing pushes `:main` any more. Example:
+Nothing pushes `:main` after the move to `container-image.yml`. Thus a host
+that pulls `:main` stays on the old image, with no error. Do the move in
+this order:
 
-- Monitoring changes its host pull tag from `:main` to `:latest`.
+1. If the host pulls a tag that a release moves (`latest`), pin the current
+   digest first.
+2. Move the repo to `container-image.yml`.
+3. Publish a release, and wait until `image / Build` passes.
+4. Change the pull tag on the host to that exact `X.Y.Z`.
 
-A hotfix also gets a release tag. `flow-release-hotfix` pushes the next
-patch tag (`vX.Y.(Z+1)`), so `latest` moves to the hotfix image.
-
-The workflow runs on the tag push, not on the GitHub release. With
-`release: draft` in `.claude/project.md`, the tag push alone moves
-`latest`. A draft release does not hold back the image.
+Example, after the first release:
+Monitoring changes its host pull tag from `:main` to an exact `X.Y.Z`.
 
 ## `dependabot-automerge.yml`
 

@@ -316,17 +316,17 @@ EOF
     fi
     got="$(printf '%s' "$capj" | jq -c '(.on // {}) | [
         (if type == "object" and has("pull_request") and (.pull_request == null or .pull_request == {}) then "pr" else empty end),
-        (.push.branches? // null), (.push.tags? // null), (keys? // [])]')"
-    if [ "$got" = '["pr",["main"],["v[0-9]+.[0-9]+.[0-9]+","v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"],["pull_request","push"]]' ]; then
-        pass "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag"
+        (.push? // null), (.release? // null), (keys? // [])]')"
+    if [ "$got" = '["pr",{"branches":["main"]},{"types":["published"]},["pull_request","push","release"]]' ]; then
+        pass "container-ghcr: the caller runs on each PR, a push to main, and a published release"
     else
-        fail "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" "got: $got"
+        fail "container-ghcr: the caller runs on each PR, a push to main, and a published release" "got: $got"
     fi
     got="$(printf '%s' "$capj" | jq -c '[.concurrency.group, .concurrency["cancel-in-progress"]]')"
-    if [ "$got" = "[\"\${{ github.workflow }}-\${{ startsWith(github.ref, 'refs/tags/') && 'release' || github.ref }}\",\"\${{ github.event_name == 'pull_request' }}\"]" ]; then
-        pass "container-ghcr: the caller puts all tag runs in one concurrency group, and cancels only a PR run"
+    if [ "$got" = "[\"\${{ github.workflow }}-\${{ github.event_name == 'release' && 'release' || github.ref }}\",\"\${{ github.event_name == 'pull_request' }}\"]" ]; then
+        pass "container-ghcr: the caller puts all release runs in one concurrency group, and cancels only a PR run"
     else
-        fail "container-ghcr: the caller puts all tag runs in one concurrency group, and cancels only a PR run" "got: $got"
+        fail "container-ghcr: the caller puts all release runs in one concurrency group, and cancels only a PR run" "got: $got"
     fi
     got="$(printf '%s' "$capj" | jq -r '[.jobs[]? | has("with")] | any')"
     if [ "$got" = false ] && grep -Eq '^[[:space:]]*#[[:space:]]*with:' "$CONTAINER/.github/workflows/container-image.yml" 2>/dev/null; then
@@ -338,6 +338,13 @@ EOF
         pass "container-ghcr: the with: comment shows build-args"
     else
         fail "container-ghcr: the with: comment shows build-args"
+    fi
+
+    got="$(grep -E '^[[:space:]]*#[[:space:]]+(VERSION|REVISION|CREATED)=' "$CONTAINER/.github/workflows/container-image.yml" 2>/dev/null)"
+    if [ -z "$got" ]; then
+        pass "container-ghcr: the build-args example sets no arg that the workflow sets"
+    else
+        fail "container-ghcr: the build-args example sets no arg that the workflow sets" "got: $got"
     fi
 
     # 7. ci.yml
@@ -510,13 +517,41 @@ EOF
         fail "container-ghcr: CLAUDE.md flow block equals claude-block.md and the web-app block"
     fi
     got=""
-    for f in '`edge`' '`sha-<7 hex>`' '`X.Y.Z`' '`X.Y`' '`latest`' 'patch tag'; do
-        grep -qF -- "$f" "$CONTAINER/CLAUDE.md" 2>/dev/null || got="$got [$f]"
+    for f in '| A PR | None. CI builds the image and does not push it. |' \
+        '| A push to `main` | `edge` and `sha-<40 hex>`. |' \
+        '| A published release `vX.Y.Z` | `X.Y.Z`, `X.Y`, and `latest`. |' \
+        '| A published pre-release `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` only. |' \
+        '| A tag push | None. |'; do
+        grep -qxF -- "$f" "$CONTAINER/CLAUDE.md" 2>/dev/null || got="$got [$f]"
     done
     if [ -z "$got" ]; then
-        pass "container-ghcr: CLAUDE.md names the image tags and the hotfix patch tag"
+        pass "container-ghcr: CLAUDE.md names the image tags of each event"
     else
-        fail "container-ghcr: CLAUDE.md names the image tags and the hotfix patch tag" "missing:$got"
+        fail "container-ghcr: CLAUDE.md names the image tags of each event" "missing:$got"
+    fi
+    # The lines are joined, so that a new line wrap does not fail the check.
+    rel="$(tr '\n' ' ' < "$CONTAINER/CLAUDE.md" 2>/dev/null)"
+    got=""
+    for f in 'The host pins an exact `X.Y.Z`. It never pulls `latest`, `edge`, a `sha-` tag, or `main`.' \
+        'the build args `VERSION`, `REVISION`, and `CREATED`' '`scripts/smoke-test.sh`' \
+        'A hotfix publishes a patch release' 'change the pin on the host'; do
+        printf '%s' "$rel" | grep -qF -- "$f" || got="$got [$f]"
+    done
+    if [ -z "$got" ]; then
+        pass "container-ghcr: CLAUDE.md names the exact host pin, the build args, the smoke test, and the hotfix pin"
+    else
+        fail "container-ghcr: CLAUDE.md names the exact host pin, the build args, the smoke test, and the hotfix pin" "missing:$got"
+    fi
+    rel="$(tr '\n' ' ' < "$CONTAINER/.claude/rules/image-review.md" 2>/dev/null)"
+    got=""
+    for f in '`ARG VERSION`' '`ARG REVISION`' '`ARG CREATED`' 'Declare `CREATED` late' \
+        '`scripts/smoke-test.sh` is executable' '`IMAGE`'; do
+        printf '%s' "$rel" | grep -qF -- "$f" || got="$got [$f]"
+    done
+    if [ -z "$got" ]; then
+        pass "container-ghcr: image-review.md has the build arg and smoke test rules"
+    else
+        fail "container-ghcr: image-review.md has the build arg and smoke test rules" "missing:$got"
     fi
 
     # 14. placeholders, project facts, .gitignore, .dockerignore, whitespace
@@ -600,6 +635,7 @@ $rel
     rel=""
     for f in '`vX.Y.Z-rc.N`' '`X.Y.Z-rc.N` only' '`org.opencontainers.image.version`' \
         '`org.opencontainers.image.revision`' '`org.opencontainers.image.source`' \
+        '`org.opencontainers.image.created`' \
         '`build-args`'; do
         printf '%s' "$got" | grep -qF -- "$f" || rel="$rel [$f]"
     done
@@ -614,14 +650,14 @@ $rel
     got="$(awk '/^For `container-ghcr`:$/{p=1; next} p && (/^For / || /^## /){exit} p{print}' "$FAMILIES_DOC" 2>/dev/null | tr '\n' ' ')"
     rel=""
     for f in 'Dockerfile' 'Install Docker' 'pre-commit install' 'GHCR package' 'visibility' \
-        'link the package to the repo' '`latest`' 'ci-workflows.md#host-pull-tag' \
+        'link the package to the repo' '`X.Y.Z`' 'ci-workflows.md#host-pull-tag' \
         '`image / Lint (Dockerfile)`' '`image / Build`' '`App`' 'required_checks'; do
         printf '%s' "$got" | grep -qF -- "$f" || rel="$rel [$f]"
     done
     if [ -n "$got" ] && [ -z "$rel" ]; then
-        pass "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the host pull tag, and the checks"
+        pass "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the exact host pin, and the checks"
     else
-        fail "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the host pull tag, and the checks" \
+        fail "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the exact host pin, and the checks" \
             "missing:${rel:- (no \"For \`container-ghcr\`:\" section)}"
     fi
 }
@@ -762,32 +798,34 @@ if [ "${FAMILY_B_NO_CONTROLS:-}" != "1" ]; then
         'sub "$CG/.github/workflows/container-image.yml" "s/^  image:$/  build:/"'
     control caller-no-packages "container-ghcr: the image job permissions are contents: read and packages: write" \
         'sub "$CG/.github/workflows/container-image.yml" "/^      packages: write$/d"'
-    control caller-no-tags "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
-        'sub "$CG/.github/workflows/container-image.yml" "/^    tags:/d"'
-    control caller-no-pr "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
+    control caller-tag-push-kept "container-ghcr: the caller runs on each PR, a push to main, and a published release" \
+        'sub "$CG/.github/workflows/container-image.yml" "s/^    branches: \[main\]$/    branches: [main]\n    tags: [\"v*\"]/"'
+    control caller-release-types-widened "container-ghcr: the caller runs on each PR, a push to main, and a published release" \
+        'sub "$CG/.github/workflows/container-image.yml" "s/types: \[published\]/types: [published, edited]/"'
+    control caller-no-release "container-ghcr: the caller runs on each PR, a push to main, and a published release" \
+        'sub "$CG/.github/workflows/container-image.yml" "/^  release:$/,/^    types:/d"'
+    control caller-no-pr "container-ghcr: the caller runs on each PR, a push to main, and a published release" \
         'sub "$CG/.github/workflows/container-image.yml" "/^  pull_request:$/d"'
-    control caller-branches "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
+    control caller-branches "container-ghcr: the caller runs on each PR, a push to main, and a published release" \
         'sub "$CG/.github/workflows/container-image.yml" "s/branches: \[main\]/branches: [main, \"milestone\/**\"]/"'
-    control caller-extra-trigger "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
+    control caller-extra-trigger "container-ghcr: the caller runs on each PR, a push to main, and a published release" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^  pull_request:$/  pull_request:\n  workflow_dispatch:/"'
-    control caller-group-per-ref "container-ghcr: the caller puts all tag runs in one concurrency group, and cancels only a PR run" \
+    control caller-group-per-ref "container-ghcr: the caller puts all release runs in one concurrency group, and cancels only a PR run" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^  group: .*/  group: \${{ github.workflow }}-\${{ github.ref }}/"'
-    control caller-cancel-always "container-ghcr: the caller puts all tag runs in one concurrency group, and cancels only a PR run" \
+    control caller-cancel-always "container-ghcr: the caller puts all release runs in one concurrency group, and cancels only a PR run" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^  cancel-in-progress: .*/  cancel-in-progress: true/"'
-    control caller-loose-tag-filter "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
-        'sub "$CG/.github/workflows/container-image.yml" "s/tags: \[.*\]$/tags: [\"v*.*.*\"]/"'
     control caller-with "container-ghcr: the caller has no with:, and a comment shows it" \
         'sub "$CG/.github/workflows/container-image.yml" "s/^    # with:$/    with:\n      platforms: linux\/amd64/"'
-    control caller-no-rc-filter "container-ghcr: the caller runs on each PR, a push to main, and a strict vX.Y.Z or vX.Y.Z-rc.N tag" \
-        'sub "$CG/.github/workflows/container-image.yml" "s/, \"[^\"]*-rc[^\"]*\"\]$/]/"'
     control families-no-rc "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
-        'sub "$D" "s/pushes \`X\.Y\.Z-rc\.N\` only\. Each pushed/pushes it. Each pushed/"'
+        'sub "$D" "s/X\.Y\.Z-rc\.N/rc/g"'
     control families-no-labels "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
-        'sub "$D" "s/^\`org\.opencontainers\.image\.version\`, /the version label, /"'
+        'sub "$D" "s/org\.opencontainers\.image\.version/version/g"'
     control families-no-build-args "docs/families.md: the Family B summary names the pre-release tag, the OCI labels, and build-args" \
-        'sub "$D" "s/^The optional \`build-args\` input/The optional input/"'
+        'sub "$D" "s/\`build-args\`/args/g"'
     control caller-no-build-args-comment "container-ghcr: the with: comment shows build-args" \
         'sub "$CG/.github/workflows/container-image.yml" "/^    #   build-args: |$/d"'
+    control caller-build-args-reserved "container-ghcr: the build-args example sets no arg that the workflow sets" \
+        'sub "$CG/.github/workflows/container-image.yml" "s/APP_ENV=production/VERSION=1/"'
     # 7. ci.yml
     control ci-no-pull-request "container-ghcr: ci.yml runs on each pull_request, with no filter" \
         'sub "$CG/.github/workflows/ci.yml" "/^  pull_request:$/d"'
@@ -855,10 +893,24 @@ if [ "${FAMILY_B_NO_CONTROLS:-}" != "1" ]; then
         'sub "$CG/CLAUDE.md" "s/One PR for each/One PR per/"'
     control claude-block-web-app "container-ghcr: CLAUDE.md flow block equals claude-block.md and the web-app block" \
         'sub "$T/web-app/CLAUDE.md" "s/hotfix branches/hotfix starts/"'
-    control claude-no-edge "container-ghcr: CLAUDE.md names the image tags and the hotfix patch tag" \
+    control claude-no-edge "container-ghcr: CLAUDE.md names the image tags of each event" \
         'sub "$CG/CLAUDE.md" "s/\`edge\`/\`nightly\`/g"'
-    control claude-no-patch-tag "container-ghcr: CLAUDE.md names the image tags and the hotfix patch tag" \
-        'sub "$CG/CLAUDE.md" "s/patch tag/new tag/g"'
+    control claude-short-sha "container-ghcr: CLAUDE.md names the image tags of each event" \
+        'sub "$CG/CLAUDE.md" "s/sha-<40 hex>/sha-<7 hex>/"'
+    control claude-tag-push-publishes "container-ghcr: CLAUDE.md names the image tags of each event" \
+        'sub "$CG/CLAUDE.md" "s/^\| A tag push \| None\. \|$/| A tag push | \`X.Y.Z\`. |/"'
+    control claude-host-latest "container-ghcr: CLAUDE.md names the exact host pin, the build args, the smoke test, and the hotfix pin" \
+        'sub "$CG/CLAUDE.md" "s/It never pulls \`latest\`, /It never pulls /"'
+    control claude-no-build-args "container-ghcr: CLAUDE.md names the exact host pin, the build args, the smoke test, and the hotfix pin" \
+        'sub "$CG/CLAUDE.md" "s/\`CREATED\`/\`BUILD_DATE\`/g"'
+    control claude-no-smoke "container-ghcr: CLAUDE.md names the exact host pin, the build args, the smoke test, and the hotfix pin" \
+        'sub "$CG/CLAUDE.md" "s/smoke-test\.sh/test.sh/g"'
+    control claude-no-hotfix-pin "container-ghcr: CLAUDE.md names the exact host pin, the build args, the smoke test, and the hotfix pin" \
+        'sub "$CG/CLAUDE.md" "s/change the pin on the host/wait/"'
+    control rules-no-created "container-ghcr: image-review.md has the build arg and smoke test rules" \
+        'sub "$CG/.claude/rules/image-review.md" "s/ARG CREATED/ARG BUILD_DATE/"'
+    control rules-no-smoke "container-ghcr: image-review.md has the build arg and smoke test rules" \
+        'sub "$CG/.claude/rules/image-review.md" "s/smoke-test\.sh/test.sh/"'
     # 14. placeholders, project facts, ignore files, whitespace
     control placeholder-unlisted-doc "container-ghcr: each placeholder is listed in docs/families.md" \
         'sub "$D" "s/\{\{stack_ecosystem\}\}/{{ecosystem}}/g"'
@@ -885,15 +937,15 @@ if [ "${FAMILY_B_NO_CONTROLS:-}" != "1" ]; then
     control whitespace-dotfile "container-ghcr: clean whitespace" \
         'printf "\n" >> "$CG/.dockerignore"'
     # 15. manual steps
-    control doc-no-visibility "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the host pull tag, and the checks" \
+    control doc-no-visibility "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the exact host pin, and the checks" \
         'sub "$D" "/^For \`container-ghcr\`:$/,\$ s/package visibility/package access/"'
-    control doc-no-docker "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the host pull tag, and the checks" \
+    control doc-no-docker "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the exact host pin, and the checks" \
         'sub "$D" "s/Install Docker on each/Install pre-commit on each/"'
-    control doc-no-pull-tag "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the host pull tag, and the checks" \
-        'sub "$D" "/^For \`container-ghcr\`:$/,\$ s/\`latest\`/the newest tag/"'
-    control doc-no-build-check "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the host pull tag, and the checks" \
+    control doc-no-pull-tag "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the exact host pin, and the checks" \
+        'sub "$D" "/^For \`container-ghcr\`:$/,\$ s/\`X\.Y\.Z\`/the newest tag/g"'
+    control doc-no-build-check "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the exact host pin, and the checks" \
         'sub "$D" "/^For \`container-ghcr\`:$/,\$ s/\`image \/ Build\`/\`image\`/"'
-    control doc-no-section "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the host pull tag, and the checks" \
+    control doc-no-section "docs/families.md: the container-ghcr manual steps name the Dockerfile, Docker, GHCR visibility, the exact host pin, and the checks" \
         'sub "$D" "s/^For \`container-ghcr\`:$/For the image repo:/"'
     controls_report
 fi

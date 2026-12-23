@@ -135,8 +135,8 @@ For `container-ghcr`:
    `.github/workflows/ci.yml`.
 4. After the first push to `main`, open the GHCR package. Set its
    visibility, and link it to the repo.
-5. Before the first release, set the pull tag on the host to `latest` or
-   to a version tag.
+5. After the first release, wait until `image / Build` passes. Then set
+   the pull tag on the host to that exact `X.Y.Z`. Do not use `latest`.
 
 For `ios-app`:
 

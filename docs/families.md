@@ -66,8 +66,8 @@ Two answers change the files in each family:
 
 Family A is the Node static sites that Eleventy builds. Eleventy reads
 `src/` and writes `_site/`. CI calls the reusable `node-site.yml`. See
-[ci-workflows.md](ci-workflows.md#node-siteyml). CI builds and lints. It
-does not deploy.
+[ci-workflows.md](ci-workflows.md#node-siteyml). CI builds, lints, and runs
+the unit tests. It does not deploy.
 
 Family A has two templates. Each template has its own deploy path.
 
@@ -237,21 +237,25 @@ fills it from the setup answers.
 
 CI calls the reusable `container-image.yml`. See
 [ci-workflows.md](ci-workflows.md#container-imageyml). It lints the
-Dockerfile with hadolint and builds the image. A PR only builds the image.
-A push to `main` pushes the tags `edge` and `sha-<7 hex>`. A tag `vX.Y.Z`
-pushes `X.Y.Z`, `X.Y`, and `latest`. A pre-release tag `vX.Y.Z-rc.N`
-pushes `X.Y.Z-rc.N` only. Each pushed image gets the OCI labels
-`org.opencontainers.image.version`, `org.opencontainers.image.revision`,
-and `org.opencontainers.image.source`. A PR build gets the revision and
-source labels only.
-The optional `build-args` input gives build args to the build. The host
-pulls `latest` or a version tag, never `edge`, a `sha-` tag, or `main`.
+Dockerfile with hadolint and builds the image. A PR only builds the image,
+unless the caller sets `push-pr-image`. A push to `main` pushes the tags
+`edge` and `sha-<40 hex>`. A published release `vX.Y.Z` pushes `X.Y.Z`,
+`X.Y`, and `latest`. A published pre-release `vX.Y.Z-rc.N` pushes
+`X.Y.Z-rc.N` only. A tag push publishes nothing. Each pushed image gets the
+OCI labels `org.opencontainers.image.version`,
+`org.opencontainers.image.revision`,
+`org.opencontainers.image.source`, and
+`org.opencontainers.image.created`. A PR build gets no version label.
+Each build gets the build args `VERSION`, `REVISION`, and `CREATED`. The
+optional `build-args` input gives more build args. A smoke test in
+`scripts/smoke-test.sh` runs before the tags go on the image. The host pulls
+an exact `X.Y.Z`, never `latest`, `edge`, a `sha-` tag, or `main`.
 
 ### `container-ghcr`
 
 | File | What it holds |
 | --- | --- |
-| `.github/workflows/container-image.yml` | The `container-image.yml` caller. It runs on each PR, on each push to `main`, on each `v[0-9]+.[0-9]+.[0-9]+` tag, and on each `v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+` tag. All tag runs share one concurrency group. The job `image` has `contents: read` and `packages: write`. The job ID `image` gives the check names `image / Lint (Dockerfile)` and `image / Build`. A comment shows the `with:` inputs, `build-args` included. |
+| `.github/workflows/container-image.yml` | The `container-image.yml` caller. It runs on each PR, on each push to `main`, and on each published release. All release runs share one concurrency group. The job `image` has `contents: read` and `packages: write`. The job ID `image` gives the check names `image / Lint (Dockerfile)` and `image / Build`. A comment shows the `with:` inputs, `build-args` included. |
 | `.github/workflows/ci.yml` | The `App` job, as in `web-app`. It runs on each PR and on each push to `main` and `milestone/**`. It runs `{{lint}}` and `{{test}}`. Commented examples show the Node and the PHP setup steps, with pinned SHAs. |
 | `.github/dependabot.yml` | Override. The baseline `github-actions` entry, then a weekly `docker` entry and a weekly stack entry. Both use `directory: /`. If the Dockerfile is in a subfolder, change the `docker` directory. |
 | `.pre-commit-config.yaml` | Override. The baseline hooks, then a `repo: local` block. The `hadolint` hook runs the image `ghcr.io/hadolint/hadolint` at a pinned tag and digest. The `test-quick` hook runs `{{test_quick}}` through `bash -c` at each commit. |
@@ -270,8 +274,8 @@ Thus the template uses a local hook with the tag and the digest in
 not need the hook: the `image / Lint (Dockerfile)` job lints the
 Dockerfile.
 
-A hotfix also gets a patch tag, for example `v1.2.4`. The tag moves
-`latest` to the fix, so the host gets it.
+A hotfix also gets a release with a patch tag, for example `v1.2.4`. The
+host gets the fix only after you pin `1.2.4` on it.
 
 ## Family I: iOS apps
 
@@ -510,8 +514,8 @@ For `container-ghcr`:
    `.github/workflows/ci.yml`. Use the commented examples.
 4. After the first push to `main`, open the GHCR package of the image. Set
    the package visibility, and link the package to the repo.
-5. Before the first release, change the pull tag on the host to `latest`
-   or to a version tag. See
+5. After the first release, wait until `image / Build` passes. Then set
+   the pull tag on the host to that exact `X.Y.Z`. Do not use `latest`. See
    [ci-workflows.md](ci-workflows.md#host-pull-tag).
 6. In a public repo, add the checks `image / Lint (Dockerfile)`,
    `image / Build`, and `App` to branch protection on `main`.

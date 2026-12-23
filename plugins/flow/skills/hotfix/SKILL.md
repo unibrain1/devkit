@@ -26,9 +26,11 @@ exposure exists.
    `flow-release-hotfix <PR>`. It tags the merge commit with the next patch
    version and creates the GitHub release. In the devkit repo, it also
    moves the `stable` branch to the merge commit, so the user-level install
-   gets the fix. In a container repo, the tag
-   moves the image tag `latest`. Run it with `--dry-run` first to see the
-   tag. If the project's deploy procedure makes its own hotfix tag, remove
+   gets the fix. In a container repo, the
+   published release starts the image publish. A draft release publishes
+   nothing until you publish it. Wait until `image / Build` passes. The
+   host gets the fix only after you pin the new `X.Y.Z` on it. `latest` alone deploys nothing. Run the script
+   with `--dry-run` first to see the tag. If the project's deploy procedure makes its own hotfix tag, remove
    that tag step from the deploy procedure first. `flow-release-hotfix`
    makes the tag.
 4. Deploy the patch release with the project's deploy procedure. Get it
