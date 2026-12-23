@@ -66,8 +66,8 @@ Two answers change the files in each family:
 
 Family A is the Node static sites that Eleventy builds. Eleventy reads
 `src/` and writes `_site/`. CI calls the reusable `node-site.yml`. See
-[ci-workflows.md](ci-workflows.md#node-siteyml). CI builds and lints. It
-does not deploy.
+[ci-workflows.md](ci-workflows.md#node-siteyml). CI builds, lints, and runs
+the unit tests. It does not deploy.
 
 Family A has two templates. Each template has its own deploy path.
 

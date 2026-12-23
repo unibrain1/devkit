@@ -1007,13 +1007,13 @@ other branches, and each merge waits.
 
 ## `node-site.yml`
 
-Builds and lints a Node static site on Cloudflare Pages or another host.
-It does not deploy. Cloudflare Pages deploys `main` through its Git
+Builds, lints, and runs the unit tests of a Node static site on Cloudflare
+Pages or another host. It does not deploy. Cloudflare Pages deploys `main` through its Git
 integration. Another host deploys through a GitHub webhook.
 
 | Job ID | Does |
 | --- | --- |
-| `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. |
+| `build` | `npm ci`, then `npm run <build_script>`. The `Lint site` step then runs `npm run <lint_script>` when `lint_script` is not empty. The `Run unit tests` step then runs `npm run --if-present test`. A site with no `test` script passes this step, and a failed test fails the job. When `lint_script` is `test`, the job skips this step, so the tests run only once, in the `Lint site` step. |
 | `lint` | markdownlint on `markdown_globs`. |
 | `functions` | `npm ci` at the repo root, then compiles the Pages Functions in each folder of `functions_directories`. Runs only when `pages_functions` is true. The step pins Wrangler to an exact version. Dependabot does not update it, so a person updates it by hand. |
 

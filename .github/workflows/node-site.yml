@@ -1,7 +1,7 @@
 # Reusable CI for the Node static sites on Cloudflare Pages or another host
-# (design section 6). It builds and lints. It does not deploy. Cloudflare
-# Pages deploys main through its Git integration. Another host deploys
-# through a GitHub webhook.
+# (design section 6). It builds, lints, and runs the unit tests. It does not
+# deploy. Cloudflare Pages deploys main through its Git integration. Another
+# host deploys through a GitHub webhook.
 #
 # Keep the job ids stable. A caller's check shows as <caller job> / <job>,
 # and a rename breaks any required check that names it.
@@ -84,6 +84,13 @@ jobs:
             exit 1
           fi
           npm run "$LINT_SCRIPT"
+
+      # A caller that sets lint_script to test already ran the tests above, so
+      # the if: stops a second run. --if-present passes a site that has no
+      # test script.
+      - name: Run unit tests
+        if: inputs.lint_script != 'test'
+        run: npm run --if-present test
 
   lint:
     name: Lint (Markdown)
