@@ -118,7 +118,7 @@ read_filter() {
 #       - a "--json-schema '<schema>'" line
 #     It must have exactly one --permission-mode default line, one
 #     --allowedTools line, and one --add-dir line. Without the
-#     --permission-mode line, claude-code-action v1.0.273 and later start
+#     --permission-mode line, claude-code-action v1.0.273 and later can start
 #     the session in auto mode, and --allowedTools is then not a strict list.
 #   - The checkout before the Claude step has no "persist-credentials: false"
 #     line, or there is no checkout. With the default, the token of the job is

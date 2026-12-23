@@ -52,8 +52,11 @@ WANT_HEADER="$(cat << 'EOF'
         run: |
           set -euo pipefail
           key='http.https://github.com/.extraheader'
-          header="$(git config --get "$key")"
-          git config --local --get-regexp '^includeif\..*\.path$' | cut -d' ' -f2- | while IFS= read -r file; do
+          header="$(git config --get "$key")" || {
+            echo "::error::No checkout token is in the git config, so @claude does not run."
+            exit 1
+          }
+          { git config --local --get-regexp '^includeif\..*\.path$' || true; } | cut -d' ' -f2- | while IFS= read -r file; do
             if [ -f "$file" ]; then git config --file "$file" --unset-all "$key" || true; fi
           done
           git config --local "$key" "$header"
@@ -65,8 +68,8 @@ EOF
 )"
 
 # The checkout step, from its "- name:" line. The action SHA can change, so it
-# is cut off. Another input, such as submodules: or token:, can leave a token
-# copy that the header step does not move.
+# is cut off. Another input, such as submodules: or token:, can change where
+# the token goes, so the test holds the whole step.
 CHECKOUT_NAME='      - name: Checkout repository'
 WANT_CHECKOUT="$(cat << 'EOF'
         if: steps.fork.outputs.fork == 'false'
@@ -193,7 +196,10 @@ fi
 # report <reason>. An unchanged copy is a failure of the case itself.
 mutant() {
     local out copy="$TMPROOT/mutant.yml"
-    awk "$3" "$CLAUDE" > "$copy"
+    if ! awk "$3" "$CLAUDE" > "$copy"; then
+        fail "$1" "awk failed"
+        return
+    fi
     if cmp -s "$CLAUDE" "$copy"; then
         fail "$1" "the change did not apply"
         return
@@ -309,8 +315,8 @@ step="$TMPROOT/header.sh"
 header_step "$CLAUDE" | sed -n '/^          /s/^          //p' > "$step"
 KEY='http.https://github.com/.extraheader'
 # scratch <name>: makes a repo with one dummy header in an included file. The
-# second includeIf names a file that is not there, as the checkout does for
-# container jobs.
+# second includeIf names a container path that is not on the runner. The
+# checkout adds such an entry also in a job with no container.
 scratch() {
     local dir="$TMPROOT/$1"
     git init -q "$dir"
@@ -355,8 +361,19 @@ fi
 git init -q "$TMPROOT/none"
 if out="$(run_step none)"; then
     fail "the header step fails with no header" "exit 0: $out"
+elif [[ $out != *"No checkout token"* ]]; then
+    fail "the header step fails with no header" "got: $out"
 else
     pass "the header step fails with no header"
+fi
+
+# A header that is already in .git/config, with no includeIf, is in place.
+git init -q "$TMPROOT/local"
+git -C "$TMPROOT/local" config --local "$KEY" "AUTHORIZATION: basic DUMMY"
+if out="$(run_step local)" && [ -z "$out" ]; then
+    pass "the header step passes with the header only in .git/config"
+else
+    fail "the header step passes with the header only in .git/config" "got: $out"
 fi
 
 # A comment that names the tools is not an entry.

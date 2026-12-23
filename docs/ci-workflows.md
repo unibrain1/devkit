@@ -701,8 +701,7 @@ Do not remove `allowed_bots`, also when no bot needs a review. The checkout of
 each review job has `persist-credentials: false`, so it leaves no token in a git
 config file. `tests/workflows/test-review-comment-trust.sh` holds that line too.
 
-A local test with Claude Code 2.1.355 showed that the deny rule refuses
-`.git/config`. Sandbox runs checked both layers in agent mode
+Sandbox runs checked both layers in agent mode
 (`unibrain1/devkit-sandbox`, claude-code-action v1.0.298, issue #65):
 
 - **Deny rule.** With no `settings:` input, `Read` opened `.git/config` (run
@@ -713,7 +712,7 @@ A local test with Claude Code 2.1.355 showed that the deny rule refuses
   `allowed_bots` (run 51224231842) and 0 with it (run 51224243702).
   `gh pr diff` ran in both.
 
-`claude.yml` also has other controls (see "File reach of `@claude`").
+`claude.yml` has more controls (see "File reach of `@claude`").
 
 Do not add a bare `Read`, `Grep`, or `Glob` with `extra_allowed_tools`. It
 removes the path limit. The "Check extra_allowed_tools" step fails the job
@@ -963,19 +962,10 @@ The working folders are:
 - `${{ runner.temp }}/github-ci-logs`, for the CI logs.
 - `/tmp/github-images`, for the images of the thread.
 
-`--add-dir` adds the last two folders. Claude Code skips a folder that does not
-exist at session start, and the action makes `github-ci-logs` only when Claude
-downloads a log. So a step makes both before the action. In `acceptEdits`
+`--add-dir` adds the last two folders. The action makes `github-ci-logs` only
+when Claude downloads a log. So a step makes both folders before the action. In `acceptEdits`
 mode, Claude can also write in these folders. They hold data only, and no step
 runs a file from them.
-
-A local test with Claude Code 2.1.355 and dummy files gave these results:
-
-- The block refused `Read`, `Grep`, and `Glob` outside the checkout. It also
-  refused a symlink to a target outside, and `gh ... --body-file` with a file
-  outside.
-- An allowed script outside the checkout still ran.
-- The deny rule refused `.git/config`.
 
 A sandbox run checked the tag mode job (`unibrain1/devkit-sandbox`,
 claude-code-action v1.0.298):
@@ -994,7 +984,7 @@ claude-code-action v1.0.298):
   no write access to the code (see the last runs below).
 
 A second sandbox run checked the commands, after the removal of the view
-rules:
+allow rules:
 
 - `gh issue view` and `gh pr view` with `--jq` were refused, on an issue (run
   51213569844) and on a PR (run 51213616071). `@claude` still answered in both
@@ -1046,6 +1036,11 @@ The last runs checked the checkout token and the push:
   with a plain path and with a glob. `git grep --no-index` was refused with a
   plain path. So was `git diff --no-index --stat` of `/pr?c/version`. `git hash-object` needed
   approval, so it did not run (run 51232569399).
+- A committed `.claude/settings.json` allowed `gh pr list` and
+  `gh issue list`, and the `settings:` input allowed `gh label list`. Each
+  command had `--jq 'env|keys|length'`. The two commands of the repo file were
+  refused, and `gh label list` ran (run 51235421467). So the allow rules of a
+  repo file do not apply in this job. No run checked the review jobs (#66).
 
 No test checks the Claude Code behavior. Run the sandbox probe again when the
 claude-code-action version changes.
@@ -1074,7 +1069,8 @@ Each `claude-code-action` step sets `--permission-mode` in its
 | The `@claude` step in `claude.yml` | `acceptEdits` |
 
 From v1.0.273, `claude-code-action` starts a session in auto mode when no
-mode is set. In auto mode, a safety review decides each tool call that no
+mode is set, with some exceptions. A set `allowed_bots` is one, so each step
+now has that second guard too. In auto mode, a safety review decides each tool call that no
 allow rule covers. A call that `--allowedTools` does not list can then run.
 The tool limits on this page (no git rule, path-scoped `Read`, `Grep`, and
 `Glob`) need a strict list. These modes are the defaults from before

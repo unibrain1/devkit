@@ -112,15 +112,19 @@ jobs:
 
       # The checkout puts its token in a file that .git/config names with
       # includeIf, and a read-only git command can print it. The action does not
-      # remove it from such a file. So this step moves it to .git/config. The
-      # reason is in docs/ci-workflows.md, "File reach of `@claude`".
+      # remove it from such a file. So this step moves it to .git/config,
+      # where the action removes it before Claude starts. The reason is in
+      # docs/ci-workflows.md, "File reach of `@claude`".
       - name: Move the checkout token to .git/config
         if: steps.fork.outputs.fork == 'false'
         run: |
           set -euo pipefail
           key='http.https://github.com/.extraheader'
-          header="$(git config --get "$key")"
-          git config --local --get-regexp '^includeif\..*\.path$' | cut -d' ' -f2- | while IFS= read -r file; do
+          header="$(git config --get "$key")" || {
+            echo "::error::No checkout token is in the git config, so @claude does not run."
+            exit 1
+          }
+          { git config --local --get-regexp '^includeif\..*\.path$' || true; } | cut -d' ' -f2- | while IFS= read -r file; do
             if [ -f "$file" ]; then git config --file "$file" --unset-all "$key" || true; fi
           done
           git config --local "$key" "$header"
@@ -129,8 +133,8 @@ jobs:
             exit 1
           fi
 
-      # --add-dir skips a folder that does not exist at session start. The
-      # action makes github-ci-logs only when Claude downloads a log.
+      # --add-dir needs both folders when the session starts. The action makes
+      # github-ci-logs only when Claude downloads a log.
       - name: Make the folders for CI logs and images
         if: steps.fork.outputs.fork == 'false'
         run: mkdir -p "${RUNNER_TEMP}/github-ci-logs" /tmp/github-images
@@ -143,7 +147,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
-          # With this input, the action writes its own token to no file. It is
+          # With this input, the action writes no token to .git/config. It is
           # the main control for that token, because a read-only command with a
           # glob passes the deny rule for .git/. The reason is in
           # docs/ci-workflows.md, "File reach of `@claude`".
