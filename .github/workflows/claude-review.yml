@@ -13,8 +13,9 @@ name: Claude Code Review
 #   milestone-review        : deep review for a milestone PR into the
 #                              default branch, on open / ready_for_review /
 #                              the deep-review label.
-#                              Any other label runs only the lookup of
-#                              the last review result (issue #269).
+#                              Any other label looks up the last review
+#                              result (issue #269), and reviews only when
+#                              there is none (issue #331).
 #   comment-deep-review     : deep review on demand, from a
 #                              "@claude deep-review" PR comment by OWNER,
 #                              MEMBER, or COLLABORATOR.
@@ -36,12 +37,15 @@ name: Claude Code Review
 # new check run of each job on the head, and the rollup shows only the
 # newest run. So the two pull_request jobs run on each label. For a label
 # other than person-reviewed (and deep-review in milestone-review), the job
-# runs only its stop steps, "Check extra_allowed_tools", and "Check the last
-# review". That step copies the result of the newest completed, non-skipped
-# run of the job on the head, and no model review starts. It reads the check
-# runs, so these jobs and each caller job need `checks: read`. In
-# pr-to-milestone-review, a label on a Dependabot PR stays skipped (only
-# person-reviewed runs the job there). comment-deep-review runs only on
+# runs its stop steps, "Check extra_allowed_tools", and "Check the last
+# review". That step reads the newest completed, non-skipped run of the job
+# on the head. If that run passed, the label run passes, and no model review
+# starts. If there is no such run, or it was cancelled, the label run does
+# the full review (issue #331). Each other result, or a failed lookup, fails
+# the check. The step reads the check runs, so these jobs and each caller job
+# need `checks: read`. In pr-to-milestone-review, a label on a Dependabot PR
+# stays skipped (only person-reviewed runs the job there).
+# comment-deep-review runs only on
 # issue_comment, and its check runs go to the default branch, so a label
 # does not change its result.
 #
@@ -194,9 +198,10 @@ name: Claude Code Review
 # checkout and $RUNNER_TEMP/pr-context, which --add-dir adds (issue #47). A
 # bare rule reaches each path on the runner, /proc/self/environ included. A
 # caller must not add a bare Read, Grep or Glob with extra_allowed_tools.
-# As a second layer, the render filter redacts token-like strings in the
-# summary and findings before the Post review step posts them. It does not
-# see inline comments, because the model posts them directly.
+# As a second layer, the render filter redacts token-like strings (GitHub
+# and Anthropic tokens, and JWTs) in the summary and findings before the
+# Post review step posts them. It does not see inline comments, because the
+# model posts them directly.
 
 on:
   workflow_call:
@@ -212,7 +217,7 @@ on:
         description: "Model for pr-to-milestone-review"
         required: false
         type: string
-        default: claude-sonnet-5-5
+        default: sonnet
       review_effort:
         description: "Effort for pr-to-milestone-review"
         required: false
@@ -222,7 +227,7 @@ on:
         description: "Model for milestone-review and comment-deep-review"
         required: false
         type: string
-        default: claude-fable-5-1
+        default: fable
       extra_allowed_tools:
         description: "Comma-separated tools to add to --allowedTools. Each review job fails when the list has a gh or git Bash rule, a Bash rule that allows each command (Bash, Bash(*)), a Bash rule with shell syntax in its first word, WebFetch, an mcp__github rule, or a bare Read, Grep or Glob. Put a comma, not a space, between rules. See docs/ci-workflows.md, Comment trust"
         required: false
@@ -288,7 +293,8 @@ jobs:
     concurrency:
       group: claude-review-pr-to-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
-    # Issue #269: true for a label that is not a review label.
+    # Issue #269: true for a label that is not a review label. The "Check the
+    # last review" step can set it to false (issue #331).
     env:
       LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'person-reviewed' }}
     permissions:
@@ -428,16 +434,19 @@ jobs:
       # the head, and the check rollup shows only the newest run of a name.
       # A skipped run would replace a failed run, and GitHub counts a skip as
       # a pass. So for a label that is not a review label, the job runs the
-      # steps up to this one, and this step copies the result of the newest
-      # completed, non-skipped run of this job on the head. Each later step
-      # skips, so no model review starts. A label run waits in the
-      # concurrency group, so a running review completes first. A second
-      # label cancels the earlier waiting run, which can be a review run. It
-      # shows as cancelled and not as a pass. If GitHub records the
-      # cancelled run as completed, the next label copies that result, and
-      # the check fails. No such run, or a failed lookup, fails the check. A
-      # failed lookup is a completed run too, so the next label copies it.
-      # To end a copied failure, re-run the last run that did a review, or
+      # steps up to this one, and this step reads the result of the newest
+      # completed, non-skipped run of this job on the head. After a pass, each
+      # later step skips, so no model review starts.
+      # Issue #331: the opened run and the labeled run can start in the same
+      # second, and they share one concurrency group. The label run can get
+      # the group first, before any review ran, while the review run waits
+      # behind it. So when there is no completed run, or the newest one is
+      # cancelled (for example, a second label cancels an earlier waiting
+      # run), this step sets LOOKUP_ONLY=false, and this run does the full
+      # review. The waiting review run then reviews the head again.
+      # Each other result, or a failed lookup, fails the check. A failed
+      # lookup is a completed run too, so the next label copies it. To end a
+      # copied failure, re-run the last run that did a review, or
       # push a new commit.
       - name: Check the last review
         if: env.LOOKUP_ONLY == 'true'
@@ -467,9 +476,9 @@ jobs:
             success)
               echo "The newest completed run of ${JOB_ID} on ${HEAD_SHA} passed. A label that is not a review label keeps that result."
               ;;
-            "")
-              echo "::error::No completed run of ${JOB_ID} is on ${HEAD_SHA}, so the check fails. ${NEXT_STEP}"
-              exit 1
+            "" | cancelled)
+              echo "No completed review of ${JOB_ID} is on ${HEAD_SHA} (newest result: ${LAST:-none}). This label run does the full review."
+              echo "LOOKUP_ONLY=false" >> "$GITHUB_ENV"
               ;;
             *)
               echo "::error::The newest completed run of ${JOB_ID} on ${HEAD_SHA} has the result '${LAST}'. A label that is not a review label keeps that result, so the check fails. ${NEXT_STEP} To end a copied failure, re-run the last run that did a review."
@@ -602,12 +611,13 @@ jobs:
           # automatically. Omitting it lets the action detect agent mode
           # from the prompt input.
           # allowed_bots also keeps the GitHub token of the action out of
-          # .git/config. The deny rule is the second layer. The reason is in
+          # .git/config. The .git deny rule is the second layer. The /proc rule
+          # protects the environment of runner processes (issue #74). See
           # docs/ci-workflows.md, "File reach of the review".
           settings: |
             {
               "permissions": {
-                "deny": ["Read(./.git/**)"]
+                "deny": ["Read(./.git/**)", "Read(//proc/**)"]
               }
             }
           # --allowedTools has no git prefix (issue #29). The reason is in
@@ -740,6 +750,14 @@ jobs:
 
             You are the backstop for what the project's own automated
             checks cannot see.
+
+            ## Tests
+
+            Before you report a missing test, read the project's test rules: each file in `.claude/rules/` about tests, and each file that the `standards` key of `.claude/project.md` names. The project rules win over this section when they conflict.
+
+            - Do not ask for a test of an edge case that no user, operator, job, or outside service can cause.
+            - Do not ask for one test for each public method or field. Ask for a test of each real behavior that has none.
+            - When tests copy one another, suggest a merge or a data provider.
 
             ## Files you did not read
 
@@ -985,6 +1003,7 @@ jobs:
               gsub("gh[pousr]_[A-Za-z0-9]{20,}"; "[redacted]")
               | gsub("github_pat_[A-Za-z0-9_]{20,}"; "[redacted]")
               | gsub("sk-ant-[A-Za-z0-9_-]{20,}"; "[redacted]")
+              | gsub("eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"; "[redacted]")
               | gsub("gh[pousr]_|github_pat_|sk-ant-"; "[redacted]");
             def clean:
               . as $in
@@ -1274,7 +1293,8 @@ jobs:
     concurrency:
       group: claude-review-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
-    # Issue #269: true for a label that is not a review label.
+    # Issue #269: true for a label that is not a review label. The "Check the
+    # last review" step can set it to false (issue #331).
     env:
       LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'deep-review' && github.event.label.name != 'person-reviewed' }}
     permissions:
@@ -1447,17 +1467,20 @@ jobs:
       # the head, and the check rollup shows only the newest run of a name.
       # A skipped run would replace a failed run, and GitHub counts a skip as
       # a pass. So for a label that is not a review label, the job runs the
-      # steps up to this one, and this step copies the result of the newest
-      # completed, non-skipped run of this job on the head. Each later step
-      # skips, so no model review starts. A label run waits in the
-      # concurrency group, so a running review completes first. A second
-      # label cancels the earlier waiting run, which can be a review run. It
-      # shows as cancelled and not as a pass. If GitHub records the
-      # cancelled run as completed, the next label copies that result, and
-      # the check fails. No such run, or a failed lookup, fails the check. A
-      # failed lookup is a completed run too, so the next label copies it.
-      # To end a copied failure, re-run the last run that did a review, or
-      # push a new commit.
+      # steps up to this one, and this step reads the result of the newest
+      # completed, non-skipped run of this job on the head. After a pass, each
+      # later step skips, so no model review starts.
+      # Issue #331: the opened run and the labeled run can start in the same
+      # second, and they share one concurrency group. The label run can get
+      # the group first, before any review ran, while the review run waits
+      # behind it. So when there is no completed run, or the newest one is
+      # cancelled (for example, a second label cancels an earlier waiting
+      # run), this step sets LOOKUP_ONLY=false, and this run does the full
+      # review. The waiting review run then reviews the head again.
+      # Each other result, or a failed lookup, fails the check. A failed
+      # lookup is a completed run too, so the next label copies it. To end a
+      # copied failure, re-run the last run that did a review, or
+      # add the deep-review label.
       - name: Check the last review
         if: env.LOOKUP_ONLY == 'true'
         env:
@@ -1486,9 +1509,9 @@ jobs:
             success)
               echo "The newest completed run of ${JOB_ID} on ${HEAD_SHA} passed. A label that is not a review label keeps that result."
               ;;
-            "")
-              echo "::error::No completed run of ${JOB_ID} is on ${HEAD_SHA}, so the check fails. ${NEXT_STEP}"
-              exit 1
+            "" | cancelled)
+              echo "No completed review of ${JOB_ID} is on ${HEAD_SHA} (newest result: ${LAST:-none}). This label run does the full review."
+              echo "LOOKUP_ONLY=false" >> "$GITHUB_ENV"
               ;;
             *)
               echo "::error::The newest completed run of ${JOB_ID} on ${HEAD_SHA} has the result '${LAST}'. A label that is not a review label keeps that result, so the check fails. ${NEXT_STEP} To end a copied failure, re-run the last run that did a review."
@@ -1510,6 +1533,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MILESTONE_BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
+          set -euo pipefail
           echo "Merged issue PRs against ${MILESTONE_BRANCH}:" > merged-prs.txt
           if ! gh pr list \
             --base "$MILESTONE_BRANCH" \
@@ -1518,10 +1542,12 @@ jobs:
             --json number,title,mergedAt,author \
             --jq '.[] | "#\(.number) \(.title) (by @\(.author.login))"' \
             >> merged-prs.txt; then
-            echo "::warning::Failed to fetch merged PR list — review will proceed with incomplete data"
-            echo "WARNING: gh pr list failed. PR list above may be incomplete." >> merged-prs.txt
+            # A review of a partial list could pass the Gate.
+            echo "::error::gh pr list failed, so the merged PR list is not complete. No review runs. Re-run this job."
+            exit 1
           fi
-          PR_COUNT=$(grep -c '^#' merged-prs.txt || echo 0)
+          # grep -c prints 0 and exits 1 on no match.
+          PR_COUNT=$(grep -c '^#' merged-prs.txt || true)
           echo "Collected ${PR_COUNT} merged PRs"
           cat merged-prs.txt
 
@@ -1582,12 +1608,13 @@ jobs:
           allowed_bots: "github-actions[bot]"
           # Do NOT set track_progress — see pr-to-milestone-review above.
           # allowed_bots also keeps the GitHub token of the action out of
-          # .git/config. The deny rule is the second layer. The reason is in
+          # .git/config. The .git deny rule is the second layer. The /proc rule
+          # protects the environment of runner processes (issue #74). See
           # docs/ci-workflows.md, "File reach of the review".
           settings: |
             {
               "permissions": {
-                "deny": ["Read(./.git/**)"]
+                "deny": ["Read(./.git/**)", "Read(//proc/**)"]
               }
             }
           # --allowedTools has no git prefix (issue #29). The reason is in
@@ -1728,6 +1755,14 @@ jobs:
             5. **Deployment readiness** — Any new env vars, migrations,
                feature flags, or pre-deploy steps missing from the release
                notes?
+
+            ## Tests
+
+            Before you report a missing test, read the project's test rules: each file in `.claude/rules/` about tests, and each file that the `standards` key of `.claude/project.md` names. The project rules win over this section when they conflict.
+
+            - Do not ask for a test of an edge case that no user, operator, job, or outside service can cause.
+            - Do not ask for one test for each public method or field. Ask for a test of each real behavior that has none.
+            - When tests copy one another, suggest a merge or a data provider.
 
             ## Files you did not read
 
@@ -1970,6 +2005,7 @@ jobs:
               gsub("gh[pousr]_[A-Za-z0-9]{20,}"; "[redacted]")
               | gsub("github_pat_[A-Za-z0-9_]{20,}"; "[redacted]")
               | gsub("sk-ant-[A-Za-z0-9_-]{20,}"; "[redacted]")
+              | gsub("eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"; "[redacted]")
               | gsub("gh[pousr]_|github_pat_|sk-ant-"; "[redacted]");
             def clean:
               . as $in
@@ -2406,6 +2442,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_BRANCH: ${{ steps.ctx.outputs.head_ref }}
         run: |
+          set -euo pipefail
           # Only a milestone PR has issue PRs merged into its head branch. For
           # another PR, a list of recent merges into its base is noise.
           case "$HEAD_BRANCH" in
@@ -2424,10 +2461,12 @@ jobs:
             --json number,title,mergedAt,author \
             --jq '.[] | "#\(.number) \(.title) (by @\(.author.login))"' \
             >> merged-prs.txt; then
-            echo "::warning::Failed to fetch merged PR list — review will proceed with incomplete data"
-            echo "WARNING: gh pr list failed. PR list above may be incomplete." >> merged-prs.txt
+            # A review of a partial list could pass the Gate.
+            echo "::error::gh pr list failed, so the merged PR list is not complete. No review runs. Re-run this job."
+            exit 1
           fi
-          PR_COUNT=$(grep -c '^#' merged-prs.txt || echo 0)
+          # grep -c prints 0 and exits 1 on no match.
+          PR_COUNT=$(grep -c '^#' merged-prs.txt || true)
           echo "Collected ${PR_COUNT} merged PRs"
           cat merged-prs.txt
 
@@ -2486,13 +2525,14 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # allowed_bots also keeps the GitHub token of the action out of
-          # .git/config. The deny rule is the second layer. The reason is in
+          # .git/config. The .git deny rule is the second layer. The /proc rule
+          # protects the environment of runner processes (issue #74). See
           # docs/ci-workflows.md, "File reach of the review".
           allowed_bots: "github-actions[bot]"
           settings: |
             {
               "permissions": {
-                "deny": ["Read(./.git/**)"]
+                "deny": ["Read(./.git/**)", "Read(//proc/**)"]
               }
             }
           # --allowedTools has no git prefix (issue #29). The reason is in
@@ -2620,6 +2660,14 @@ jobs:
             5. **Deployment readiness** — Any new env vars, migrations,
                feature flags, or pre-deploy steps missing from the project
                docs?
+
+            ## Tests
+
+            Before you report a missing test, read the project's test rules: each file in `.claude/rules/` about tests, and each file that the `standards` key of `.claude/project.md` names. The project rules win over this section when they conflict.
+
+            - Do not ask for a test of an edge case that no user, operator, job, or outside service can cause.
+            - Do not ask for one test for each public method or field. Ask for a test of each real behavior that has none.
+            - When tests copy one another, suggest a merge or a data provider.
 
             ## Files you did not read
 
@@ -2829,6 +2877,7 @@ jobs:
               gsub("gh[pousr]_[A-Za-z0-9]{20,}"; "[redacted]")
               | gsub("github_pat_[A-Za-z0-9_]{20,}"; "[redacted]")
               | gsub("sk-ant-[A-Za-z0-9_-]{20,}"; "[redacted]")
+              | gsub("eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"; "[redacted]")
               | gsub("gh[pousr]_|github_pat_|sk-ant-"; "[redacted]");
             def clean:
               . as $in
