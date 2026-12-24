@@ -85,7 +85,7 @@ fi
 
 # The message does not show the value: the branch controls that text.
 refuse() {
-    echo "${name}: REFUSED. This is not a test result: the command did not run. $1 Run the command of key '${key}' with the Bash tool, so that the user can approve it. $2" >&2
+    echo "${name}: REFUSED. This is not a test result: the command did not run. $1 Show the user the value of key '${key}' here and on the base ref, and ask before you run it with the Bash tool. $2" >&2
     exit 2
 }
 

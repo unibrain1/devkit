@@ -1574,7 +1574,7 @@ call again, so a person runs the job again.
 | Call | Not a failure | Result of any other error |
 | --- | --- | --- |
 | `gh api` for `.claude/project.md` | `HTTP 404`: the job takes the names from the branch protection. | The job fails. |
-| `gh pr checks`, with and without `--required` | Exit 0 (also for pending or failed checks) or 8. Also the messages `no checks reported on the '<branch>' branch` and `no required checks reported on the '<branch>' branch`: the list is empty. | The job fails at once. |
+| `gh pr checks`, with and without `--required` | Exit 0 or 8. With `--json`, `gh` also gives exit 0 for pending or failed checks. Also the messages `no checks reported on the '<branch>' branch` and `no required checks reported on the '<branch>' branch`: the list is empty. | The job fails at once. |
 
 `gh` exits 1 for the two "no checks" messages. A repo with no branch
 protection depends on this rule.

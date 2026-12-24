@@ -142,7 +142,7 @@ jobs:
             fi
           elif ! grep -q 'HTTP 404' "$gh_err"; then
             # Only HTTP 404 permits the second source. GitHub gives it for an
-            # absent file.
+            # absent file, and also for an unknown ref or no access.
             echo "::error::gh api failed to read .claude/project.md on the base branch: $(tr '\r\n' '  ' < "$gh_err")"
             exit 1
           fi

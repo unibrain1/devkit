@@ -96,9 +96,9 @@ The script refuses, runs nothing, and exits 2 in these cases:
 - No such ref exists.
 - The ref has no `.claude/project.md`, or the file there has no such key.
 
-A refusal is not a test result. Run the command directly with the Bash tool,
-so that the user can approve it. If the branch is behind, merge the default
-branch first.
+A refusal is not a test result. Show the user the value on the branch and on
+the base ref. Ask before you run the command directly with the Bash tool. If
+the branch is behind, merge the default branch first.
 
 Limits:
 
@@ -106,15 +106,17 @@ Limits:
   command calls, for example `tests/run.sh` or `.pre-commit-config.yaml`.
 - The refs are local remote-tracking refs, and a session can move them.
 - On a case-insensitive disk (macOS), a remote branch that differs only in
-  case from `HEAD` or `main`, for example `head`, can pass as an absent base
-  ref. Such a branch needs push access to `origin`.
-- After a real change of `test`, `test_quick`, or `lint`, the script refuses until the
-  change is on the default branch.
+  case from `HEAD`, `main`, or `master`, for example `head`, can pass as an
+  absent base ref. Such a branch needs push access to `origin`.
+- After a real change of `test`, `test_quick`, or `lint`, the script refuses
+  until the change is on the default branch.
 - In auto mode, the automated check reviews the direct Bash call first, and a
   prompt may not show.
 - The script trusts the repo that git finds from the current folder. A
   branch can hold a folder that looks like a git directory. Do not start the
   script from such a folder.
+- A submodule has its own `origin`, so it supplies its own base ref. Do not
+  start the script from a submodule.
 - A direct call that matches an allow entry of the project runs with no
   prompt.
 

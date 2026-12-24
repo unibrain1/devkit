@@ -43,8 +43,8 @@ output of the test run.
 
 The script limits this trust. It refuses with exit 2 when the key differs
 from the default branch (`origin/HEAD`, else `origin/main`, else
-`origin/master`), or when there is no such ref, file, or key there. Then run
-the command directly with the Bash tool, so that the user can approve it. In
+`origin/master`), or when there is no such ref, file, or key there. Then show
+the user both values, and ask before you run the command with the Bash tool. In
 auto mode, the automated check reviews that call first, and a prompt may
 not show.
 

@@ -61,8 +61,8 @@ command while an open milestone with a lower version has no release tag.
 - `flow-run-key <key>` runs the `test`, `test_quick`, or `lint` command and
   prints a short summary. See [project-md.md](project-md.md).
 - `flow-run-key` refuses with exit 2 when the key differs from the default
-  branch. This is not a test result. Run the command directly with the Bash
-  tool, so that the user can approve it. See
+  branch. This is not a test result. Show the user both values, and ask before
+  you run the command with the Bash tool. See
   [the refusal and its limits](project-md.md#refusal-of-a-changed-command).
 
 ## Scripts
