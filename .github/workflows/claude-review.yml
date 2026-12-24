@@ -14,8 +14,8 @@ name: Claude Code Review
 #                              default branch, on open / ready_for_review /
 #                              the deep-review label.
 #                              Any other label looks up the last review
-#                              result (issue #269), and reviews only when
-#                              there is none (issue #331).
+#                              result (issue #269), and reviews when there
+#                              is none (issue #331) and on a re-run.
 #   comment-deep-review     : deep review on demand, from a
 #                              "@claude deep-review" PR comment by OWNER,
 #                              MEMBER, or COLLABORATOR.
@@ -38,11 +38,11 @@ name: Claude Code Review
 # newest run. So the two pull_request jobs run on each label. For a label
 # other than person-reviewed (and deep-review in milestone-review), the job
 # runs its stop steps, "Check extra_allowed_tools", and "Check the last
-# review". That step reads the newest completed, non-skipped run of the job
-# on the head. If that run passed, the label run passes, and no model review
-# starts. If there is no such run, or it was cancelled, the label run does
-# the full review (issue #331). Each other result, or a failed lookup, fails
-# the check. The step reads the check runs, so these jobs and each caller job
+# review". That step reads the newest completed run of the job on the head,
+# and ignores skipped and cancelled runs. If that run passed, the label run
+# passes, and no model review starts. If there is no such run, the label run
+# does the full review (issue #331). Each other result, or a failed lookup,
+# fails the check. A re-run of a label run does the full review. The step reads the check runs, so these jobs and each caller job
 # need `checks: read`. In pr-to-milestone-review, a label on a Dependabot PR
 # stays skipped (only person-reviewed runs the job there).
 # comment-deep-review runs only on
@@ -294,9 +294,10 @@ jobs:
       group: claude-review-pr-to-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
     # Issue #269: true for a label that is not a review label. The "Check the
-    # last review" step can set it to false (issue #331).
+    # last review" step can set it to false (issue #331). A re-run is never a
+    # lookup, so a re-run of a failed label run does the review again.
     env:
-      LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'person-reviewed' }}
+      LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'person-reviewed' && github.run_attempt == 1 }}
     permissions:
       contents: read
       pull-requests: write
@@ -435,15 +436,16 @@ jobs:
       # A skipped run would replace a failed run, and GitHub counts a skip as
       # a pass. So for a label that is not a review label, the job runs the
       # steps up to this one, and this step reads the result of the newest
-      # completed, non-skipped run of this job on the head. After a pass, each
-      # later step skips, so no model review starts.
+      # completed run of this job on the head. A skipped or cancelled run has
+      # no result, so it does not count. After a pass, each later step skips,
+      # so no model review starts. A label run waits in the concurrency group,
+      # so a review that started first completes before this step reads it.
       # Issue #331: the opened run and the labeled run can start in the same
       # second, and they share one concurrency group. The label run can get
       # the group first, before any review ran, while the review run waits
-      # behind it. So when there is no completed run, or the newest one is
-      # cancelled (for example, a second label cancels an earlier waiting
-      # run), this step sets LOOKUP_ONLY=false, and this run does the full
-      # review. The waiting review run then reviews the head again.
+      # behind it. So when no run counts, this step sets LOOKUP_ONLY=false,
+      # and this run does the full review. A review run that still waits
+      # then reviews the head again.
       # Each other result, or a failed lookup, fails the check. A failed
       # lookup is a completed run too, so the next label copies it. To end a
       # copied failure, re-run the last run that did a review, or
@@ -464,7 +466,7 @@ jobs:
           fi
           # A called job has the check name "<caller job> / <job ID>".
           if ! RUNS=$(gh api --paginate "repos/${REPO}/commits/${HEAD_SHA}/check-runs?filter=all&per_page=100" \
-              --jq '.check_runs[] | select(.name == env.JOB_ID or (.name | endswith(" / " + env.JOB_ID))) | select(.status == "completed" and .conclusion != "skipped") | {id, conclusion, completed_at}'); then
+              --jq '.check_runs[] | select(.name == env.JOB_ID or (.name | endswith(" / " + env.JOB_ID))) | select(.status == "completed" and .conclusion != "skipped" and .conclusion != "cancelled") | {id, conclusion, completed_at}'); then
             echo "::error::The check runs of ${HEAD_SHA} could not be read. Cannot find the last review run, so the check fails. To end a copied failure, re-run the last run that did a review."
             exit 1
           fi
@@ -476,8 +478,8 @@ jobs:
             success)
               echo "The newest completed run of ${JOB_ID} on ${HEAD_SHA} passed. A label that is not a review label keeps that result."
               ;;
-            "" | cancelled)
-              echo "No completed review of ${JOB_ID} is on ${HEAD_SHA} (newest result: ${LAST:-none}). This label run does the full review."
+            "")
+              echo "No completed review of ${JOB_ID} is on ${HEAD_SHA}. This label run does the full review."
               echo "LOOKUP_ONLY=false" >> "$GITHUB_ENV"
               ;;
             *)
@@ -612,7 +614,7 @@ jobs:
           # from the prompt input.
           # allowed_bots also keeps the GitHub token of the action out of
           # .git/config. The .git deny rule is the second layer. The /proc rule
-          # protects the environment of runner processes (issue #74). See
+          # is for the environment of runner processes (issue #74). See
           # docs/ci-workflows.md, "File reach of the review".
           settings: |
             {
@@ -1294,9 +1296,10 @@ jobs:
       group: claude-review-milestone-review-${{ github.event.pull_request.number || inputs.pr_number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event.action == 'synchronize' }}
     # Issue #269: true for a label that is not a review label. The "Check the
-    # last review" step can set it to false (issue #331).
+    # last review" step can set it to false (issue #331). A re-run is never a
+    # lookup, so a re-run of a failed label run does the review again.
     env:
-      LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'deep-review' && github.event.label.name != 'person-reviewed' }}
+      LOOKUP_ONLY: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'deep-review' && github.event.label.name != 'person-reviewed' && github.run_attempt == 1 }}
     permissions:
       contents: read
       pull-requests: write
@@ -1468,15 +1471,16 @@ jobs:
       # A skipped run would replace a failed run, and GitHub counts a skip as
       # a pass. So for a label that is not a review label, the job runs the
       # steps up to this one, and this step reads the result of the newest
-      # completed, non-skipped run of this job on the head. After a pass, each
-      # later step skips, so no model review starts.
+      # completed run of this job on the head. A skipped or cancelled run has
+      # no result, so it does not count. After a pass, each later step skips,
+      # so no model review starts. A label run waits in the concurrency group,
+      # so a review that started first completes before this step reads it.
       # Issue #331: the opened run and the labeled run can start in the same
       # second, and they share one concurrency group. The label run can get
       # the group first, before any review ran, while the review run waits
-      # behind it. So when there is no completed run, or the newest one is
-      # cancelled (for example, a second label cancels an earlier waiting
-      # run), this step sets LOOKUP_ONLY=false, and this run does the full
-      # review. The waiting review run then reviews the head again.
+      # behind it. So when no run counts, this step sets LOOKUP_ONLY=false,
+      # and this run does the full review. A review run that still waits
+      # then reviews the head again.
       # Each other result, or a failed lookup, fails the check. A failed
       # lookup is a completed run too, so the next label copies it. To end a
       # copied failure, re-run the last run that did a review, or
@@ -1497,7 +1501,7 @@ jobs:
           fi
           # A called job has the check name "<caller job> / <job ID>".
           if ! RUNS=$(gh api --paginate "repos/${REPO}/commits/${HEAD_SHA}/check-runs?filter=all&per_page=100" \
-              --jq '.check_runs[] | select(.name == env.JOB_ID or (.name | endswith(" / " + env.JOB_ID))) | select(.status == "completed" and .conclusion != "skipped") | {id, conclusion, completed_at}'); then
+              --jq '.check_runs[] | select(.name == env.JOB_ID or (.name | endswith(" / " + env.JOB_ID))) | select(.status == "completed" and .conclusion != "skipped" and .conclusion != "cancelled") | {id, conclusion, completed_at}'); then
             echo "::error::The check runs of ${HEAD_SHA} could not be read. Cannot find the last review run, so the check fails. To end a copied failure, re-run the last run that did a review."
             exit 1
           fi
@@ -1509,8 +1513,8 @@ jobs:
             success)
               echo "The newest completed run of ${JOB_ID} on ${HEAD_SHA} passed. A label that is not a review label keeps that result."
               ;;
-            "" | cancelled)
-              echo "No completed review of ${JOB_ID} is on ${HEAD_SHA} (newest result: ${LAST:-none}). This label run does the full review."
+            "")
+              echo "No completed review of ${JOB_ID} is on ${HEAD_SHA}. This label run does the full review."
               echo "LOOKUP_ONLY=false" >> "$GITHUB_ENV"
               ;;
             *)
@@ -1609,7 +1613,7 @@ jobs:
           # Do NOT set track_progress — see pr-to-milestone-review above.
           # allowed_bots also keeps the GitHub token of the action out of
           # .git/config. The .git deny rule is the second layer. The /proc rule
-          # protects the environment of runner processes (issue #74). See
+          # is for the environment of runner processes (issue #74). See
           # docs/ci-workflows.md, "File reach of the review".
           settings: |
             {
@@ -2526,7 +2530,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # allowed_bots also keeps the GitHub token of the action out of
           # .git/config. The .git deny rule is the second layer. The /proc rule
-          # protects the environment of runner processes (issue #74). See
+          # is for the environment of runner processes (issue #74). See
           # docs/ci-workflows.md, "File reach of the review".
           allowed_bots: "github-actions[bot]"
           settings: |
