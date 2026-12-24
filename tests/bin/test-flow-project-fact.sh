@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # Tests for plugins/flow/bin/flow-project-fact: value parsing, and the exit
-# codes 0 (found), 1 (key absent) and 2 (usage error or no project.md).
+# codes 0 (found), 1 (key absent) and 2 (usage error or no project.md). Also
+# --ref, which reads project.md as committed at a ref.
 #
 # HERMETIC: each case runs in a throwaway git repo (mktemp -d) with its own
 # .claude/project.md.
@@ -109,5 +110,54 @@ if [ "$STATUS_NOGIT" -eq 2 ] && [[ "$OUT_NOGIT" == *"not in a git repository"* ]
 else
     fail "outside a git repo exits 2" "exit: $STATUS_NOGIT (want 2)" "output: [$OUT_NOGIT]"
 fi
+
+# --- --ref: project.md as committed at a ref --------------------------------
+
+REFREPO="$TMPROOT/refrepo"
+git init -q "$REFREPO" >/dev/null 2>&1
+cd "$REFREPO" || exit 1
+
+commit_all() {
+    git add -A -f . &&
+        git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false \
+            -c core.hooksPath=/dev/null commit -q --allow-empty -m "$1"
+}
+
+commit_all "no project.md" || fail "setup: commit with no file"
+git tag nofile
+project_md_write "$REFREPO" 'plans: `docs/plans`'
+commit_all "base" || fail "setup: base commit"
+git tag base
+project_md_write "$REFREPO" 'plans: `changed`' 'only_tree: `x`'
+
+expect "--ref reads the ref value, not the changed working tree" 0 'docs/plans' --ref base plans
+expect "without --ref the working tree value is read" 0 'changed' plans
+expect "--ref: a key only in the working tree is absent" 1 '' --ref base only_tree
+
+# expect_err <label> <stderr-needle> <args...>: exit 2, no stdout, the reason.
+expect_err() {
+    local label="$1" needle="$2" out err status
+    shift 2
+    out="$("$SCRIPT" "$@" 2>"$TMPROOT/err")"
+    status=$?
+    err="$(cat "$TMPROOT/err")"
+    if [ "$status" -eq 2 ] && [ -z "$out" ] && [[ "$err" == *"$needle"* ]]; then
+        pass "$label"
+    else
+        fail "$label" "exit: $status (want 2)" "stdout: [$out]" "stderr: [$err] (want: $needle)"
+    fi
+}
+
+expect_err "--ref: no file at the ref exits 2" "is missing at nofile" --ref nofile plans
+expect_err "--ref: an unknown ref exits 2" "is not a known ref" --ref nosuchref plans
+expect_err "--ref: a ref that starts with - exits 2" "is not a known ref" --ref --all plans
+expect_err "--ref: an empty ref exits 2" "Usage" --ref "" plans
+expect_err "--ref: no key exits 2" "Usage" --ref base
+expect_err "--ref: an empty key exits 2" "Usage" --ref base ""
+expect_err "--ref: two keys exit 2" "Usage" --ref base plans test
+expect_err "--ref: --file is not a key" "has a character other than" --ref base --file
+
+rm -rf .claude
+expect "--ref reads the ref value when the working tree has no file" 0 'docs/plans' --ref base plans
 
 harness_report

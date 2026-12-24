@@ -5,6 +5,9 @@
 # which the owner adds to the required checks of main. A change to the
 # triggers or to either name leaves that required check with no report.
 #
+# Also tests that the reusable workflow sets the trufflehog version to the
+# version in the comment of the action pin (issue #310).
+#
 # Usage: bash tests/workflows/test-secrets-scan-caller.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
 
@@ -61,6 +64,22 @@ check_reusable() {
     ' "$1"
 }
 
+# check_version <workflow>
+# The image version of the trufflehog step equals the pin comment.
+check_version() {
+    local pin version
+    pin="$(sed -nE 's|^[[:space:]]*(-[[:space:]]+)?uses: trufflesecurity/trufflehog@[0-9a-f]{40} # v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\2|p' "$1")"
+    [ -n "$pin" ] || { echo "no version comment on the trufflehog pin"; return 1; }
+    version="$(ruby -ryaml -e '
+        doc = YAML.safe_load(File.read(ARGV[0]))
+        steps = doc["jobs"].values.flat_map { |j| j["steps"] || [] }
+        step = steps.find { |s| s["uses"].to_s.start_with?("trufflesecurity/trufflehog@") }
+        print((step && step["with"] || {})["version"].to_s)
+    ' "$1")" || { echo "the workflow does not parse"; return 1; }
+    [ -n "$version" ] || { echo "no version input on the trufflehog step"; return 1; }
+    [ "$version" = "$pin" ] || { echo "version is $version, the pin comment is $pin"; return 1; }
+}
+
 # check_docs <markdown>
 # Reads only the secrets-scan.yml section, with whitespace collapsed because
 # the text wraps across lines.
@@ -91,16 +110,19 @@ expect_ok() {
 
 expect_ok "caller has the triggers, job, permissions and local uses" check_caller "$CALLER"
 expect_ok "reusable workflow is callable and its job is trufflehog" check_reusable "$REUSABLE"
+expect_ok "trufflehog version equals the pin comment" check_version "$REUSABLE"
 expect_ok "docs name the caller and the required-check rule" check_docs "$DOCS"
 
 # --- Negative controls: each changed copy must fail -----------------------
-# expect_broken <label> <check> <original> <copy>
+# expect_broken <label> <check> <original> <copy> [wanted reason]
 expect_broken() {
     local out
     if cmp -s "$3" "$4"; then
         fail "control: $1 copy differs from the original"
     elif out="$("$2" "$4")"; then
         fail "control: $1 fails the check"
+    elif [[ "$out" != *"${5:-}"* ]]; then
+        fail "control: $1 fails for another reason" "wanted: $5" "got: $out"
     else
         pass "control: $1 fails the check ($out)"
     fi
@@ -120,5 +142,12 @@ expect_broken "a job-level if" check_caller "$CALLER" "$TMPROOT/job-if.yml"
 
 sed 's/only after/after/' "$DOCS" > "$TMPROOT/no-rule.md"
 expect_broken "docs with no rule" check_docs "$DOCS" "$TMPROOT/no-rule.md"
+
+sed -E '/^ +version: /d' "$REUSABLE" > "$TMPROOT/no-version.yml"
+expect_broken "no trufflehog version" check_version "$REUSABLE" "$TMPROOT/no-version.yml" "no version input"
+
+sed -E 's/(trufflehog@[0-9a-f]+ # v).*/\199.0.0/' "$REUSABLE" > "$TMPROOT/bumped.yml"
+expect_broken "the pin comment moves alone" check_version "$REUSABLE" "$TMPROOT/bumped.yml" \
+    "the pin comment is 99.0.0"
 
 harness_report

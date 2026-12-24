@@ -24,7 +24,7 @@ Every repo pins each devkit caller to the full commit SHA of a release
 tag, with the tag in a comment:
 
 ```yaml
-uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+uses: unibrain1/devkit/.github/workflows/claude.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
 
 No repo uses `@main`. A push to devkit `main` must not change CI code that
@@ -275,7 +275,7 @@ jobs:
       issues: read
       checks: read
       id-token: write
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
@@ -935,7 +935,7 @@ jobs:
       issues: write
       id-token: write
       actions: read
-    uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/claude.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
@@ -1179,6 +1179,14 @@ GitHub secret scanning and push protection in its settings.
 
 Job: `trufflehog`. No secret.
 
+From the first release after v1.11.0, the workflow sets the trufflehog
+`version` input to `3.100.1`, the version in
+the comment of the action pin. The image tag has no `v`. Without the input,
+the action runs the `latest` image, and the SHA pin does not fix the scanner
+code. `tests/workflows/test-secrets-scan-caller.sh` fails when the two
+versions differ. Thus a Dependabot bump of the action needs a person, who
+moves `version` in the same PR.
+
 ```yaml
 # .github/workflows/secrets-scan.yml
 name: Secrets scan
@@ -1190,7 +1198,7 @@ jobs:
   secrets-scan:
     permissions:
       contents: read
-    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
 
 ### devkit's own caller
@@ -1241,7 +1249,7 @@ jobs:
   site:
     permissions:
       contents: read
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     with:
       pages_functions: true
 ```
@@ -1273,7 +1281,7 @@ jobs:
   site:
     permissions:
       contents: read
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     with:
       lint_script: lint
 ```
@@ -1421,7 +1429,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: unibrain1/devkit/.github/workflows/container-image.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/container-image.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
 
 One run goes at a time in each `concurrency` group. Each branch and each PR
@@ -1522,6 +1530,20 @@ has the write token. A caller that sets its own `exclude` replaces the
 default, so it must list these patterns too. The list stops a merge. It
 does not stop the job from running the code of the action.
 
+`actions/checkout` and `actions/upload-artifact` are not in the default
+`exclude` list, on purpose (issue #310):
+
+- GitHub owns these actions.
+- Each pin is a full commit SHA.
+- Dependabot waits 7 days after a release before a version update (the
+  cooldown).
+- The required checks must pass before the merge.
+- A grouped PR stays manual when one member matches, so each PR with a
+  `checkout` update would wait for a person.
+
+A repo that wants a person to merge these updates sets the `exclude` input.
+The input replaces the default, so it must list the default patterns too.
+
 Before you add the caller to a repo, read each release job of that repo. Find
 each action that the default `exclude` list does not name and that gets a
 secret, for example a registry token. Remove that step, or add the action to
@@ -1543,6 +1565,19 @@ seconds:
   green. The red check shows the cause. A run that was cancelled and
   started again does not restart the job. A person merges that PR.
 - A name is missing or pending at the time limit: the job fails.
+
+From the first release after v1.11.0, a failed `gh` call fails the job with
+the `gh` message. The job does not
+report it as a missing check name or as a time limit. It does not try the
+call again, so a person runs the job again.
+
+| Call | Not a failure | Result of any other error |
+| --- | --- | --- |
+| `gh api` for `.claude/project.md` | `HTTP 404`: the job takes the names from the branch protection. | The job fails. |
+| `gh pr checks`, with and without `--required` | Exit 0 or 8. With `--json`, `gh` also gives exit 0 for pending or failed checks. Also the messages `no checks reported on the '<branch>' branch` and `no required checks reported on the '<branch>' branch`: the list is empty. | The job fails at once. |
+
+`gh` exits 1 for the two "no checks" messages. A repo with no branch
+protection depends on this rule.
 
 A Dependabot rebase starts a new run and cancels the old one. A private repo
 on GitHub Free has no branch protection, so the job does the wait itself
@@ -1579,12 +1614,8 @@ jobs:
       checks: read
       statuses: read
       actions: read
-    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
-
-The workflow file does not exist in the v1.6.0 commit. The baseline caller
-works only after the Dependabot PR that moves the pin to v1.7.0 merges at the
-release boundary. A repo gets the caller from `/flow:setup` after that.
 
 ### Triage across repos
 
