@@ -185,7 +185,7 @@ what to do:
 | `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
 | A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
 | A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
-| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. For another label (an unrelated label), `Check the last review` runs after the stop steps and `Check extra_allowed_tools` (issue #269). That step copies the result of the newest completed, non-skipped run of the job on the head: the check passes only when that run passed, and no model review starts. With no such run, or when the newest is `cancelled`, the label run does the full review itself (issue #331). A failed lookup fails the check. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
+| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. For another label (an unrelated label), `Check the last review` runs after the stop steps and `Check extra_allowed_tools` (issue #269). That step copies the result of the newest completed run of the job on the head, and ignores skipped and cancelled runs: the check passes only when that run passed, and no model review starts. With no such run, the label run does the full review itself (issue #331). A re-run of a label run also does the full review. A failed lookup fails the check. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
 | A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
 
 An unrelated label must not skip the job. Each label event makes a new check
@@ -204,12 +204,14 @@ label in place of a push.
 A label run does the review because the `opened` run and the `labeled` run
 of a new PR share a concurrency group, and the label run can get the group
 first. Then no earlier review exists, and the label run cannot wait for
-one. A label run is green with no earlier review only when it did the
-review. In this race, an `opened` run that still waits then reviews the head
-again, and its result replaces the result of the label run. The one exception
-to the first rule is a PR that changes only workflow files, the review
-workflow among them. No model reviews such a PR, and the Gate passes it, as
-on the `opened` run.
+one. A label run is green with no earlier review when it did the review. In
+this race, an `opened` run that still waits then reviews the head again, and
+the check shows the newest run.
+
+The Gate can also pass with no model review, when the branch or its base
+branch changed the review workflow. It does so for a PR that changes only
+workflow files, on a label run and on the `opened` run. It also does so for
+the `person-reviewed` label from a user who can write to the repo.
 
 On a Dependabot PR, `pr-to-milestone-review` skips an unrelated label. A
 person can push to a Dependabot PR and get a failed review. A later
@@ -735,7 +737,7 @@ fields with `[redacted]`. These strings are `gh[pousr]_...`,
 parts, the first of which starts with `eyJ`, with 10 or more characters in
 each part after that start).
 
-The filter has these limits. Issue #74 records them as accepted risks:
+The filter has these limits. They are accepted risks:
 
 - It does not cover inline comments. The model posts them with
   `mcp__github_inline_comment__create_inline_comment`, so no workflow step
@@ -748,8 +750,9 @@ The filter has these limits. Issue #74 records them as accepted risks:
 - The bare-prefix rule can also replace ordinary text, for example the
   `ghs_` in `highs_`.
 
-One more accepted risk of issue #74: no step after the review checks for a
-permission denial on `pr-context`. A denial does not fail the job.
+One more accepted risk (issue #74): a permission denial on `pr-context` does
+not fail the job. The Gate only prints a `Refused:` warning with the tool
+name, and no path.
 
 The checkout also holds `.git/config`. With no `allowed_bots` input, the
 action writes its GitHub token into the `origin` URL in that file, in tag mode
@@ -765,7 +768,8 @@ and in agent mode. `Read(./**)` then reaches the token. There are two layers
   stop a read-only command with a glob, such as `cat .g?t/HEAD`.
 
 The same `settings:` input of each review job also denies `Read(//proc/**)`.
-This rule protects the environment of the runner processes.
+The rule is for the environment of the runner processes. No sandbox run
+shows it in action.
 
 Do not remove `allowed_bots`, also when no bot needs a review. The checkout of
 each review job has `persist-credentials: false`, so it leaves no token in a git

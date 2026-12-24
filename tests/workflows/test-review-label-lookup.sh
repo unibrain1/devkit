@@ -6,10 +6,10 @@
 # counts a skip as a pass.
 #   - pr-to-milestone-review and milestone-review run on each label. For a
 #     label that is not a review label, LOOKUP_ONLY is true. Then "Check the
-#     last review" reads the newest completed, non-skipped run of the job on
+#     last review" reads the newest completed run of the job on
 #     the head. After a pass, or a failure, LOOKUP_ONLY stays true and each
-#     later step skips (no model review). With no such run, or a cancelled
-#     one, the step writes LOOKUP_ONLY=false to GITHUB_ENV, and the label run
+#     later step skips (no model review). A cancelled run does not count. With
+#     no such run, the step writes LOOKUP_ONLY=false to GITHUB_ENV, and the label run
 #     does the review (issue #331).
 #   - comment-deep-review runs only on issue_comment, so no label starts it.
 #
@@ -162,10 +162,10 @@ for job in pr-to-milestone-review milestone-review; do
     # ------------------------------------------------ job keys and step order
     if [ "$job" = pr-to-milestone-review ]; then
         has_text "$job: LOOKUP_ONLY is true for a label other than person-reviewed" \
-            "LOOKUP_ONLY: \${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'person-reviewed' }}" "$jt"
+            "LOOKUP_ONLY: \${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'person-reviewed' && github.run_attempt == 1 }}" "$jt"
     else
         has_text "$job: LOOKUP_ONLY is true for a label other than deep-review and person-reviewed" \
-            "LOOKUP_ONLY: \${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'deep-review' && github.event.label.name != 'person-reviewed' }}" "$jt"
+            "LOOKUP_ONLY: \${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'deep-review' && github.event.label.name != 'person-reviewed' && github.run_attempt == 1 }}" "$jt"
     fi
     has_text "$job: the job grants checks: read" "      checks: read" "$jt"
     has_text "$job: the lookup step runs only in lookup mode" "        if: env.LOOKUP_ONLY == 'true'" "$st"
@@ -244,10 +244,13 @@ for job in pr-to-milestone-review milestone-review; do
     expect_lookup "$job: a pass of another job name does not count" 1 "'failure'" "$script" "$job" STUB_CHECK_RUNS="$f"
     f="$(runs_file "$job-bare" "$job|completed|success|$T1")"
     expect_lookup "$job: a bare job name matches" 0 "passed" "$script" "$job" STUB_CHECK_RUNS="$f"
-    # A cancelled newest run has no result, so an older pass does not count.
-    f="$(runs_file "$job-cancel" "claude-review / $job|completed|success|$T1" "claude-review / $job|completed|cancelled|$T2")"
-    WANT_ENV="LOOKUP_ONLY=false" expect_lookup "$job: a cancelled newest run: does the review" 0 \
-        "newest result: cancelled" "$script" "$job" STUB_CHECK_RUNS="$f"
+    # A cancelled run has no result. An older failure still counts, and with
+    # no other run the label run does the review.
+    f="$(runs_file "$job-cancel" "claude-review / $job|completed|failure|$T1" "claude-review / $job|completed|cancelled|$T2")"
+    expect_lookup "$job: a failed run, then a cancelled run: fails" 1 "'failure'" "$script" "$job" STUB_CHECK_RUNS="$f"
+    f="$(runs_file "$job-only-cancel" "claude-review / $job|completed|cancelled|$T1")"
+    WANT_ENV="LOOKUP_ONLY=false" expect_lookup "$job: only a cancelled run: does the review" 0 \
+        "does the full review" "$script" "$job" STUB_CHECK_RUNS="$f"
     # A failed lookup fails closed.
     expect_lookup "$job: an API error fails" 1 "could not be read" "$script" "$job" STUB_GH_FAIL=1
     expect_lookup "$job: no fixture (HTTP error) fails" 1 "could not be read" "$script" "$job"
