@@ -485,8 +485,8 @@ comments:
 - `Bash(gh api:*)` and `Bash(gh:*)`
 - `WebFetch`, and a GitHub MCP tool that reads issues or PRs
 
-Each review job has a "Check extra_allowed_tools" step before the Claude
-step (issue #40). It reads the input through `env`. It splits the list at
+Each review job, and the `claude` job in `claude.yml`, has a "Check
+extra_allowed_tools" step before the Claude step (issues #40 and #333). It reads the input through `env`. It splits the list at
 each comma and line break, and removes the spaces around each rule. It
 fails the job, and prints one `::error::` line for each rule, when the list
 has one of these forms:
@@ -901,7 +901,7 @@ or a collaborator.
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
 | `model` | string | `claude-sonnet-5-5` | Model for the `claude` job. |
-| `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools`. Do not add a git rule (see "No git read commands for Claude"), or a `gh` command that has `--jq` or can post a file (see "File reach of `@claude`"). `gh pr view` and `gh issue view` stay off, also when this list has them, and so does a plain `git push`. |
+| `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools`. The job fails at its "Check extra_allowed_tools" step, before Claude starts, when the list has a rule that the review jobs refuse (see "Comment trust" in the `claude-review.yml` section). Such a rule is, for example, a `gh` rule, a git rule, or a bare `Read`, `Grep`, or `Glob`. |
 
 `claude.yml` has no `extra_instructions` input. In `claude-code-action`
 v1.0.261, tag mode takes no added text. Put project text for `@claude` in
@@ -942,13 +942,62 @@ jobs:
 
 ### Fork PRs in `claude.yml`
 
-`claude.yml` does not run on a fork PR. The first step checks the PR and
+`claude.yml` does not run on a fork PR. A step before the checkout checks the PR and
 stops with a notice. A comment run has the secrets, also on a fork PR.
 `claude-code-action` restores `.claude/`, `CLAUDE.md`, `.mcp.json`, and a
 few other startup files from the base branch before Claude starts. It does
 not restore `package.json` or other repo scripts. A tool in
 `extra_allowed_tools` that runs repo code would then run the fork's code
 with the secrets. An `@claude` mention on an issue is not affected.
+
+`tests/workflows/test-claude-job-gate.sh` fails when the fork step goes, when
+a later step loses its fork check, or when the job `if:` or the PR number
+lines of the fork step change.
+
+### Comment trust in `claude.yml`
+
+Only an owner, a member, or a collaborator can start the job. But any GitHub
+user can comment on a public repo. Without a filter, tag mode puts each comment of the thread
+in the prompt (issue #333).
+
+The input `include_comments_by_actor` of the action step limits the comments,
+the reviews, and the inline review comments. It takes login names, not roles.
+`claude.yml` gives it two names:
+
+- The author of the comment, review, or issue that started the job. The job
+  `if:` checks the role of this same person.
+- `claude[bot]`, so that `@claude` knows its own earlier replies. The devkit
+  reviews post their inline comments under the same login, so `@claude` sees
+  those too. This name also keeps the list from being empty. An empty list lets all comments pass.
+
+So `@claude` does not see these comments:
+
+- The comments of another person, also of a second owner, member, or
+  collaborator.
+- The comments of `github-actions[bot]`, so also the summary comments of the
+  devkit reviews. Another workflow can quote text from an outsider under that
+  login.
+
+If `@claude` needs such a comment, quote it in your `@claude` comment.
+
+**Accepted risk.** The action has no filter for the title and the body of the
+issue or PR, or for the PR diff. An outsider can write the title and the body of an
+issue. The text can then try to steer `@claude` when a trusted person
+mentions it there. The author can also change the text after you read it.
+Earlier `claude[bot]` comments, the inline review comments, and CI logs can
+quote text from an outsider. The limits in "File reach of `@claude`" and the refused
+file edits keep the effect small. Read an outsider's issue before you mention
+`@claude` in it. Do not enable the caller in a public repo when
+`extra_allowed_tools` has a rule that runs repo code or writes outside the
+job.
+
+A rule that the "Check extra_allowed_tools" step refuses fails the job before
+`@claude` replies, so you see only a red run.
+
+In a sandbox run, `@claude` saw the comment of the owner and not the comment of
+`github-actions[bot]`, on an issue (run 51626723123) and on a PR (run
+51626725265). `tests/workflows/test-claude-file-reach.sh` fails when the value of
+the input changes.
 
 ### File reach of `@claude`
 
@@ -984,8 +1033,8 @@ neither token may be in a git config file when Claude starts:
 stops it, and the action also denies its `git-push.sh` wrapper for this rule.
 Text injected into a thread then cannot change a branch with the default tool
 list. A script or interpreter rule in `extra_allowed_tools` can get around
-this. Claude can edit and
-commit in the job, but the commit is lost when the job ends.
+this. `@claude` also cannot use the Edit or Write tool, because `default` mode
+refuses them (see "Permission mode").
 
 `--allowedTools` has only `Bash(gh pr diff:*)`. It has no other `gh` command:
 
@@ -997,8 +1046,8 @@ commit in the job, but the commit is lost when the job ends.
 
 So `@claude` cannot view another issue, or the text or comments of another PR.
 It can read the diff of another PR with `gh pr diff`. It cannot post a second
-comment. For an answer it needs none of these commands. Tag mode puts the title, the body, and the comments
-of the thread in the prompt, and Claude replies with the comment tool of the
+comment. For an answer it needs none of these commands. Tag mode puts the title, the body, and the kept comments
+of the thread in the prompt (see "Comment trust in `claude.yml`"), and Claude replies with the comment tool of the
 action. That tool takes no file. Do not add a `gh` command that has `--jq` or
 can post a file to `extra_allowed_tools`.
 
@@ -1009,9 +1058,8 @@ The working folders are:
 - `/tmp/github-images`, for the images of the thread.
 
 `--add-dir` adds the last two folders. The action makes `github-ci-logs` only
-when Claude downloads a log. So a step makes both folders before the action. In `acceptEdits`
-mode, Claude can also write in these folders. They hold data only, and no step
-runs a file from them.
+when Claude downloads a log. So a step makes both folders before the action. They hold data only, and no
+step runs a file from them.
 
 A sandbox run checked the tag mode job (`unibrain1/devkit-sandbox`,
 claude-code-action v1.0.298):
@@ -1093,11 +1141,21 @@ The last runs checked the checkout token and the push:
 No test checks the Claude Code behavior. Run the sandbox probe again when the
 claude-code-action version changes.
 
-The block is not a sandbox, and `claude.yml` does not check
-`extra_allowed_tools`. A rule there for a script or an interpreter can read
-files that the block does not cover. A quote in the input can also end the
-`--allowedTools` value and add flags. Only the caller file sets this input, so
+The block is not a sandbox. The "Check extra_allowed_tools" step refuses a
+`gh` rule, a git rule, and a quote that ends the `--allowedTools` value. It
+does not refuse a rule for a script or an interpreter. Such a rule can read
+files that the block does not cover. Only the caller file sets this input, so
 review each change to it.
+
+The subprocess environment scrub of the action
+(`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`) is off, for these reasons (issue #333):
+
+- On `ubuntu-latest`, each Bash call failed, because the runner has no `socat`
+  (runs 51626723123 and 51626725265).
+- With `bubblewrap` and `socat` installed, `gh pr diff` and `git-add.sh` failed
+  (run 51626963497).
+- The scrub does not remove `GH_TOKEN` or `GITHUB_TOKEN`. With the scrub off, Bash already had no
+  `CLAUDE_CODE_OAUTH_TOKEN`.
 
 `tests/workflows/test-claude-file-reach.sh` checks the workflow text. It fails
 on a change of the `settings:` value, of `allowed_bots`, of the two folders, of
@@ -1114,20 +1172,29 @@ Each `claude-code-action` step sets `--permission-mode` in its
 | Step | Mode |
 | --- | --- |
 | The 3 review jobs in `claude-review.yml` | `default` |
-| The `@claude` step in `claude.yml` | `acceptEdits` |
+| The `@claude` step in `claude.yml` | `default` |
 
 From v1.0.273, `claude-code-action` starts a session in auto mode when no
 mode is set, with some exceptions. A set `allowed_bots` is one exception, so a
 step that loses its mode line does not start in auto mode. In auto mode, a safety review decides each tool call that no
 allow rule covers. A call that `--allowedTools` does not list can then run.
 The tool limits on this page (no git rule, path-scoped `Read`, `Grep`, and
-`Glob`) need a strict list. These modes are the defaults from before
-v1.0.273, so each step keeps its earlier behavior.
+`Glob`) need a strict list.
+
+In `default` mode, Claude Code refuses each call that needs an approval and has
+no allow rule. This includes the Edit and Write tools. `@claude` ran in
+`acceptEdits` mode before v1.12.0. It lost nothing that it could keep: it cannot
+push, so its edits ended with the job. In sandbox runs in `default` mode,
+`@claude` read files and answered. It ran `gh pr diff` (run 51626725265) and
+downloaded a CI log (run 51626963497). The Edit tool was refused (runs
+51626723123 and 51626725265). A refused call does not fail the job. The log of
+the action shows the count in `permission_denials_count`.
 
 `tests/workflows/test-claude-no-git-prefixes.sh` fails when a step has no
 `--permission-mode default` or `--permission-mode acceptEdits` line.
 `tests/workflows/test-review-comment-trust.sh` fails when a review job
 does not have exactly one `--permission-mode default` line.
+`tests/workflows/test-claude-file-reach.sh` does the same for `claude.yml`.
 
 ## No git read commands for Claude
 
@@ -1158,8 +1225,8 @@ flag. The three review jobs run in agent
 mode, and the action adds no rule there.
 
 Do not add a git rule in `extra_allowed_tools`. It brings the write path
-back. The review jobs of `claude-review.yml` fail on a git rule (see
-"Comment trust"). `claude.yml` does not check this input.
+back. The review jobs of `claude-review.yml` and the `claude` job of
+`claude.yml` fail on a git rule (see "Comment trust").
 `tests/workflows/test-claude-no-git-prefixes.sh` checks only the
 `claude_args` text in the workflow files. It fails on a rule that starts
 with `Bash(git` and then has a space, `-`, `:`, `*`, or `)`. It also fails
