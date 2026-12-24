@@ -957,8 +957,8 @@ lines of the fork step change.
 ### Comment trust in `claude.yml`
 
 Only an owner, a member, or a collaborator can start the job. But any GitHub
-user can comment on a public repo. Without a filter, tag mode puts each comment of the thread
-in the prompt (issue #333).
+user can comment on a public repo. Without a filter, tag mode puts the comments of the
+thread, from any user, in the prompt (issue #333).
 
 The input `include_comments_by_actor` of the action step limits the comments,
 the reviews, and the inline review comments. It takes login names, not roles.
@@ -985,7 +985,8 @@ issue or PR, or for the PR diff. An outsider can write the title and the body of
 issue. The text can then try to steer `@claude` when a trusted person
 mentions it there. The author can also change the text after you read it.
 Earlier `claude[bot]` comments, the inline review comments, and CI logs can
-quote text from an outsider. The limits in "File reach of `@claude`" and the refused
+quote text from an outsider. This applies to the inline comments that the
+filter keeps. The limits in "File reach of `@claude`" and the refused
 file edits keep the effect small. Read an outsider's issue before you mention
 `@claude` in it. Do not enable the caller in a public repo when
 `extra_allowed_tools` has a rule that runs repo code or writes outside the
@@ -994,7 +995,7 @@ job.
 A rule that the "Check extra_allowed_tools" step refuses fails the job before
 `@claude` replies, so you see only a red run.
 
-In a sandbox run, `@claude` saw the comment of the owner and not the comment of
+In sandbox runs, `@claude` saw the comment of the owner and not the comment of
 `github-actions[bot]`, on an issue (run 51626723123) and on a PR (run
 51626725265). `tests/workflows/test-claude-file-reach.sh` fails when the value of
 the input changes.
@@ -1033,8 +1034,8 @@ neither token may be in a git config file when Claude starts:
 stops it, and the action also denies its `git-push.sh` wrapper for this rule.
 Text injected into a thread then cannot change a branch with the default tool
 list. A script or interpreter rule in `extra_allowed_tools` can get around
-this. `@claude` also cannot use the Edit or Write tool, because `default` mode
-refuses them (see "Permission mode").
+this. With the default tool list, `@claude` also cannot use the Edit or Write tool,
+because `default` mode refuses them (see "Permission mode").
 
 `--allowedTools` has only `Bash(gh pr diff:*)`. It has no other `gh` command:
 
@@ -1182,13 +1183,17 @@ The tool limits on this page (no git rule, path-scoped `Read`, `Grep`, and
 `Glob`) need a strict list.
 
 In `default` mode, Claude Code refuses each call that needs an approval and has
-no allow rule. This includes the Edit and Write tools. `@claude` ran in
-`acceptEdits` mode before v1.12.0. It lost nothing that it could keep: it cannot
-push, so its edits ended with the job. In sandbox runs in `default` mode,
+no allow rule. This includes the Edit and Write tools, unless
+`extra_allowed_tools` adds them. `@claude` ran in
+`acceptEdits` mode before v1.12.0. Its edits ended with the job, because it cannot
+push. In sandbox runs in `default` mode,
 `@claude` read files and answered. It ran `gh pr diff` (run 51626725265) and
 downloaded a CI log (run 51626963497). The Edit tool was refused (runs
 51626723123 and 51626725265). A refused call does not fail the job. The log of
 the action shows the count in `permission_denials_count`.
+Runs 51626723123 and 51626725265 each had one job with the subprocess
+environment scrub on and one with it off. The `gh pr diff` result is from the
+job with it off.
 
 `tests/workflows/test-claude-no-git-prefixes.sh` fails when a step has no
 `--permission-mode default` or `--permission-mode acceptEdits` line.

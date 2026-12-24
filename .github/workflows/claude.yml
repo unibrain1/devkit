@@ -77,7 +77,8 @@ jobs:
     steps:
       # The run: text is the same as in the three review jobs of
       # claude-review.yml. tests/workflows/test-review-extra-tools.sh compares
-      # them. The step has no if:, so a bad rule fails the job on each event.
+      # them, so the text says "review" in this job too. The step has no if:, so
+      # a bad rule fails the job on each event.
       - name: Check extra_allowed_tools
         env:
           EXTRA_TOOLS: ${{ inputs.extra_allowed_tools }}
@@ -248,9 +249,10 @@ jobs:
         if: steps.fork.outputs.fork == 'false'
         run: mkdir -p "${RUNNER_TEMP}/github-ci-logs" /tmp/github-images
 
-      # The step has no CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. With it, each Bash
-      # call fails, or `gh pr diff` and `git-add.sh` fail. The reason is in
-      # docs/ci-workflows.md, "File reach of `@claude`".
+      # Do not set CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. With it, each Bash call
+      # fails on ubuntu-latest. With bubblewrap and socat installed, `gh pr diff`
+      # and `git-add.sh` still fail. See docs/ci-workflows.md, "File reach of
+      # `@claude`".
       - name: Run Claude Code
         if: steps.fork.outputs.fork == 'false'
         id: claude
@@ -287,8 +289,9 @@ jobs:
           # reach of `@claude`".
           # --disallowedTools keeps push off. The action also denies its own
           # git-push.sh wrapper for this rule.
-          # --permission-mode default keeps --allowedTools a strict list. It
-          # also refuses file edits. The reason is in docs/ci-workflows.md,
+          # Tag mode adds --permission-mode acceptEdits. The later flag below
+          # replaces it, so Claude Code refuses each call that needs an approval
+          # and has no allow rule, also a file edit. See docs/ci-workflows.md,
           # "Permission mode".
           claude_args: >-
             --permission-mode default

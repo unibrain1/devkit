@@ -96,7 +96,10 @@ fi
 # report <reason>. An unchanged copy is a failure of the case itself.
 mutant() {
     local out copy="$TMPROOT/mutant.yml"
-    awk "$3" "$CLAUDE" > "$copy"
+    if ! awk "$3" "$CLAUDE" > "$copy"; then
+        fail "$1" "awk failed"
+        return
+    fi
     if cmp -s "$CLAUDE" "$copy"; then
         fail "$1" "the change did not apply"
         return
