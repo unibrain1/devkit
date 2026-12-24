@@ -46,7 +46,8 @@ A wrap of work that continues makes 8 vault calls or fewer:
 | 8 | `edit_note` `Inbox/Open questions.md` | Only when the session has a new `unknown` |
 
 These calls are outside the budget. Do them only when they apply: a
-`search_notes` for a prompt or a hub with no known docId, one retry after a
+`read_note` of `Note IDs.md`, a `search_notes` for a prompt or a hub with no
+known docId, the row that you add to `Note IDs.md` then, one retry after a
 refused write, the append after an adopted create (step 5.4), the end of an
 activity (step 8), the calls for an answered or dropped open question (step
 7.2: the Archive search, create, index edit, and write, and the Inbox delete), a lesson

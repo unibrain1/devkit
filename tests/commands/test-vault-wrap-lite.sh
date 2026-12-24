@@ -124,7 +124,8 @@ fi
 has "wrap.md forbids list_notes" 'Never call `list_notes`.' "$WRAP"
 has "wrap.md finds notes by ids.md" '`references/ids.md`, "Find a' "$WRAP"
 for note in 'UniBrain (vaultId)' '`Projects/In progress.md`' \
-    '`Inbox/Open questions.md`' '`Vault lock.md`' '`Daily/AGENTS.md`'; do
+    '`Inbox/Open questions.md`' '`Vault lock.md`' '`Daily/AGENTS.md`' \
+    '`Note IDs.md`'; do
     if grep -F -- "| $note |" "$IDS" 2>/dev/null | grep -qE "\`$UUID\`"; then
         pass "ids.md has a UUID for $note"
     else
@@ -278,9 +279,8 @@ in_step "tidy 2.2 moves a dropped line under the heading of its project" \
     'with `Dropped <date>`, under the heading of its project.' "$tidy2" "tidy.md step 2"
 hasnt "tidy 2.1 has no 14-day wait" 'more than 14 days old' "$REF/tidy.md"
 
-has "ids.md has the hub Burgess" \
-    '| Burgess | `Projects/Client Sites/Burgess.md` | `c733aea5-20c7-4c6f-a00b-10226d80bbbd` |' "$IDS"
-has "ids.md has the hub Columbia Cascade" \
-    '| Columbia Cascade | `Projects/Client Sites/Columbia Cascade.md` | `d8e8191d-bfa1-40b8-8114-45470849e852` |' "$IDS"
+# Hub IDs live in the vault, so that a new hub needs no devkit PR.
+has "ids.md sends an unknown note to Note IDs.md" 'read `Note IDs.md` one time.' "$IDS"
+hasnt "ids.md has no hub table" '## Hubs' "$IDS"
 
 harness_report
