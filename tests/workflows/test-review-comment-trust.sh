@@ -63,8 +63,9 @@ WANT_ADDDIR='--add-dir ${{ runner.temp }}/pr-context'
 # The settings: input of each Claude step, with its lines joined by a space.
 # With no allowed_bots, .git/config in the checkout holds the GitHub token of
 # the action, so Read(./**) must not reach it (issue #65). A settings value can
-# also add allow rules, so only this one value passes.
-WANT_SETTINGS='settings: | { "permissions": { "deny": ["Read(./.git/**)"] } }'
+# also add allow rules, so only this one value passes. Read(//proc/**) keeps
+# the environment of the runner processes out of reach (issue #74).
+WANT_SETTINGS='settings: | { "permissions": { "deny": ["Read(./.git/**)", "Read(//proc/**)"] } }'
 
 # read_filter <file>
 # Prints the value of the workflow-level TRUSTED_COMMENTS_JQ key. The key is
@@ -306,13 +307,14 @@ emit_env() {
 
 # emit_settings <variant>: writes the settings: input of a fixture job.
 emit_settings() {
-    local deny='"deny": ["Read(./.git/**)"]'
+    local deny='"deny": ["Read(./.git/**)", "Read(//proc/**)"]'
     case "$1" in
         settings-missing) return ;;
         settings-inline) echo '          settings: "{}"' ; return ;;
         settings-allow) deny="$deny, \"allow\": [\"Bash(gh:*)\"]" ;;
         settings-other-deny) deny='"deny": ["Read(./.env)"]' ;;
         settings-empty-deny) deny='"deny": []' ;;
+        settings-no-proc) deny='"deny": ["Read(./.git/**)"]' ;;
     esac
     echo '          settings: |'
     echo '            {'
@@ -473,7 +475,7 @@ for variant in no-fetch commented-fetch fetch-if fetch-continue fetch-or-true \
     fetch-exit0 commented-set set-late set-plus-e github-env github-env-heredoc \
     no-trust prompt-fetch api-tool issue-tool step-env two-tools oneline-tools \
     dash-tools input-tools settings-missing settings-inline settings-allow \
-    settings-other-deny settings-empty-deny bypass skip-perms settings-arg \
+    settings-other-deny settings-empty-deny settings-no-proc bypass skip-perms settings-arg \
     model-plus schema-plus claude-if claude-continue bare-read bare-grep bare-glob \
     no-add-dir add-dir-wrong no-role-person no-earlier-review no-safe-guard \
     old-bot-weight weight-before-list trusted-comment no-perm-mode \

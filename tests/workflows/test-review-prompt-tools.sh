@@ -14,6 +14,10 @@
 # "gh pr diff" example in the prompt must be that bare command. The test
 # checks the workflow text. It cannot check what the model does.
 #
+# Each prompt must also have the ## Tests block, and the pr-test-analyzer
+# agent must have the same rules (issue #121). The model defaults are aliases,
+# and docs/ci-workflows.md shows the same values (issue #323).
+#
 # WORKFLOW_DIR points the test at a copy of .github/workflows.
 #
 # Usage: bash tests/workflows/test-review-prompt-tools.sh
@@ -64,6 +68,12 @@ check_file() {
             need("Do not add `cd`, `;`, `&&`, `|`, `>`, or a second command.")
             need("The allowlist refuses all other Bash commands.")
             need("Do not use `cat`, `ls`, `head`, `find`, or `grep` in Bash.")
+            need("## Tests")
+            need("each file in `.claude/rules/` about tests, and each file that the `standards` key of `.claude/project.md` names.")
+            need("The project rules win over this section when they conflict.")
+            need("Do not ask for a test of an edge case that no user, operator, job, or outside service can cause.")
+            need("Do not ask for one test for each public method or field. Ask for a test of each real behavior that has none.")
+            need("When tests copy one another, suggest a merge or a data provider.")
             if (!examples)
                 print file ":" c " Claude step has no bare gh pr diff example"
             if (index(flat, "are available here"))
@@ -164,6 +174,82 @@ if [ -f "$REVIEW" ]; then
         print "        uses: anthropics/claude-code-action@x"
     } { print }' "$REVIEW" > "$TMPROOT/a fourth Claude step.yml"
     check_fixture "a fourth Claude step" "found 4 Claude steps"
+    # Only the third prompt loses one test rule.
+    awk '/Do not ask for a test of an edge case/ && ++n == 3 { next } { print }' \
+        "$REVIEW" > "$TMPROOT/one prompt with no edge-case rule.yml"
+    check_fixture "one prompt with no edge-case rule" "lacks: Do not ask for a test of an edge case"
 fi
+
+# The agent wraps its lines, so the check joins them first.
+AGENT="$REAL_REPO/plugins/flow/agents/pr-test-analyzer.md"
+# agent_problems <file>: prints each test rule that the file lacks.
+agent_problems() {
+    local flat rule
+    flat="$(tr '\n' ' ' < "$1" | tr -s ' ')"
+    # shellcheck disable=SC2016 # the backticks are literal Markdown
+    for rule in \
+        '`flow-project-fact standards` prints' \
+        'the files in `.claude/rules/` that apply to the files you review, including the rules about tests. Project rules win' \
+        'Do not ask for a test of an edge case that no user, operator, job, or outside service can cause.' \
+        'Do not ask for one test for each public method or field. Ask for a test of each real behavior that has none.' \
+        'When tests copy one another, suggest a merge or a data provider'; do
+        case "$flat" in
+            *"$rule"*) ;;
+            *) echo "lacks: $rule" ;;
+        esac
+    done
+}
+label="pr-test-analyzer has the same test rules as the review prompts"
+problems="$(agent_problems "$AGENT")"
+if [ -z "$problems" ]; then
+    pass "$label"
+else
+    fail "$label" "$problems"
+fi
+grep -v 'merge or a data provider' "$AGENT" > "$TMPROOT/agent-no-merge.md"
+label="an agent with no merge rule is seen, so the check can fail"
+case "$(agent_problems "$TMPROOT/agent-no-merge.md")" in
+    *"lacks: When tests copy one another"*) pass "$label" ;;
+    *) fail "$label" ;;
+esac
+
+# input_default <file> <input>: prints the default of a workflow_call input.
+input_default() {
+    awk -v key="      $2:" '
+        $0 == key { on = 1; next }
+        on && /^      [^ ]/ { exit }
+        on && /^        default: / { print $2; exit }
+    ' "$1"
+}
+DOC="$REAL_REPO/docs/ci-workflows.md"
+# default_problems <workflow folder>: prints each default that is not the
+# alias, and each alias that the docs do not show.
+default_problems() {
+    local entry wf input want got
+    for entry in "claude-review.yml review_model sonnet" \
+        "claude-review.yml milestone_model fable" "claude.yml model sonnet"; do
+        read -r wf input want <<< "$entry"
+        got="$(input_default "$1/$wf" "$input")"
+        [ "$got" = "$want" ] || echo "$wf $input default is [$got], want $want"
+        grep -qF "| \`$input\` | string | \`$want\` |" "$DOC" \
+            || echo "docs/ci-workflows.md does not show $want for $input"
+    done
+}
+label="the model defaults are aliases, and the docs show the same values"
+problems="$(default_problems "$WORKFLOW_DIR")"
+if [ -z "$problems" ]; then
+    pass "$label"
+else
+    fail "$label" "$problems"
+fi
+mkdir -p "$TMPROOT/old-default"
+cp "$WORKFLOW_DIR/claude-review.yml" "$WORKFLOW_DIR/claude.yml" "$TMPROOT/old-default/"
+sed 's/default: fable$/default: claude-fable-5-1/' "$WORKFLOW_DIR/claude-review.yml" \
+    > "$TMPROOT/old-default/claude-review.yml"
+label="a full model ID as a default is seen, so the check can fail"
+case "$(default_problems "$TMPROOT/old-default")" in
+    *"milestone_model default is [claude-fable-5-1]"*) pass "$label" ;;
+    *) fail "$label" ;;
+esac
 
 harness_report

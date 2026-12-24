@@ -168,8 +168,8 @@ A Claude Code review on a pull request, and on demand from a comment.
 
 | Job ID | Runs for |
 | --- | --- |
-| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. An unrelated label runs the job, and the job copies the last result (see the label row below). |
-| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. Each other label runs the job, and the job copies the last result (see the label row below). |
+| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. An unrelated label runs the job, and the job copies the last result or does the review (see the label row below). |
+| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. Each other label runs the job, and the job copies the last result or does the review (see the label row below). |
 | `comment-deep-review` | A `@claude deep-review` comment from the repo owner (OWNER), an org member (MEMBER), or a collaborator (COLLABORATOR). |
 
 ### Skipped reviews and limits
@@ -185,7 +185,7 @@ what to do:
 | `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
 | A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
 | A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
-| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. Another label (an unrelated label) runs only the steps before the model review (the stop steps and `Check extra_allowed_tools`) and `Check the last review` (issue #269). That step copies the result of the newest completed, non-skipped run of the job on the head: the check passes only when that run passed. No model review starts. With no such run, the check fails. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
+| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. For another label (an unrelated label), `Check the last review` runs after the stop steps and `Check extra_allowed_tools` (issue #269). That step copies the result of the newest completed run of the job on the head, and ignores skipped and cancelled runs: the check passes only when that run passed, and no model review starts. With no such run, the label run does the full review itself (issue #331). A re-run of a label run also does the full review. A failed lookup fails the check. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
 | A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
 
 An unrelated label must not skip the job. Each label event makes a new check
@@ -196,9 +196,22 @@ each caller job need `checks: read`. A caller that does not grant it fails at
 startup. The bump PR of `flow-devkit-pins` adds it to the caller job when
 the job has a `permissions` block. Otherwise the repo is reported `manual`. A
 Dependabot bump to v1.10.0 or later needs it by hand.
-A failed or cancelled lookup run is a completed run too, so the next
-unrelated label copies its result. To end a copied failure, re-run the last
-run that did a review, or push a new commit.
+A failed lookup run is a completed run too, so the next unrelated label
+copies its result. To end a copied failure, re-run the last run that did a
+review, or push a new commit. For a milestone PR, add the `deep-review`
+label in place of a push.
+
+A label run does the review because the `opened` run and the `labeled` run
+of a new PR share a concurrency group, and the label run can get the group
+first. Then no earlier review exists, and the label run cannot wait for
+one. A label run is green with no earlier review when it did the review. In
+this race, an `opened` run that still waits then reviews the head again, and
+the check shows the newest run.
+
+The Gate can also pass with no model review, when the branch or its base
+branch changed the review workflow. It does so for a PR that changes only
+workflow files, on a label run and on the `opened` run. It also does so for
+the `person-reviewed` label from a user who can write to the repo.
 
 On a Dependabot PR, `pr-to-milestone-review` skips an unrelated label. A
 person can push to a Dependabot PR and get a failed review. A later
@@ -240,11 +253,16 @@ the files that the model read.
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
 | `pr_number` | string | none, not required | The PR to review, for a manual `workflow_dispatch` run. |
-| `review_model` | string | `claude-sonnet-5-5` | Model for `pr-to-milestone-review`. |
+| `review_model` | string | `sonnet` | Model for `pr-to-milestone-review`. |
 | `review_effort` | string | `medium` | Effort for `pr-to-milestone-review`. |
-| `milestone_model` | string | `claude-fable-5-1` | Model for `milestone-review` and `comment-deep-review`. |
+| `milestone_model` | string | `fable` | Model for `milestone-review` and `comment-deep-review`. |
 | `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools` in each job. Each job fails at its "Check extra_allowed_tools" step when the list has a rule that reads PR comments, a git rule, or a bare `Read`, `Grep`, or `Glob`. The rejected forms are in "Comment trust". |
 | `extra_instructions` | string | `""` | Text added to each prompt, under the heading "Project instructions". |
+
+The model defaults are aliases. An alias resolves inside the Claude Code
+version that the pinned `claude-code-action` installs. So a new model arrives
+with an action pin bump. This applies to `claude.yml` too. To keep a fixed
+model, set a full model ID in the input.
 
 ### Secret
 
@@ -715,19 +733,26 @@ The path limit is the main control. The second layer is the render filter
 (`RENDER_FILTER`, function `redact`). Before the Post review step posts the
 text, the filter replaces token-like strings in the summary and finding
 fields with `[redacted]`. These strings are `gh[pousr]_...`,
-`github_pat_...`, `sk-ant-...`, and a bare prefix.
+`github_pat_...`, `sk-ant-...`, a bare prefix, and a JWT (three base64url
+parts, the first of which starts with `eyJ`, with 10 or more characters in
+each part after that start).
 
-The filter has these limits:
+The filter has these limits. They are accepted risks:
 
 - It does not cover inline comments. The model posts them with
   `mcp__github_inline_comment__create_inline_comment`, so no workflow step
   sees the text.
 - It finds only plain-text tokens. A token that a space, a line break, or
   another character outside the token class splits loses only its prefix.
-  A Markdown escape, an HTML entity, or a zero-width character
-  in a token stops the match.
+  A JWT has no prefix rule, so a split JWT can pass the filter.
+  A Markdown escape, an HTML entity, a zero-width character, or a backtick
+  can split a token prefix, and the token then passes the filter.
 - The bare-prefix rule can also replace ordinary text, for example the
   `ghs_` in `highs_`.
+
+One more accepted risk (issue #74): a permission denial on `pr-context` does
+not fail the job. The Gate only prints a `Refused:` warning with the tool
+name, and no path.
 
 The checkout also holds `.git/config`. With no `allowed_bots` input, the
 action writes its GitHub token into the `origin` URL in that file, in tag mode
@@ -741,6 +766,10 @@ and in agent mode. `Read(./**)` then reaches the token. There are two layers
   `Read(./.git/**)`. `tests/workflows/test-review-comment-trust.sh` fails when
   a review job has no `settings:` input or a different value. The rule does not
   stop a read-only command with a glob, such as `cat .g?t/HEAD`.
+
+The same `settings:` input of each review job also denies `Read(//proc/**)`.
+The rule is for the environment of the runner processes. No sandbox run
+shows it in action.
 
 Do not remove `allowed_bots`, also when no bot needs a review. The checkout of
 each review job has `persist-credentials: false`, so it leaves no token in a git
@@ -785,7 +814,9 @@ So each review prompt has the same `## Tools` block:
 "File reach of the review").
 
 The milestone and deep-review prompts also read `merged-prs.txt`. Their
-"Read the merged ... list" section gives its full workspace path.
+"Read the merged ... list" section gives its full workspace path. If
+`gh pr list` fails in the step that writes this file, the `milestone-review`
+or `comment-deep-review` job fails.
 
 The `Gate` step prints a `Refused:` warning for each tool call that the
 allowlist refused. The warning has the tool name and the first 3 words of
@@ -900,7 +931,7 @@ or a collaborator.
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
-| `model` | string | `claude-sonnet-5-5` | Model for the `claude` job. |
+| `model` | string | `sonnet` | Model for the `claude` job. |
 | `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools`. The job fails at its "Check extra_allowed_tools" step, before Claude starts, when the list has a rule that the review jobs refuse (see "Comment trust" in the `claude-review.yml` section). Such a rule is, for example, a `gh` rule, a git rule, or a bare `Read`, `Grep`, or `Glob`. |
 
 `claude.yml` has no `extra_instructions` input. In `claude-code-action`
