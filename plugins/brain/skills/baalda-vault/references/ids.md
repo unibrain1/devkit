@@ -21,6 +21,7 @@ The IDs give no access without the vault owner's Baalda sign-in.
 | `Inbox/Open questions.md` | `799e0a64-741d-4576-b67b-ebc60c546737` |
 | `Vault lock.md` | `fb02b035-3c1d-4510-a128-20a809db4d4d` |
 | `Daily/AGENTS.md` | `402107b7-c9cd-48cc-ab63-18ef267d4568` |
+| `Archive/Resume prompts/AGENTS.md` | `963f3dfe-1956-492e-8501-c9113be49b2c` |
 
 ## Hubs
 
