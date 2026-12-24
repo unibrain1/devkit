@@ -193,7 +193,7 @@ if bad_steps "$TMPROOT/no-perm.yml" | grep -q 'no --permission-mode'; then
 else
     fail "a step with no --permission-mode fails the check"
 fi
-sed 's/--permission-mode acceptEdits/--permission-mode auto/' \
+sed 's/--permission-mode default/--permission-mode auto/' \
     "$WORKFLOW_DIR/claude.yml" > "$TMPROOT/auto.yml"
 if bad_steps "$TMPROOT/auto.yml" | grep -q 'no --permission-mode'; then
     pass "--permission-mode auto fails the check"

@@ -5,7 +5,8 @@
 # reach. A gh command can print the environment (--jq) or post a file (-F),
 # so the test also holds the exact tool list. allowed_bots keeps the token out
 # of .git/config, and the header step does the same for the checkout token. See
-# docs/ci-workflows.md, "File reach of `@claude`".
+# docs/ci-workflows.md, "File reach of `@claude`". The test also holds the
+# comment filter of the action step (issue #333).
 #
 # The test checks the workflow text, and it runs the script of the header step
 # on a scratch repo. It cannot check what Claude Code or the action does.
@@ -29,13 +30,17 @@ CLAUDE="$WORKFLOW_DIR/claude.yml"
 WANT_SETTINGS='settings: | { "permissions": { "blockReadsOutsideWorkingDirectories": true, "deny": ["Read(./.git/**)", "Bash(gh pr view:*)", "Bash(gh issue view:*)"] } }'
 # With this input, the action writes no token to .git/config.
 WANT_BOTS='allowed_bots: "github-actions[bot]"'
+# The comment filter. The first part is the author whose role the job if:
+# checks. claude[bot] keeps the list from being empty (issue #333).
+# shellcheck disable=SC2016 # the expression is literal workflow text
+WANT_ACTORS='include_comments_by_actor: "${{ github.event.comment.user.login || github.event.review.user.login || github.event.issue.user.login }},claude[bot]"'
 # The only --add-dir lines. Each more folder is more reach.
 # shellcheck disable=SC2016 # the expression is literal workflow text
 WANT_LOGDIR='--add-dir ${{ runner.temp }}/github-ci-logs'
 WANT_IMGDIR='--add-dir /tmp/github-images'
 # The only other claude_args lines. Another flag can add tools or turn the
 # permission checks off.
-WANT_MODE='--permission-mode acceptEdits'
+WANT_MODE='--permission-mode default'
 # The action also denies its git-push.sh wrapper for this rule.
 WANT_DENY='--disallowedTools "Bash(git push:*)"'
 # shellcheck disable=SC2016 # the expression is literal workflow text
@@ -118,7 +123,8 @@ check_file() {
     awk -v wantdeny="$WANT_DENY" -v file="$1" -v wantset="$WANT_SETTINGS" -v logdir="$WANT_LOGDIR" \
         -v imgdir="$WANT_IMGDIR" -v wantmkdir="$WANT_MKDIR" \
         -v wantmode="$WANT_MODE" -v wantmodel="$WANT_MODEL" \
-        -v wanttools="$WANT_TOOLS" -v wantbots="$WANT_BOTS" '
+        -v wanttools="$WANT_TOOLS" -v wantbots="$WANT_BOTS" \
+        -v wantactors="$WANT_ACTORS" '
         function bad(what) { print file " " what }
         function close_step() {
             if (isclaude) { claudeif = stepif; madeif = mkif; made = hasmk }
@@ -138,9 +144,10 @@ check_file() {
         input == "extra_allowed_tools:" && /^        default:/ { extradef = line }
         isclaude && /^          [^ #]/ {
             block = line; sub(/:.*/, "", block)
-            if (block !~ /^(claude_code_oauth_token|additional_permissions|allowed_bots|settings|claude_args)$/) badkey = badkey " " block
+            if (block !~ /^(claude_code_oauth_token|additional_permissions|allowed_bots|include_comments_by_actor|settings|claude_args)$/) badkey = badkey " " block
             if (block == "settings") settings = settings line
             if (block == "allowed_bots") bots = bots line
+            if (block == "include_comments_by_actor") actors = actors line
             if (block == "claude_args") argskey = argskey line
             next
         }
@@ -171,6 +178,7 @@ check_file() {
             if (actenv) bad("the action step has an env:")
             if (badkey != "") bad("the action step has an unknown input:" badkey)
             if (bots != wantbots) bad("allowed_bots is not the expected value: " (bots == "" ? "(none)" : bots))
+            if (actors != wantactors) bad("include_comments_by_actor is not the expected value: " (actors == "" ? "(none)" : actors))
             if (extradef != "default: \"\"") bad("extra_allowed_tools does not have an empty default")
             if (settings != wantset) bad("settings is not the expected value: " (settings == "" ? "(none)" : settings))
             if (nlog != 1 || nimg != 1 || other_dir) bad("--add-dir lines are not exactly the 2 folders")
@@ -251,21 +259,21 @@ for tool in Read Grep Glob 'Read(./**)'; do
         '{ sub(/Bash\(gh pr diff:\*\)/, "&,'"${tool//\*/\\*}"'") } { print }'
 done
 mutant "--settings in claude_args fails" "claude_args has an unknown line" \
-    '{ sub(/--permission-mode acceptEdits$/, "& --settings x.json") } { print }'
+    '{ sub(/--permission-mode default$/, "& --settings x.json") } { print }'
 mutant "--dangerously-skip-permissions fails" "claude_args has an unknown line" \
-    '{ sub(/--permission-mode acceptEdits$/, "& --dangerously-skip-permissions") } { print }'
+    '{ sub(/--permission-mode default$/, "& --dangerously-skip-permissions") } { print }'
 for rule in 'Bash(gh pr view:*)' 'Bash(gh issue view:*)' 'Bash(gh pr comment:*)' \
     'Bash(gh issue comment:*)' 'Bash(cat:*)' 'Bash'; do
     mutant "a $rule entry fails" "--allowedTools is not the expected list" \
         '{ sub(/Bash\(gh pr diff:\*\)/, "&,'"$rule"'") } { print }'
 done
-for mode in bypassPermissions auto; do
+for mode in acceptEdits bypassPermissions auto; do
     mutant "--permission-mode $mode fails" "--permission-mode or --model" \
-        '{ sub(/--permission-mode acceptEdits$/, "--permission-mode '"$mode"'") } { print }'
+        '{ sub(/--permission-mode default$/, "--permission-mode '"$mode"'") } { print }'
 done
 for flag in '--allowed-tools=Bash' '--mcp-config x.json'; do
     mutant "a $flag line fails" "claude_args has an unknown line" \
-        '/--permission-mode acceptEdits$/ { print "            '"$flag"'" } { print }'
+        '/--permission-mode default$/ { print "            '"$flag"'" } { print }'
 done
 mutant "another input of the action fails" "an unknown input: github_token" \
     '{ print } /^          additional_permissions:/ { getline; print; print "          github_token: x" }'
@@ -276,6 +284,8 @@ for bots in '"*"' '"github-actions[bot],renovate[bot]"' '""'; do
     mutant "allowed_bots $bots fails" "allowed_bots is not the expected value" \
         '/^          allowed_bots:/ { $0 = "          allowed_bots: '"${bots//\"/\\\"}"'" } { print }'
 done
+mutant "no include_comments_by_actor fails" "include_comments_by_actor is not the expected value: (none)" \
+    '!/^          include_comments_by_actor:/'
 mutant "a default for extra_allowed_tools fails" "does not have an empty default" \
     '/^      extra_allowed_tools:/ { hit = 1 } hit && /default:/ { sub(/""/, "\"Bash\""); hit = 0 } { print }'
 mutant "no settings: input fails" "settings is not the expected value: (none)" \
