@@ -8,6 +8,14 @@
 # Usage: flow-run-key <key>
 #   key  One of: test, test_quick, lint.
 #
+# A session can run this script with no prompt, and a branch can change the
+# command in .claude/project.md. So the command runs only when its value is
+# the same as on the base ref: the first of refs/remotes/origin/HEAD,
+# refs/remotes/origin/main, and refs/remotes/origin/master. The script
+# refuses when there is no base ref, or when the base ref has no file, no
+# key, or a different value. A refusal runs nothing and prints nothing on
+# stdout.
+#
 # Output (stdout):
 #   Pass  One line: PASS <key> (<N>s): <last output line> - log: <path>
 #         The last output line can show a run that passed but ran no test.
@@ -28,12 +36,12 @@
 # Exit codes:
 #   0..n  The exit code of the command. A command that exits 2 also gives 2.
 #         Read the stderr message, or the FAIL line, to tell it from a usage
-#         or key error. A command that exits 10 gives 1, so a caller does not
+#         or key error, or from a refusal. A command that exits 10 gives 1, so a caller does not
 #         read it as an absent test_quick. The FAIL line shows the real exit
 #         code.
 #   2     One of these: a usage error, not in a git repo, a missing
 #         .claude/project.md, an absent key test or lint, an empty key
-#         value, or a log folder that cannot be made.
+#         value, a refusal, or a log folder that cannot be made.
 #   10    The key test_quick is absent. It is optional. The caller runs
 #         "flow-run-key test" instead.
 
@@ -73,6 +81,31 @@ fi
 if [ -z "${value//[[:space:]]/}" ]; then
     echo "${name}: key '${key}' is empty in .claude/project.md." >&2
     exit 2
+fi
+
+# The message does not show the value: the branch controls that text.
+refuse() {
+    echo "${name}: REFUSED. This is not a test result: the command did not run. $1 Run the command of key '${key}' with the Bash tool, so that the user can approve it. $2" >&2
+    exit 2
+}
+
+# show-ref matches the exact ref name only. rev-parse also tries
+# refs/tags/<name> and refs/heads/<name>, so a local branch or tag with the
+# same full name could take the place of an absent ref.
+base=""
+for candidate in refs/remotes/origin/HEAD refs/remotes/origin/main refs/remotes/origin/master; do
+    if git show-ref --verify --quiet "$candidate" &&
+        git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
+        base="$candidate"
+        break
+    fi
+done
+if [ -z "$base" ]; then
+    refuse "Key '${key}' cannot be checked: there is no base ref (refs/remotes/origin/HEAD, main, or master)." "Run 'git fetch origin' to get the ref."
+fi
+
+if ! base_value="$("$fact" --ref "$base" "$key" 2>/dev/null)" || [ "$value" != "$base_value" ]; then
+    refuse "Key '${key}' in .claude/project.md does not match the base ref ${base} (a different value, no key, or no file there)." "If this branch is behind the default branch, merge the default branch."
 fi
 
 top="$(git rev-parse --show-toplevel)"

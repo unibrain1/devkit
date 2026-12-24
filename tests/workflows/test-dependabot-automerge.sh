@@ -12,6 +12,10 @@
 #   - merge: the run: block of the wait step, run with a stub gh. It merges
 #     only when each required check passes. It reads required_checks from the
 #     base branch, then the branch protection, and merges nothing with no name.
+#   - gh errors: a failed gh call fails the job with the gh message. HTTP 404
+#     for project.md and "no checks reported" are not failures (issue #310)
+#   - default doc: the exclude row of the docs equals the workflow default,
+#     and the docs name the two actions that are not in it
 #   - docs: docs/ci-workflows.md has a section for the workflow
 #
 # Break-it controls: each check also runs against a broken scratch copy of
@@ -130,6 +134,7 @@ check_decide() {
 devkit 201, actions group|true|github_actions|version-update:semver-minor|actions/checkout, actions/setup-node|
 GitHubDashboard 154, setup-uv|true|github_actions|version-update:semver-patch|astral-sh/setup-uv|
 actions major merges|true|github_actions|version-update:semver-major|actions/checkout|
+upload-artifact merges|true|github_actions|version-update:semver-minor|actions/upload-artifact|
 devkit pin stays manual|false|github_actions|version-update:semver-minor|unibrain1/devkit|
 devkit pin inside a group|false|github_actions|version-update:semver-patch|actions/checkout, unibrain1/devkit|
 GitHubDashboard 156, uv minor|true|uv|version-update:semver-minor|httpx2|
@@ -152,13 +157,21 @@ cat > "$TMPROOT/extra" <<'EXTRA'
 all="$*"
 case "$all" in
     "api repos/"*"/contents/.claude/project.md?ref="*)
-        [ -f "$T/pm.md" ] || exit 1
+        [ -z "${WARN:-}" ] || echo "warning: a new gh release is available" >&2
+        [ -z "${FAIL_API:-}" ] || { echo "$FAIL_API" >&2; exit 1; }
+        if [ ! -f "$T/pm.md" ]; then
+            printf '{"message":"Not Found","status":"404"}'
+            echo "gh: Not Found (HTTP 404)" >&2
+            exit 1
+        fi
         base64 < "$T/pm.md" | fold -w 40
         exit 0 ;;
     "pr checks"*"--required"*)
         # $T/req holds the JSON of gh. Run the --jq text of the call on it,
         # as gh does, so that a wrong join shows.
-        [ -f "$T/req" ] || exit 1
+        [ -z "${WARN:-}" ] || echo "warning: a new gh release is available" >&2
+        [ -z "${FAIL_REQ:-}" ] || { echo "$FAIL_REQ" >&2; exit 1; }
+        [ -f "$T/req" ] || { echo "no required checks reported on the 'dependabot/x' branch" >&2; exit 1; }
         filter=""
         while [ "$#" -gt 0 ]; do
             [ "$1" = "--jq" ] && { filter="$2"; break; }
@@ -168,14 +181,22 @@ case "$all" in
         jq -r "$filter" < "$T/req" || { echo "stub: jq failed on: $filter" >&2; exit 1; }
         exit 0 ;;
     "pr checks"*"--json name,bucket"*)
-        [ -n "${FAIL_JSON:-}" ] && { echo "gh: simulated failure" >&2; exit 1; }
         n=0; [ -f "$T/counter" ] && n="$(cat "$T/counter")"
         n=$((n + 1)); echo "$n" > "$T/counter"
         # A script with no time limit would poll for ever. Stop it.
         [ "$n" -le 60 ] || { kill -9 "$(cat "$T/pid")"; exit 1; }
+        [ -z "${WARN:-}" ] || echo "warning: a new gh release is available" >&2
+        [ -z "${FAIL_JSON:-}" ] || { echo "$FAIL_JSON" >&2; exit 1; }
         f="$T/checks-$n.json"
         [ -f "$f" ] || f="$(ls "$T"/checks-*.json | sort | tail -1)"
+        # The content NONE is the answer of gh for a PR with no check yet.
+        if [ "$(cat "$f")" = NONE ]; then
+            echo "no checks reported on the 'dependabot/x' branch" >&2
+            exit 1
+        fi
         cat "$f"
+        # $T/rc-<n> holds the exit status of poll <n>. Some gh versions give 8 for pending.
+        [ ! -f "$T/rc-$n" ] || exit "$(cat "$T/rc-$n")"
         exit 0 ;;
     "pr merge"*) exit 0 ;;
 esac
@@ -189,12 +210,13 @@ MERGE_RC=0
 merge_case() {
     local script="$TMPROOT/wait.sh" pm="$1" req="$2" i=0 f
     shift 2
-    rm -f "$TMPROOT/gh.log" "$TMPROOT"/checks-*.json "$TMPROOT/counter" "$TMPROOT/pm.md" "$TMPROOT/req"
+    rm -f "$TMPROOT/gh.log" "$TMPROOT"/checks-*.json "$TMPROOT/counter" "$TMPROOT/pm.md" "$TMPROOT/req" "$TMPROOT"/rc-*
+    [ -z "${FIRST_RC:-}" ] || echo "$FIRST_RC" > "$TMPROOT/rc-1"
     for f in "$@"; do i=$((i + 1)); printf '%s' "$f" > "$TMPROOT/checks-$i.json"; done
     if [ "$pm" != "-" ]; then printf '%s\n' "$pm" > "$TMPROOT/pm.md"; fi
     if [ "$req" != "-" ]; then printf '%s' "$req" > "$TMPROOT/req"; fi
-    PATH="$TMPROOT/bin:$PATH" T="$TMPROOT" FAIL_JSON="${FAIL_JSON:-}" STUB_EXTRA="$TMPROOT/extra" STUB_LOG="$TMPROOT/gh.log" \
-        GH_TOKEN=x REPO=o/r PR=7 HEAD_SHA=abc123 BASE_REF=milestone/v1 TIMEOUT_MINUTES="${TIMEOUT_MINUTES:-5}" POLL_SECONDS=0 \
+    PATH="$TMPROOT/bin:$PATH" T="$TMPROOT" FAIL_JSON="${FAIL_JSON:-}" FAIL_API="${FAIL_API:-}" FAIL_REQ="${FAIL_REQ:-}" WARN="${WARN:-}" STUB_EXTRA="$TMPROOT/extra" STUB_LOG="$TMPROOT/gh.log" \
+        GH_TOKEN=x REPO=o/r PR=7 HEAD_SHA=abc123 BASE_REF="${BASE_REF:-milestone/v1}" TIMEOUT_MINUTES="${TIMEOUT_MINUTES:-5}" POLL_SECONDS=0 \
         bash -e "$script" > "$TMPROOT/wait.log" 2>&1 < /dev/null &
     echo $! > "$TMPROOT/pid"
     wait "$(cat "$TMPROOT/pid")"
@@ -256,9 +278,13 @@ check_merge() {
     # A required check that never appears is not a pass.
     TIMEOUT_MINUTES=0 merge_case "$PM_LINE" - '[{"name":"lint","bucket":"pass"}]' || return 1
     time_limit_hit || { echo "a required check that never appears: wanted exit 1 and no merge, got exit $MERGE_RC"; return 1; }
-    # A failing gh pr checks is not a pass: the job waits, then fails.
-    FAIL_JSON=1 TIMEOUT_MINUTES=0 merge_case "$PM_LINE" - "$PASS_ALL" || return 1
+    # A failing gh pr checks is not a pass and not a time limit: the job
+    # fails at the first call. check_gh_errors has the other error cases.
+    FAIL_JSON="gh: simulated failure" TIMEOUT_MINUTES=0 merge_case "$PM_LINE" - "$PASS_ALL" || return 1
     time_limit_hit || { echo "gh pr checks fails: wanted exit 1 and no merge, got exit $MERGE_RC"; return 1; }
+    { [ "$(cat "$TMPROOT/counter")" -eq 1 ] && grep -q '^::error::gh pr checks failed (exit 1): gh: simulated failure' "$TMPROOT/wait.log" \
+        && ! grep -q 'did not finish' "$TMPROOT/wait.log"; } \
+        || { echo "gh pr checks fails: not an immediate failure with the gh message: $(cat "$TMPROOT/wait.log")"; return 1; }
     # No project.md: use the names of the branch protection.
     merge_case - '[{"name":"lint"},{"name":"secrets-scan / trufflehog"}]' "$PASS_ALL" || return 1
     merged_ok || { echo "branch protection names: no merge"; return 1; }
@@ -280,6 +306,85 @@ check_merge() {
     not_merged || { echo "no names: merged or exit $MERGE_RC"; return 1; }
     merge_case '- test: `x`' - "$PASS_ALL" || return 1
     not_merged || { echo "no key and no protection: merged or exit $MERGE_RC"; return 1; }
+    return 0
+}
+
+NO_NAMES='^::notice::Manual merge: this repo has no required check name'
+
+# log_has <pattern>: a line of the job log matches.
+log_has() { grep -q -- "$1" "$TMPROOT/wait.log"; }
+
+# check_gh_errors <yml>
+check_gh_errors() {
+    local msg ref
+    step_run "$1" "$WAIT" > "$TMPROOT/wait.sh"
+    [ -s "$TMPROOT/wait.sh" ] || { echo "no wait step"; return 1; }
+
+    # A warning on stderr of a successful call does not break the merge.
+    WARN=1 merge_case "$PM_LINE" - "$PASS_ALL" || return 1
+    merged_ok || { echo "warning on stderr, project.md names: no merge (exit $MERGE_RC): $(cat "$TMPROOT/wait.log")"; return 1; }
+    WARN=1 merge_case - '[{"name":"lint"}]' "$PASS_ALL" || return 1
+    merged_ok || { echo "warning on stderr, protection names: no merge (exit $MERGE_RC): $(cat "$TMPROOT/wait.log")"; return 1; }
+
+    # gh api for project.md: only HTTP 404 permits the branch protection. A
+    # ref name with 404 in it is in the message of another error.
+    while IFS='|' read -r ref msg; do
+        BASE_REF="$ref" FAIL_API="$msg" merge_case - '[{"name":"lint"}]' "$PASS_ALL" || return 1
+        time_limit_hit || { echo "api error '$msg': wanted exit 1 and no merge, got exit $MERGE_RC"; return 1; }
+        grep -qF "::error::gh api failed to read .claude/project.md on the base branch: $msg" "$TMPROOT/wait.log" \
+            || { echo "api error '$msg': no ::error:: line with the gh message: $(cat "$TMPROOT/wait.log")"; return 1; }
+        ! log_has '^::notice::' || { echo "api error '$msg': a notice"; return 1; }
+        ! grep -q '^pr checks' "$TMPROOT/gh.log" || { echo "api error '$msg': the job went on to gh pr checks"; return 1; }
+    done <<'API'
+milestone/v1|gh: Bad credentials (HTTP 401)
+milestone/v1|gh: Resource not accessible by integration (HTTP 403)
+milestone/v1|gh: Server Error (HTTP 502)
+milestone/v404|gh: HTTP 502: Server Error (https://api.github.com/repos/o/r/contents/.claude/project.md?ref=milestone/v404)
+API
+
+    # --required: another error fails the job, before the first poll.
+    FAIL_REQ="gh: Server Error (HTTP 502)" merge_case - - "$PASS_ALL" || return 1
+    time_limit_hit || { echo "--required error: wanted exit 1 and no merge, got exit $MERGE_RC"; return 1; }
+    log_has '^::error::gh pr checks failed (exit 1): gh: Server Error (HTTP 502)' \
+        || { echo "--required error: no ::error:: line with the gh message: $(cat "$TMPROOT/wait.log")"; return 1; }
+    { [ ! -f "$TMPROOT/counter" ] && ! log_has "$NO_NAMES"; } \
+        || { echo "--required error: reported as no required check name"; return 1; }
+
+    # --required: both messages for an empty list give the notice and exit 0.
+    for msg in "no required checks reported on the 'dependabot/x' branch" "no checks reported on the 'dependabot/x' branch"; do
+        FAIL_REQ="$msg" merge_case - - "$PASS_ALL" || return 1
+        { not_merged && log_has "$NO_NAMES"; } \
+            || { echo "--required '$msg': wanted the notice and exit 0, got exit $MERGE_RC: $(cat "$TMPROOT/wait.log")"; return 1; }
+    done
+
+    # Poll call: "no checks reported" is an empty list, so the job waits.
+    merge_case "$PM_LINE" - NONE "$PASS_ALL" || return 1
+    { merged_ok && [ "$(cat "$TMPROOT/counter")" -eq 2 ]; } \
+        || { echo "poll with no checks yet: no wait and merge (exit $MERGE_RC): $(cat "$TMPROOT/wait.log")"; return 1; }
+    # Poll call: exit 8 is pending checks, not an error.
+    FIRST_RC=8 merge_case "$PM_LINE" - \
+        '[{"name":"lint","bucket":"pending"},{"name":"secrets-scan / trufflehog","bucket":"pass"}]' "$PASS_ALL" || return 1
+    { merged_ok && [ "$(cat "$TMPROOT/counter")" -eq 2 ]; } \
+        || { echo "poll exit 8: no wait and merge (exit $MERGE_RC): $(cat "$TMPROOT/wait.log")"; return 1; }
+    # Another exit status fails at once, also with output on stdout.
+    FIRST_RC=4 merge_case "$PM_LINE" - "$PASS_ALL" || return 1
+    { time_limit_hit && log_has '^::error::gh pr checks failed (exit 4)'; } \
+        || { echo "poll exit 4: wanted an immediate failure, got exit $MERGE_RC"; return 1; }
+
+    return 0
+}
+
+# check_default_doc <markdown>
+check_default_doc() {
+    local section want cell
+    section="$(awk '/^## `dependabot-automerge.yml`/ { on = 1; next } on && /^## / { exit } on' "$1")"
+    want="$(facts "$WORKFLOW" | jq -r '.inputs.exclude.default')"
+    [ -n "$want" ] || { echo "the workflow has no exclude default"; return 1; }
+    cell="$(printf '%s\n' "$section" | awk -F'|' '$2 ~ /^ *`exclude` *$/ && $3 ~ /^ *string *$/ { gsub(/^ *`|` *$/, "", $4); print $4 }')"
+    [ "$cell" = "$want" ] || { echo "the Default cell of exclude is '$cell', the workflow default is '$want'"; return 1; }
+    printf '%s' "$section" | tr -s '[:space:]' ' ' \
+        | grep -qF '`actions/checkout` and `actions/upload-artifact` are not in the default `exclude` list' \
+        || { echo "the section does not name the two actions as not added"; return 1; }
     return 0
 }
 
@@ -327,6 +432,8 @@ run_real() {
 run_real "structure: permissions, actor guard, SHA pins, no expression in run:" check_structure "$WORKFLOW"
 run_real "decide: real Dependabot PR cases, exclude list, update types" check_decide "$WORKFLOW"
 run_real "merge: waits for each required check, then squash-merges the head SHA" check_merge "$WORKFLOW"
+run_real "gh errors: a failed gh call fails the job with the gh message" check_gh_errors "$WORKFLOW"
+run_real "doc: the exclude default and the two actions that are not in it" check_default_doc "$CI_DOC"
 run_real "caller: devkit's own caller keeps the four exclude patterns" check_devkit_caller "$DEVKIT_CALLER"
 run_real "doc: ci-workflows.md has the dependabot-automerge.yml section" check_doc "$CI_DOC"
 
@@ -421,6 +528,33 @@ mutate_sed "no time limit" check_merge "time limit" \
 mutate_sed "comma join of protection names" check_merge "branch protection names: no merge" \
     -e 's/join("\\n")/join(",")/'
 
+# gh error controls. sub_control <label> <reason> <from> <to> [count]: replace
+# the literal <from>, which must occur <count> times (default 1).
+sub_control() {
+    FROM="$3" TO="$4" COUNT="${5:-1}" mutate_ruby "$1" check_gh_errors "$2" '
+      t = File.read(ARGV[0])
+      from = ENV["FROM"]
+      abort "pattern count is #{t.scan(from).size}" unless t.scan(from).size == ENV["COUNT"].to_i
+      File.write(ARGV[1], t.gsub(from) { ENV["TO"] })
+    '
+}
+sub_control "api errors fall back" "api error 'gh: Bad credentials" \
+    "elif ! grep -q 'HTTP 404' \"\$gh_err\"; then" 'elif false; then'
+sub_control "any 404 text falls back" "ref=milestone/v404" "grep -q 'HTTP 404'" "grep -q '404'"
+sub_control "--required errors ignored" "--required error" \
+    $'2>"$gh_err")" || rc=$?\n            fail_on_gh_checks_error "$rc"\n          fi' \
+    $'2>"$gh_err")" || rc=$?\n          fi'
+sub_control "poll errors ignored" "poll exit 4" \
+    $'fail_on_gh_checks_error "$rc"\n            [ -n "$json" ]' '[ -n "$json" ]'
+sub_control "exit 8 is an error" "poll exit 8" '0 | 8) return 0' '0) return 0'
+sub_control "empty list is an error" "no required checks reported" \
+    'return 0
+            echo "::error::gh pr checks failed' 'false
+            echo "::error::gh pr checks failed'
+sub_control "only the required message" "no checks reported on the" '(required )?' 'required '
+sub_control "stderr in the poll output" "warning on stderr, project.md names" \
+    $'--json name,bucket 2>"$gh_err")"' '--json name,bucket 2>&1)"'
+
 # Devkit caller control: the caller sets a short exclude list of its own.
 { cat "$DEVKIT_CALLER"; printf '    with:\n      exclude: "unibrain1/devkit*"\n'; } > "$BROKEN"
 control "short exclude in the caller" check_devkit_caller "$BROKEN" "does not hold anthropics/claude-code-action"
@@ -434,5 +568,20 @@ if cmp -s "$BROKEN_DOC" "$CI_DOC"; then
 else
     control "rename the doc section" check_doc "$BROKEN_DOC" "no section for dependabot-automerge.yml"
 fi
+
+# doc_control <label> <reason> <sed-expression>
+doc_control() {
+    rm -f "$BROKEN_DOC"
+    sed "$3" "$CI_DOC" > "$BROKEN_DOC"
+    if cmp -s "$BROKEN_DOC" "$CI_DOC"; then
+        fail "control $1: the edit changed nothing"
+    else
+        control "$1" check_default_doc "$BROKEN_DOC" "$2"
+    fi
+}
+doc_control "shorter default in the docs" "the Default cell of exclude" \
+    '/^| `exclude` | string |/s| docker/\*`|`|'
+doc_control "no record of the two actions" "does not name the two actions" \
+    's/are not in the default$/are in the default/'
 
 harness_report

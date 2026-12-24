@@ -37,10 +37,20 @@ The template has no `flow-*` wildcard. A wildcard would also allow each
 write script with no prompt.
 
 The template allows `flow-run-key`. It runs the command of the `test`,
-`test_quick`, or `lint` key from the checked-in `.claude/project.md`. It
-asks for no approval. This has the same trust as a project's own
-`Bash(<test command>)` entry. It is allowed so that a command gets a short
-summary and a log file, not the full output of the test run.
+`test_quick`, or `lint` key from `.claude/project.md` with no prompt. It is
+allowed so that a command gets a short summary and a log file, not the full
+output of the test run.
+
+The script limits this trust. It refuses with exit 2 when the key differs
+from the default branch (`origin/HEAD`, else `origin/main`, else
+`origin/master`), or when there is no such ref, file, or key there. Then run
+the command directly with the Bash tool, so that the user can approve it. In
+auto mode, the automated check reviews that call first, and a prompt may
+not show.
+
+The check guards the key value only, not the files that the command calls. A
+session can also move the local remote-tracking refs. For all the limits, see
+[project-md.md](project-md.md#refusal-of-a-changed-command).
 
 The template allows `flow-machine-check`. It only reads, and it takes no
 argument.
