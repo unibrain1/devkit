@@ -67,7 +67,7 @@ Each command has one procedure file in this skill. Read the file, then follow it
 
 Tidy holds the vault lock while it writes, so that only one session tidies at a time. Pickup holds it for its one write. Wrap only reads the lock. The steps are in `references/lock.md`. All three commands write note headers by `references/header.md`.
 
-The docIds of the fixed notes and the hubs are in `references/ids.md`. Wrap finds notes there and does not read the `AGENTS.md` files in steps 0 to 7.
+The docIds of the fixed notes are in `references/ids.md`. The docIds of the hubs and of other notes are in the vault note `Note IDs.md`. Wrap finds notes there and does not read the `AGENTS.md` files in steps 0 to 7.
 
 ## Work in progress
 
