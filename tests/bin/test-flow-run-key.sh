@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Tests for plugins/flow/bin/flow-run-key: the summary on a pass, the failure
-# lines on a fail, the exit codes, and the log file.
+# lines on a fail, the exit codes, the log file, and the refusal of a command
+# that differs from the base ref.
 #
 # HERMETIC: each case runs in a throwaway git repo (mktemp -d) with its own
 # .claude/project.md. TMPDIR points into the temporary folder, so the logs
@@ -18,6 +19,8 @@ set -u
 . "$(dirname "$0")/../lib/harness.sh"
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+# The settings of the user must not change what a test commit does.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$REAL_REPO/plugins/flow/bin/flow-run-key"
@@ -63,6 +66,22 @@ is_err() { [ "$CODE" -eq "$1" ] && has "$ERR" "$2"; }
 # log_of: the log path from the first line of OUT.
 log_of() { printf '%s' "$OUT" | head -n 1 | sed -E 's/.* - log: //'; }
 
+# commit_tree: commit the working tree of $REPO.
+commit_tree() {
+    git -C "$REPO" add -A -f . &&
+        git -C "$REPO" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false \
+            -c core.hooksPath=/dev/null commit -q --allow-empty -m t
+}
+
+# set_base <line>...: write project.md, commit it, and point origin/main at
+# that commit, so that the script permits these commands.
+set_base() {
+    if ! { project_md_write "$REPO" "$@" && commit_tree &&
+        git -C "$REPO" update-ref refs/remotes/origin/main HEAD; }; then
+        fail "setup: set_base" "$*"
+    fi
+}
+
 # --- Arguments and absent keys ---------------------------------------------
 
 project_md_write "$REPO" 'plans: `docs/plans`'
@@ -99,7 +118,7 @@ check "not in a git repo: exit 2" "$((CODE == 2 ? 0 : 1))"
 
 # --- A pass ----------------------------------------------------------------
 
-project_md_write "$REPO" \
+set_base \
     'test: `echo one; echo "Tests: 12 passed"`' \
     'test_quick: `true`' \
     'lint: `echo a && echo "b c"`'
@@ -141,40 +160,40 @@ fi
 # --- Exit codes pass through -----------------------------------------------
 
 for want in 1 2 3 127 137; do
-    project_md_write "$REPO" "test: \`echo FAIL: x; exit $want\`"
+    set_base "test: \`echo FAIL: x; exit $want\`"
     run_key test
     check "exit code $want passes through" "$((CODE == want ? 0 : 1))"
     check "exit code $want: the line is FAIL with the real code" "$([[ "$OUT" == "FAIL test (exit $want,"* ]] && echo 0 || echo 1)"
 done
 
 # A command that exits 10 must not look like an absent test_quick.
-project_md_write "$REPO" 'test_quick: `exit 10`'
+set_base 'test_quick: `exit 10`'
 run_key test_quick
 check "command exit 10 gives 1, not 10" "$((CODE == 1 ? 0 : 1))"
 check "command exit 10: the FAIL line shows exit 10" "$(has "$OUT" "FAIL test_quick (exit 10" && echo 0 || echo 1)"
 
 # --- Empty value, odd bytes, log folder -------------------------------------
 
-project_md_write "$REPO" 'test: ``' 'lint: `   `'
+set_base 'test: ``' 'lint: `   `'
 run_key test
 check "empty value: exit 2" "$((CODE == 2 ? 0 : 1))"
 run_key lint
 check "blank value: exit 2" "$((CODE == 2 ? 0 : 1))"
 
-project_md_write "$REPO" 'test: `printf "a\0b error here\n"; exit 3`'
+set_base 'test: `printf "a\0b error here\n"; exit 3`'
 run_key test
 check "NUL byte in the log: the failure line is printed" "$(has "$OUT" "error here" && echo 0 || echo 1)"
 
-project_md_write "$REPO" 'test: `printf "abc\377\376\n"`'
+set_base 'test: `printf "abc\377\376\n"`'
 LC_ALL=en_US.UTF-8 run_key test
 check "invalid bytes in the last line: PASS, no cut error" "$((CODE == 0 && ${#ERR} == 0 ? 0 : 1))"
 check "invalid bytes in the last line: the PASS line is printed" "$(has "$OUT" "PASS test" && echo 0 || echo 1)"
 
-project_md_write "$REPO" 'test: `printf "a\0b\nlast line\n"`'
+set_base 'test: `printf "a\0b\nlast line\n"`'
 run_key test
 check "NUL byte in a passing log: the last line is printed" "$(has "$OUT" "last line" && echo 0 || echo 1)"
 
-project_md_write "$REPO" 'test: `true`'
+set_base 'test: `true`'
 OUT="$(TMPDIR="$TMPROOT/nonexistent" "$SCRIPT" test 2>"$TMPROOT/err")"
 CODE=$?
 ERR="$(cat "$TMPROOT/err")"
@@ -182,7 +201,7 @@ check "log folder cannot be made: exit 2 and a message" "$((CODE == 2 && ${#ERR}
 
 # --- A fail: failure lines and the log path --------------------------------
 
-project_md_write "$REPO" \
+set_base \
     'test: `echo ok1; for i in 1 2 3 4 5 6; do echo fill; done; echo "FAIL: foo" >&2; exit 1`'
 run_key test
 check "fail: exit 1" "$((CODE == 1 ? 0 : 1))"
@@ -207,7 +226,7 @@ fi
 
 # --- Fallback and cap -------------------------------------------------------
 
-project_md_write "$REPO" 'test: `seq 1 100; exit 4`'
+set_base 'test: `seq 1 100; exit 4`'
 run_key test
 check "no match: exit 4" "$((CODE == 4 ? 0 : 1))"
 if [ "$(printf '%s\n' "$OUT" | sed -n '2p')" = "61" ] && [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "100" ]; then
@@ -221,7 +240,7 @@ else
     fail "no match: the log holds all 100 lines" "stdout: [$OUT]"
 fi
 
-project_md_write "$REPO" 'test: `for i in $(seq 1 60); do echo "error $i"; done; exit 1`'
+set_base 'test: `for i in $(seq 1 60); do echo "error $i"; done; exit 1`'
 run_key test
 check "cap: exit 1" "$((CODE == 1 ? 0 : 1))"
 if [ "$(printf '%s\n' "$OUT" | sed '/^--- last 5/,$d' | grep -c '^error ')" -eq 40 ]; then
@@ -241,24 +260,24 @@ fi
 
 # --- Failure patterns, boundary, missing command ---------------------------
 
-project_md_write "$REPO" 'test: `echo "ok 1"; echo "not ok 2 - x"; echo "✗ y"; echo "✘ z"; for i in 1 2 3 4 5 6; do echo fill; done; exit 1`'
+set_base 'test: `echo "ok 1"; echo "not ok 2 - x"; echo "✗ y"; echo "✘ z"; for i in 1 2 3 4 5 6; do echo fill; done; exit 1`'
 run_key test
 for pat in "not ok 2 - x" "✗ y" "✘ z"; do
     check "pattern: the line '$pat' is printed" "$(has "$OUT" "$pat" && echo 0 || echo 1)"
 done
 check "pattern: a line with no match is not printed" "$([ "$(printf '%s\n' "$OUT" | grep -c '^ok 1$')" -eq 0 ] && echo 0 || echo 1)"
 
-project_md_write "$REPO" 'test: `for i in $(seq 1 40); do echo "error $i"; done; exit 1`'
+set_base 'test: `for i in $(seq 1 40); do echo "error $i"; done; exit 1`'
 run_key test
 check "boundary: exactly 40 matches print no more-lines line" "$(has "$OUT" "more lines" && echo 1 || echo 0)"
 
-project_md_write "$REPO" 'test: `nonexistent_cmd_xyz_163`'
+set_base 'test: `nonexistent_cmd_xyz_163`'
 run_key test
 check "a command that cannot start gives 127" "$((CODE == 127 ? 0 : 1))"
 
 # --- Working folder ---------------------------------------------------------
 
-project_md_write "$REPO" 'lint: `pwd`'
+set_base 'lint: `pwd`'
 cd "$REPO/sub/dir" || exit 1
 run_key lint
 cd "$REPO" || exit 1
@@ -270,6 +289,145 @@ if [ "$(cat "$(log_of)")" = "$EXPECT_ROOT" ]; then
 else
     fail "the command runs from the repo root (log is the root path)" "stdout: [$OUT]"
 fi
+
+# --- Refusal of a changed command -------------------------------------------
+
+SENTINEL="$TMPROOT/sentinel"
+EVIL="touch $SENTINEL"
+git -C "$REPO" symbolic-ref HEAD refs/heads/main
+
+# reset_refs: remove each ref under origin, and each local tag or branch with
+# such a name.
+reset_refs() {
+    local ref
+    git -C "$REPO" symbolic-ref -d refs/remotes/origin/HEAD >/dev/null 2>&1
+    git -C "$REPO" for-each-ref --format='%(refname)' refs/remotes refs/tags refs/heads/refs |
+        while IFS= read -r ref; do git -C "$REPO" update-ref -d "$ref"; done
+}
+
+# refused <label> <key>: the script gives exit 2, prints nothing on stdout,
+# runs nothing, and says why on stderr without the value.
+refused() {
+    local label="$1" key="$2" ran=no
+    rm -f "$SENTINEL"
+    run_key "$key"
+    [ -e "$SENTINEL" ] && ran=yes
+    if [ "$CODE" -eq 2 ] && [ -z "$OUT" ] && [ "$ran" = no ] &&
+        has "$ERR" "REFUSED" && has "$ERR" "not a test result" &&
+        has "$ERR" "key '$key'" && has "$ERR" "Bash tool" && ! has "$ERR" "$SENTINEL"; then
+        pass "refused: $label"
+    else
+        fail "refused: $label" "exit: $CODE" "command ran: $ran" "stdout: [$OUT]" "stderr: [$ERR]"
+    fi
+}
+
+# ran <label> <key>: the command runs and passes.
+ran() {
+    rm -f "$SENTINEL"
+    run_key "$2"
+    check "runs: $1" "$((CODE == 0 ? 0 : 1))"
+    check "runs: $1: the command ran" "$([ -e "$SENTINEL" ] && echo 0 || echo 1)"
+}
+
+reset_refs
+set_base 'test: `true`'
+project_md_write "$REPO" "test: \`$EVIL\`"
+refused "test changed, not committed" test
+check "refused: the message names the base ref" "$(has "$ERR" "refs/remotes/origin/main" && echo 0 || echo 1)"
+commit_tree
+refused "test changed and committed on local main, origin/main is old" test
+
+# test_quick must give 2, not the 10 that makes a caller run "test".
+reset_refs
+set_base 'test_quick: `true`'
+project_md_write "$REPO" "test_quick: \`$EVIL\`"
+refused "test_quick changed" test_quick
+
+reset_refs
+set_base 'lint: `true`'
+project_md_write "$REPO" 'lint: `true`' "test: \`$EVIL\`"
+refused "the key is absent on the base ref" test
+
+reset_refs
+set_base 'test: `true`'
+project_md_write "$REPO" "test: \`$EVIL\`" 'test: `true`'
+refused "a duplicate key line above the old one" test
+
+reset_refs
+rm -rf "$REPO/.claude"
+commit_tree
+git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+project_md_write "$REPO" "test: \`$EVIL\`"
+refused "project.md is absent on the base ref" test
+
+reset_refs
+set_base "test: \`$EVIL\`"
+reset_refs
+refused "there is no origin ref" test
+check "refused: no origin ref: the message says so" "$(has "$ERR" "there is no base ref" && echo 0 || echo 1)"
+
+# rev-parse reads a branch or tag with the full name of a ref that is absent.
+# origin/HEAD is tried first, so such a ref would win over a real origin/main.
+reset_refs
+set_base 'test: `true`'
+project_md_write "$REPO" "test: \`$EVIL\`"
+commit_tree
+git -C "$REPO" update-ref refs/heads/refs/remotes/origin/HEAD HEAD
+refused "a local branch with the full name of origin/HEAD" test
+reset_refs
+git -C "$REPO" update-ref refs/tags/refs/remotes/origin/main HEAD
+refused "a tag with the full name of origin/main is the only ref" test
+check "refused: a tag is not a base ref" "$(has "$ERR" "there is no base ref" && has "$ERR" "git fetch origin" && echo 0 || echo 1)"
+
+reset_refs
+set_base "test: \`$EVIL\`" 'plans: `a`'
+project_md_write "$REPO" 'plans: `b`' "test: \`$EVIL\`" 'extra: `c`'
+ran "other lines of project.md changed" test
+
+# An absent test_quick is not a refusal, also with a base ref that has it.
+set_base 'test: `true`' 'test_quick: `true`'
+project_md_write "$REPO" 'test: `true`'
+run_key test_quick
+check "test_quick removed on the branch: exit 10" "$((CODE == 10 ? 0 : 1))"
+
+# --- Which ref is the base ---------------------------------------------------
+
+# commit_with <value>: commit a test command and print the commit SHA.
+commit_with() {
+    project_md_write "$REPO" "test: \`$1\`"
+    commit_tree
+    git -C "$REPO" rev-parse HEAD
+}
+
+reset_refs
+SAME="$(commit_with "$EVIL")"
+OTHER="$(commit_with true)"
+project_md_write "$REPO" "test: \`$EVIL\`"
+
+# refs <HEAD target|-> <main commit|-> <master commit|->
+refs() {
+    reset_refs
+    [ "$2" = - ] || git -C "$REPO" update-ref refs/remotes/origin/main "$2"
+    [ "$3" = - ] || git -C "$REPO" update-ref refs/remotes/origin/master "$3"
+    [ "$1" = - ] || git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD "$1"
+}
+
+git_develop() { git -C "$REPO" update-ref refs/remotes/origin/develop "$1"; }
+
+refs refs/remotes/origin/develop "$OTHER" -
+git_develop "$SAME"
+ran "origin/HEAD comes before origin/main" test
+refs refs/remotes/origin/develop "$SAME" "$SAME"
+git_develop "$OTHER"
+refused "origin/HEAD differs, origin/main is the same" test
+refs - "$SAME" "$OTHER"
+ran "origin/main comes before origin/master" test
+refs - "$OTHER" "$SAME"
+refused "origin/main differs, origin/master is the same" test
+refs - - "$SAME"
+ran "origin/master is the base when it is the only ref" test
+refs refs/remotes/origin/gone "$SAME" -
+ran "a dangling origin/HEAD falls back to origin/main" test
 
 # --- Call sites and docs ------------------------------------------------------
 

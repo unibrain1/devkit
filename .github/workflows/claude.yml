@@ -31,7 +31,7 @@ on:
         description: "Model for the @claude job"
         required: false
         type: string
-        default: claude-sonnet-5-5
+        default: sonnet
       extra_allowed_tools:
         description: "Comma-separated tools to add to --allowedTools"
         required: false
@@ -75,6 +75,116 @@ jobs:
       id-token: write
       actions: read
     steps:
+      # The run: text is the same as in the three review jobs of
+      # claude-review.yml. tests/workflows/test-review-extra-tools.sh compares
+      # them, so the text says "review" in this job too. The step has no if:, so
+      # a bad rule fails the job on each event.
+      - name: Check extra_allowed_tools
+        env:
+          EXTRA_TOOLS: ${{ inputs.extra_allowed_tools }}
+        run: |
+          set -euo pipefail
+
+          # A caller must not add a tool that reads PR comments, a git rule,
+          # a Bash rule with shell syntax in its first word, or a bare Read,
+          # Grep or Glob (issues #40, #29, #47). The reasons
+          # are in docs/ci-workflows.md. This step fails the job before the
+          # review runs. The claude job and the three review jobs have this copy.
+          # Claude Code splits --allowedTools at commas and at spaces outside
+          # parentheses. This step splits at commas and line breaks only, so
+          # it rejects each part that is not one Name or Name(...) rule. A
+          # space-separated list then fails too.
+          ALL="It allows each command, gh too. See docs/ci-workflows.md, Comment trust."
+          SHAPE="It is not one Name or Name(...) rule, or it has a quote, a backquote, a \$, or a backslash. Use commas between rules."
+          bad=0
+          nl=$'\n'
+          list="${EXTRA_TOOLS//,/$nl}"
+          while IFS= read -r rule; do
+            rule="${rule#"${rule%%[![:space:]]*}"}"
+            rule="${rule%"${rule##*[![:space:]]}"}"
+            [ -n "$rule" ] || continue
+            reason=""
+            name="${rule%%(*}"
+            inner=""
+            if [ "$name" != "$rule" ]; then
+              inner="${rule#*(}"
+              case "$inner" in
+                *")") inner="${inner%)}" ;;
+                *) reason="$SHAPE" ;;
+              esac
+              case "$inner" in
+                *"("* | *")"*) reason="$SHAPE" ;;
+              esac
+            fi
+            case "$name" in
+              "" | *[!A-Za-z0-9_-]*) reason="$SHAPE" ;;
+            esac
+            case "$rule" in
+              *[\"\'\`\$\\]*) reason="$SHAPE" ;;
+            esac
+            if [ -z "$reason" ]; then
+              # Claude Code applies Name(), Name(*) and Name(**) as the bare
+              # Name. This step checks each Name(...) that has only * and /
+              # in it, for example Read(***), as the bare Name.
+              form="$rule"
+              t="${inner#"${inner%%[![:space:]]*}"}"
+              t="${t%"${t##*[![:space:]]}"}"
+              case "$t" in
+                *[!*/]*) ;;
+                *) form="$name" ;;
+              esac
+              case "$form" in
+                Bash | "Bash("*)
+                  [ "$form" != Bash ] || inner=""
+                  inner="${inner#"${inner%%[![:space:]]*}"}"
+                  # Skip each NAME=value word before the command.
+                  while :; do
+                    first="${inner%%[[:space:]]*}"
+                    [ "$first" != "$inner" ] || break
+                    case "$first" in
+                      [A-Za-z_]*=*) ;;
+                      *) break ;;
+                    esac
+                    case "${first%%=*}" in
+                      *[!A-Za-z0-9_]*) break ;;
+                    esac
+                    inner="${inner#"$first"}"
+                    inner="${inner#"${inner%%[![:space:]]*}"}"
+                  done
+                  word="${inner%%[[:space:]:]*}"
+                  # The shell can expand a ? or a [ in the first word to gh.
+                  # A reserved word, or other shell syntax in the first
+                  # word, for example gh</dev/null, ! or A+=x, can hide the
+                  # command, so this step does not allow it.
+                  case "$word" in
+                    "" | *"*"*)
+                      reason="$ALL" ;;
+                    *[?[]*)
+                      reason="Its first word has a glob, so it can run gh. See docs/ci-workflows.md, Comment trust." ;;
+                    gh | */gh)
+                      reason="gh can read each PR comment. See docs/ci-workflows.md, Comment trust." ;;
+                    git | */git)
+                      reason="git can write files with --output. See docs/ci-workflows.md, No git read commands for Claude." ;;
+                    time | coproc | if | then | elif | else | while | until | do | case | for | select | function | *[!A-Za-z0-9_./+~-]*)
+                      reason="Its first word is shell syntax or has shell syntax, so this step cannot find the command. See docs/ci-workflows.md, Comment trust." ;;
+                  esac ;;
+                WebFetch | "WebFetch("*)
+                  reason="WebFetch can read PR pages. See docs/ci-workflows.md, Comment trust." ;;
+                mcp__github | "mcp__github("* | mcp__github__*)
+                  reason="A GitHub MCP tool can read issues and PRs. See docs/ci-workflows.md, Comment trust." ;;
+                Read | Grep | Glob)
+                  reason="A bare rule reaches each path on the runner. See docs/ci-workflows.md, File reach of the review." ;;
+              esac
+            fi
+            if [ -n "$reason" ]; then
+              echo "::error::extra_allowed_tools has a rule that this review does not allow: ${rule}. ${reason}"
+              bad=1
+            fi
+          done <<< "$list"
+          if [ "$bad" -ne 0 ]; then
+            exit 1
+          fi
+
       - name: Skip fork PRs
         id: fork
         env:
@@ -139,6 +249,10 @@ jobs:
         if: steps.fork.outputs.fork == 'false'
         run: mkdir -p "${RUNNER_TEMP}/github-ci-logs" /tmp/github-images
 
+      # Do not set CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. With it, each Bash call
+      # fails on ubuntu-latest. With bubblewrap and socat installed, `gh pr diff`
+      # and `git-add.sh` still fail. See docs/ci-workflows.md, "File reach of
+      # `@claude`".
       - name: Run Claude Code
         if: steps.fork.outputs.fork == 'false'
         id: claude
@@ -152,6 +266,13 @@ jobs:
           # glob passes the deny rule for .git/. The reason is in
           # docs/ci-workflows.md, "File reach of `@claude`".
           allowed_bots: "github-actions[bot]"
+          # Claude gets only the comments of the author of the comment, review,
+          # or issue that started the job, and the comments of claude[bot]. The
+          # job if: checks the role of that author.
+          # claude[bot] stays in the list, because an empty list lets each
+          # comment pass. The reason is in docs/ci-workflows.md, "Comment trust
+          # in `claude.yml`".
+          include_comments_by_actor: "${{ github.event.comment.user.login || github.event.review.user.login || github.event.issue.user.login }},claude[bot]"
           # Tag mode adds bare Read, Grep, Glob and LS, so a path rule in
           # --allowedTools has no effect. These settings limit the file reach.
           # The reason is in docs/ci-workflows.md, "File reach of `@claude`".
@@ -168,10 +289,12 @@ jobs:
           # reach of `@claude`".
           # --disallowedTools keeps push off. The action also denies its own
           # git-push.sh wrapper for this rule.
-          # --permission-mode acceptEdits keeps --allowedTools a narrow
-          # list. The reason is in docs/ci-workflows.md, "Permission mode".
+          # Tag mode adds --permission-mode acceptEdits. The later flag below
+          # replaces it, so Claude Code refuses each call that needs an approval
+          # and has no allow rule, also a file edit. See docs/ci-workflows.md,
+          # "Permission mode".
           claude_args: >-
-            --permission-mode acceptEdits
+            --permission-mode default
             --model ${{ inputs.model }}
             --add-dir ${{ runner.temp }}/github-ci-logs
             --add-dir /tmp/github-images

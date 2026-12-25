@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # Tests the "Check extra_allowed_tools" step of the 3 review jobs in
-# claude-review.yml (issues #40, #29, #47). A caller adds rules to
+# claude-review.yml (issues #40, #29, #47) and of the claude job in
+# claude.yml (issue #333). A caller adds rules to
 # --allowedTools with extra_allowed_tools. The step must fail the job on a
 # rule that reads PR comments (a gh Bash rule, a Bash rule that allows each
 # command, WebFetch, a GitHub MCP rule), on a git Bash rule, on a Bash rule
@@ -11,7 +12,7 @@
 #
 # The test checks the text of the step in each job: its place, its env, no
 # if: and no continue-on-error, no expression in run:, and the same run:
-# text in the 3 jobs. Then it runs the run: block on each rule form.
+# text in the 4 jobs. Then it runs the run: block on each rule form.
 #
 # The test cannot check how GitHub Actions runs the workflow.
 #
@@ -28,6 +29,9 @@ set -u
 REAL_REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 WORKFLOW_DIR="${WORKFLOW_DIR:-$REAL_REPO/.github/workflows}"
 REVIEW="$WORKFLOW_DIR/claude-review.yml"
+CLAUDE="$WORKFLOW_DIR/claude.yml"
+# The file that the functions below read. The text checks set it for each job.
+FILE="$REVIEW"
 
 TMPROOT="$(mktemp -d)"
 CHECK_NAME="Check extra_allowed_tools"
@@ -36,6 +40,10 @@ WANT_ENV='          EXTRA_TOOLS: ${{ inputs.extra_allowed_tools }}'
 
 if [ ! -f "$REVIEW" ]; then
     fail "claude-review.yml exists" "missing: $REVIEW"
+    harness_report
+fi
+if [ ! -f "$CLAUDE" ]; then
+    fail "claude.yml exists" "missing: $CLAUDE"
     harness_report
 fi
 
@@ -50,7 +58,7 @@ job_steps() {
             if (!sub(/^      - name: /, "", n)) n = "-"
             print NR " " n
         }
-    ' "$REVIEW"
+    ' "$FILE"
 }
 
 # step_text <line>: prints the step that starts at the line, up to the next
@@ -60,7 +68,7 @@ step_text() {
         NR == s { on = 1; print; next }
         on && (/^      - / || /^  [a-z]/) { exit }
         on { print }
-    ' "$REVIEW"
+    ' "$FILE"
 }
 
 # step_run <line>: prints the run: block of the step, with its indent removed.
@@ -72,7 +80,7 @@ step_run() {
         on && !/^ *$/ && !/^          / { done = 1; next }
         on { sub(/^          /, ""); print }
         /^        run: \|$/ { on = 1 }
-    ' "$REVIEW"
+    ' "$FILE"
 }
 
 # job_head <job>: prints the job keys above its steps: list.
@@ -81,14 +89,16 @@ job_head() {
         $0 == "  " j ":" { on = 1; next }
         on && (/^    steps:/ || /^  [a-z]/) { exit }
         on { print }
-    ' "$REVIEW"
+    ' "$FILE"
 }
 
 # ------------------------------------------------------------- text checks
 # <job>:<step that must come right before the check, or - for none>
-for spec in pr-to-milestone-review:"Stop a skipped review" milestone-review:"Stop a skipped review" comment-deep-review:-; do
+for spec in pr-to-milestone-review:"Stop a skipped review" milestone-review:"Stop a skipped review" comment-deep-review:- claude:-; do
     job="${spec%%:*}"
     before="${spec#*:}"
+    FILE="$REVIEW"
+    [ "$job" != claude ] || FILE="$CLAUDE"
     steps="$(job_steps "$job")"
 
     count="$(printf '%s\n' "$steps" | grep -cF " $CHECK_NAME")"
@@ -154,7 +164,7 @@ for spec in pr-to-milestone-review:"Stop a skipped review" milestone-review:"Sto
     fi
 done
 
-for job in milestone-review comment-deep-review; do
+for job in milestone-review comment-deep-review claude; do
     if [ -s "$TMPROOT/$job.sh" ] && cmp -s "$TMPROOT/pr-to-milestone-review.sh" "$TMPROOT/$job.sh"; then
         pass "$job: '$CHECK_NAME' run: text is the same as in pr-to-milestone-review"
     else

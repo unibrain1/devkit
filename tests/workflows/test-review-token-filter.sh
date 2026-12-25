@@ -6,8 +6,8 @@
 # a token-like string with [redacted] in summary_markdown and in the title,
 # location, and detail of each finding. It must do so also when a removed
 # HTML comment marker joins the token, and for a bare prefix with no body.
-# The test also checks that nested markers leave no marker text, and that
-# ordinary text near a prefix passes with no change.
+# A JWT counts as a token. The test also checks that nested markers leave no
+# marker text, and that ordinary text near a prefix passes with no change.
 #
 # The test reads the 3 RENDER_FILTER values from the workflow text, checks
 # that they are the same, and runs them with jq on fixture JSON. It cannot
@@ -68,7 +68,8 @@ B_GHU="ghu_${ALNUM36}"
 B_GHR="ghr_${ALNUM36}"
 B_PAT="github_pat_11ABCDEFG0${ALNUM36}_${ALNUM36}"
 B_ANT="sk-ant-api03-${ALNUM36}-${ALNUM36}_Zz"
-ALL_TOKENS="$B_GHS $B_GHP $B_GHO $B_GHU $B_GHR $B_PAT $B_ANT"
+B_JWT="eyJ${ALNUM30}.eyJ${ALNUM30}.${ALNUM36}"
+ALL_TOKENS="$B_GHS $B_GHP $B_GHO $B_GHU $B_GHR $B_PAT $B_ANT $B_JWT"
 
 # leaks <output>
 # Returns 0 when the output still holds token text: any prefix, or any
@@ -76,7 +77,7 @@ ALL_TOKENS="$B_GHS $B_GHP $B_GHO $B_GHU $B_GHR $B_PAT $B_ANT"
 # the prefix does not pass.
 leaks() {
     local needle
-    for needle in 'ghp_' 'ghs_' 'gho_' 'ghu_' 'ghr_' 'github_pat_' 'sk-ant-' \
+    for needle in 'ghp_' 'ghs_' 'gho_' 'ghu_' 'ghr_' 'github_pat_' 'sk-ant-' 'eyJ' \
         "$ALNUM36" "$ALNUM30" '11ABCDEFG0' 'api03-'; do
         case "$1" in *"$needle"*) return 0 ;; esac
     done
@@ -163,12 +164,12 @@ elif [ -z "$out" ]; then
 else
     pass "$label"
 fi
-# 7 tokens, in 1 summary and in 3 fields of 4 findings: 7 * 13 = 91.
+# 8 tokens, in 1 summary and in 3 fields of 4 findings: 8 * 13 = 104.
 n="$(printf '%s' "$out" | grep -o '\[redacted\]' | wc -l | tr -d ' ')"
-if [ "$n" = 91 ]; then
+if [ "$n" = 104 ]; then
     pass "the output has one [redacted] for each token"
 else
-    fail "the output has one [redacted] for each token" "expected 91, got $n"
+    fail "the output has one [redacted] for each token" "expected 104, got $n"
 fi
 # All 4 severities must reach the output, or the loop proves nothing.
 for h in Blocking Important Notes Suggestions; do
@@ -241,6 +242,16 @@ else
     fi
 fi
 
+# A filter with no JWT rule must leak the JWT.
+NO_JWT="$(printf '%s\n' "$FILTER" | sed '/gsub("eyJ/d')"
+render "$NO_JWT" "$TMPROOT/all.json"; out="$RENDER_OUT"
+if [ "$NO_JWT" != "$FILTER" ] && [ "$RENDER_RC" = 0 ] && leaks "$out"; then
+    pass "a filter with no JWT rule leaks, so the JWT check can fail"
+else
+    fail "a filter with no JWT rule leaks, so the JWT check can fail" \
+        "jq exit $RENDER_RC"
+fi
+
 # markers_left <output>
 # Returns 0 when the output still holds "<!--", "-->", or the verdict
 # marker text in any case.
@@ -281,7 +292,7 @@ fi
 # The words look like a prefix but are not one. A pattern that is too wide
 # would change words in each review.
 # shellcheck disable=SC2016 # the backticks are literal Markdown
-PLAIN='Use `ghx_tool` and **sk-anthropic** in src/a.sh:12, GH_TOKEN, ghost_x, gh-pages_x'
+PLAIN='Use `ghx_tool` and **sk-anthropic** in src/a.sh:12, GH_TOKEN, ghost_x, gh-pages_x, eyJson.parse.value'
 mkjson "$PLAIN" "$PLAIN" "$PLAIN" "$PLAIN" "$TMPROOT/plain.json"
 # plain_ok <output>
 # Returns 0 when the summary line and the finding line hold PLAIN with no

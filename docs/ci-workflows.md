@@ -24,7 +24,7 @@ Every repo pins each devkit caller to the full commit SHA of a release
 tag, with the tag in a comment:
 
 ```yaml
-uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+uses: unibrain1/devkit/.github/workflows/claude.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
 
 No repo uses `@main`. A push to devkit `main` must not change CI code that
@@ -168,8 +168,8 @@ A Claude Code review on a pull request, and on demand from a comment.
 
 | Job ID | Runs for |
 | --- | --- |
-| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. An unrelated label runs the job, and the job copies the last result (see the label row below). |
-| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. Each other label runs the job, and the job copies the last result (see the label row below). |
+| `pr-to-milestone-review` | Every push to a PR into a milestone branch, or an ad hoc PR straight to the default branch. Also `workflow_dispatch`. A `[skip-review]` or `[WIP]` title fails the job. A Dependabot PR is skipped. An unrelated label runs the job, and the job copies the last result or does the review (see the label row below). |
+| `milestone-review` | A milestone PR into the default branch, on open, ready for review, or the `deep-review` label. A draft, a `[skip-review]` or `[WIP]` title, and a push fail the job. Each other label runs the job, and the job copies the last result or does the review (see the label row below). |
 | `comment-deep-review` | A `@claude deep-review` comment from the repo owner (OWNER), an org member (MEMBER), or a collaborator (COLLABORATOR). |
 
 ### Skipped reviews and limits
@@ -185,7 +185,7 @@ what to do:
 | `[WIP]` in the PR title | `pr-to-milestone-review`, `milestone-review` | The check fails. Remove the tag, then push. For a milestone PR, add the `deep-review` label instead of a push. |
 | A draft PR | `milestone-review` | The check fails. Mark the PR ready for review. |
 | A push to a milestone PR (`synchronize`) | `milestone-review` | The check fails for the new head. No deep review runs on a push, because it uses the milestone model each time. Add the `deep-review` label to review the head. If the label is on the PR, remove it and add it again. |
-| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. Another label (an unrelated label) runs only the steps before the model review (the stop steps and `Check extra_allowed_tools`) and `Check the last review` (issue #269). That step copies the result of the newest completed, non-skipped run of the job on the head: the check passes only when that run passed. No model review starts. With no such run, the check fails. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
+| A label event | `pr-to-milestone-review`, `milestone-review` | The `person-reviewed` label, and `deep-review` on a milestone PR, run the review. For another label (an unrelated label), `Check the last review` runs after the stop steps and `Check extra_allowed_tools` (issue #269). That step copies the result of the newest completed run of the job on the head, and ignores skipped and cancelled runs: the check passes only when that run passed, and no model review starts. With no such run, the label run does the full review itself (issue #331). A re-run of a label run also does the full review. A failed lookup fails the check. In `pr-to-milestone-review`, a label other than `person-reviewed` on a Dependabot PR is skipped. |
 | A Dependabot PR | `pr-to-milestone-review` | The job is skipped. This is the stated way to pass. Dependabot runs have no `CLAUDE_CODE_OAUTH_TOKEN`, so no review can run. |
 
 An unrelated label must not skip the job. Each label event makes a new check
@@ -196,9 +196,29 @@ each caller job need `checks: read`. A caller that does not grant it fails at
 startup. The bump PR of `flow-devkit-pins` adds it to the caller job when
 the job has a `permissions` block. Otherwise the repo is reported `manual`. A
 Dependabot bump to v1.10.0 or later needs it by hand.
-A failed or cancelled lookup run is a completed run too, so the next
-unrelated label copies its result. To end a copied failure, re-run the last
-run that did a review, or push a new commit.
+A failed lookup run is a completed run too, so the next unrelated label
+copies its result. To end a copied failure, re-run the last run that did a
+review, or push a new commit. For a milestone PR, add the `deep-review`
+label in place of a push.
+
+**Accepted risk.** A cancelled review run does not count, so an older pass can
+stay. This occurs when a head passed, a later `deep-review` run on that head is
+cancelled, and then an unrelated label arrives. The label run copies the older
+pass, and the requested review gave no result. A rule that fails on each
+cancelled run can fail a label run when no review failed. To get the review,
+re-run the cancelled run, or remove the `deep-review` label and add it again.
+
+A label run does the review because the `opened` run and the `labeled` run
+of a new PR share a concurrency group, and the label run can get the group
+first. Then no earlier review exists, and the label run cannot wait for
+one. A label run is green with no earlier review when it did the review. In
+this race, an `opened` run that still waits then reviews the head again, and
+the check shows the newest run.
+
+The Gate can also pass with no model review, when the branch or its base
+branch changed the review workflow. It does so for a PR that changes only
+workflow files, on a label run and on the `opened` run. It also does so for
+the `person-reviewed` label from a user who can write to the repo.
 
 On a Dependabot PR, `pr-to-milestone-review` skips an unrelated label. A
 person can push to a Dependabot PR and get a failed review. A later
@@ -240,11 +260,16 @@ the files that the model read.
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
 | `pr_number` | string | none, not required | The PR to review, for a manual `workflow_dispatch` run. |
-| `review_model` | string | `claude-sonnet-5-5` | Model for `pr-to-milestone-review`. |
+| `review_model` | string | `sonnet` | Model for `pr-to-milestone-review`. |
 | `review_effort` | string | `medium` | Effort for `pr-to-milestone-review`. |
-| `milestone_model` | string | `claude-fable-5-1` | Model for `milestone-review` and `comment-deep-review`. |
+| `milestone_model` | string | `fable` | Model for `milestone-review` and `comment-deep-review`. |
 | `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools` in each job. Each job fails at its "Check extra_allowed_tools" step when the list has a rule that reads PR comments, a git rule, or a bare `Read`, `Grep`, or `Glob`. The rejected forms are in "Comment trust". |
 | `extra_instructions` | string | `""` | Text added to each prompt, under the heading "Project instructions". |
+
+The model defaults are aliases. An alias resolves inside the Claude Code
+version that the pinned `claude-code-action` installs. So a new model arrives
+with an action pin bump. This applies to `claude.yml` too. To keep a fixed
+model, set a full model ID in the input.
 
 ### Secret
 
@@ -275,7 +300,7 @@ jobs:
       issues: read
       checks: read
       id-token: write
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
@@ -485,8 +510,8 @@ comments:
 - `Bash(gh api:*)` and `Bash(gh:*)`
 - `WebFetch`, and a GitHub MCP tool that reads issues or PRs
 
-Each review job has a "Check extra_allowed_tools" step before the Claude
-step (issue #40). It reads the input through `env`. It splits the list at
+Each review job, and the `claude` job in `claude.yml`, has a "Check
+extra_allowed_tools" step before the Claude step (issues #40 and #333). It reads the input through `env`. It splits the list at
 each comma and line break, and removes the spaces around each rule. It
 fails the job, and prints one `::error::` line for each rule, when the list
 has one of these forms:
@@ -715,19 +740,26 @@ The path limit is the main control. The second layer is the render filter
 (`RENDER_FILTER`, function `redact`). Before the Post review step posts the
 text, the filter replaces token-like strings in the summary and finding
 fields with `[redacted]`. These strings are `gh[pousr]_...`,
-`github_pat_...`, `sk-ant-...`, and a bare prefix.
+`github_pat_...`, `sk-ant-...`, a bare prefix, and a JWT (three base64url
+parts, the first of which starts with `eyJ`, with 10 or more characters in
+each part after that start).
 
-The filter has these limits:
+The filter has these limits. They are accepted risks:
 
 - It does not cover inline comments. The model posts them with
   `mcp__github_inline_comment__create_inline_comment`, so no workflow step
   sees the text.
 - It finds only plain-text tokens. A token that a space, a line break, or
   another character outside the token class splits loses only its prefix.
-  A Markdown escape, an HTML entity, or a zero-width character
-  in a token stops the match.
+  A JWT has no prefix rule, so a split JWT can pass the filter.
+  A Markdown escape, an HTML entity, a zero-width character, or a backtick
+  can split a token prefix, and the token then passes the filter.
 - The bare-prefix rule can also replace ordinary text, for example the
   `ghs_` in `highs_`.
+
+One more accepted risk (issue #74): a permission denial on `pr-context` does
+not fail the job. The Gate only prints a `Refused:` warning with the tool
+name, and no path.
 
 The checkout also holds `.git/config`. With no `allowed_bots` input, the
 action writes its GitHub token into the `origin` URL in that file, in tag mode
@@ -741,6 +773,10 @@ and in agent mode. `Read(./**)` then reaches the token. There are two layers
   `Read(./.git/**)`. `tests/workflows/test-review-comment-trust.sh` fails when
   a review job has no `settings:` input or a different value. The rule does not
   stop a read-only command with a glob, such as `cat .g?t/HEAD`.
+
+The same `settings:` input of each review job also denies `Read(//proc/**)`.
+The rule is for the environment of the runner processes. No sandbox run
+shows it in action.
 
 Do not remove `allowed_bots`, also when no bot needs a review. The checkout of
 each review job has `persist-credentials: false`, so it leaves no token in a git
@@ -785,7 +821,9 @@ So each review prompt has the same `## Tools` block:
 "File reach of the review").
 
 The milestone and deep-review prompts also read `merged-prs.txt`. Their
-"Read the merged ... list" section gives its full workspace path.
+"Read the merged ... list" section gives its full workspace path. If
+`gh pr list` fails in the step that writes this file, the `milestone-review`
+or `comment-deep-review` job fails.
 
 The `Gate` step prints a `Refused:` warning for each tool call that the
 allowlist refused. The warning has the tool name and the first 3 words of
@@ -900,8 +938,8 @@ or a collaborator.
 
 | Input | Type | Default | Use |
 | --- | --- | --- | --- |
-| `model` | string | `claude-sonnet-5-5` | Model for the `claude` job. |
-| `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools`. Do not add a git rule (see "No git read commands for Claude"), or a `gh` command that has `--jq` or can post a file (see "File reach of `@claude`"). `gh pr view` and `gh issue view` stay off, also when this list has them, and so does a plain `git push`. |
+| `model` | string | `sonnet` | Model for the `claude` job. |
+| `extra_allowed_tools` | string | `""` | Comma-separated tools added to `--allowedTools`. The job fails at its "Check extra_allowed_tools" step, before Claude starts, when the list has a rule that the review jobs refuse (see "Comment trust" in the `claude-review.yml` section). Such a rule is, for example, a `gh` rule, a git rule, or a bare `Read`, `Grep`, or `Glob`. |
 
 `claude.yml` has no `extra_instructions` input. In `claude-code-action`
 v1.0.261, tag mode takes no added text. Put project text for `@claude` in
@@ -935,20 +973,70 @@ jobs:
       issues: write
       id-token: write
       actions: read
-    uses: unibrain1/devkit/.github/workflows/claude.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/claude.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
 ### Fork PRs in `claude.yml`
 
-`claude.yml` does not run on a fork PR. The first step checks the PR and
+`claude.yml` does not run on a fork PR. A step before the checkout checks the PR and
 stops with a notice. A comment run has the secrets, also on a fork PR.
 `claude-code-action` restores `.claude/`, `CLAUDE.md`, `.mcp.json`, and a
 few other startup files from the base branch before Claude starts. It does
 not restore `package.json` or other repo scripts. A tool in
 `extra_allowed_tools` that runs repo code would then run the fork's code
 with the secrets. An `@claude` mention on an issue is not affected.
+
+`tests/workflows/test-claude-job-gate.sh` fails when the fork step goes, when
+a later step loses its fork check, or when the job `if:` or the PR number
+lines of the fork step change.
+
+### Comment trust in `claude.yml`
+
+Only an owner, a member, or a collaborator can start the job. But any GitHub
+user can comment on a public repo. Without a filter, tag mode puts the comments of the
+thread, from any user, in the prompt (issue #333).
+
+The input `include_comments_by_actor` of the action step limits the comments,
+the reviews, and the inline review comments. It takes login names, not roles.
+`claude.yml` gives it two names:
+
+- The author of the comment, review, or issue that started the job. The job
+  `if:` checks the role of this same person.
+- `claude[bot]`, so that `@claude` knows its own earlier replies. The devkit
+  reviews post their inline comments under the same login, so `@claude` sees
+  those too. This name also keeps the list from being empty. An empty list lets all comments pass.
+
+So `@claude` does not see these comments:
+
+- The comments of another person, also of a second owner, member, or
+  collaborator.
+- The comments of `github-actions[bot]`, so also the summary comments of the
+  devkit reviews. Another workflow can quote text from an outsider under that
+  login.
+
+If `@claude` needs such a comment, quote it in your `@claude` comment.
+
+**Accepted risk.** The action has no filter for the title and the body of the
+issue or PR, or for the PR diff. An outsider can write the title and the body of an
+issue. The text can then try to steer `@claude` when a trusted person
+mentions it there. The author can also change the text after you read it.
+Earlier `claude[bot]` comments, the inline review comments, and CI logs can
+quote text from an outsider. This applies to the inline comments that the
+filter keeps. The limits in "File reach of `@claude`" and the refused
+file edits keep the effect small. Read an outsider's issue before you mention
+`@claude` in it. Do not enable the caller in a public repo when
+`extra_allowed_tools` has a rule that runs repo code or writes outside the
+job.
+
+A rule that the "Check extra_allowed_tools" step refuses fails the job before
+`@claude` replies, so you see only a red run.
+
+In sandbox runs, `@claude` saw the comment of the owner and not the comment of
+`github-actions[bot]`, on an issue (run 51626723123) and on a PR (run
+51626725265). `tests/workflows/test-claude-file-reach.sh` fails when the value of
+the input changes.
 
 ### File reach of `@claude`
 
@@ -984,8 +1072,8 @@ neither token may be in a git config file when Claude starts:
 stops it, and the action also denies its `git-push.sh` wrapper for this rule.
 Text injected into a thread then cannot change a branch with the default tool
 list. A script or interpreter rule in `extra_allowed_tools` can get around
-this. Claude can edit and
-commit in the job, but the commit is lost when the job ends.
+this. With the default tool list, `@claude` also cannot use the Edit or Write tool,
+because `default` mode refuses them (see "Permission mode").
 
 `--allowedTools` has only `Bash(gh pr diff:*)`. It has no other `gh` command:
 
@@ -997,8 +1085,8 @@ commit in the job, but the commit is lost when the job ends.
 
 So `@claude` cannot view another issue, or the text or comments of another PR.
 It can read the diff of another PR with `gh pr diff`. It cannot post a second
-comment. For an answer it needs none of these commands. Tag mode puts the title, the body, and the comments
-of the thread in the prompt, and Claude replies with the comment tool of the
+comment. For an answer it needs none of these commands. Tag mode puts the title, the body, and the kept comments
+of the thread in the prompt (see "Comment trust in `claude.yml`"), and Claude replies with the comment tool of the
 action. That tool takes no file. Do not add a `gh` command that has `--jq` or
 can post a file to `extra_allowed_tools`.
 
@@ -1009,9 +1097,8 @@ The working folders are:
 - `/tmp/github-images`, for the images of the thread.
 
 `--add-dir` adds the last two folders. The action makes `github-ci-logs` only
-when Claude downloads a log. So a step makes both folders before the action. In `acceptEdits`
-mode, Claude can also write in these folders. They hold data only, and no step
-runs a file from them.
+when Claude downloads a log. So a step makes both folders before the action. They hold data only, and no
+step runs a file from them.
 
 A sandbox run checked the tag mode job (`unibrain1/devkit-sandbox`,
 claude-code-action v1.0.298):
@@ -1093,11 +1180,21 @@ The last runs checked the checkout token and the push:
 No test checks the Claude Code behavior. Run the sandbox probe again when the
 claude-code-action version changes.
 
-The block is not a sandbox, and `claude.yml` does not check
-`extra_allowed_tools`. A rule there for a script or an interpreter can read
-files that the block does not cover. A quote in the input can also end the
-`--allowedTools` value and add flags. Only the caller file sets this input, so
+The block is not a sandbox. The "Check extra_allowed_tools" step refuses a
+`gh` rule, a git rule, and a quote that ends the `--allowedTools` value. It
+does not refuse a rule for a script or an interpreter. Such a rule can read
+files that the block does not cover. Only the caller file sets this input, so
 review each change to it.
+
+The subprocess environment scrub of the action
+(`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`) is off, for these reasons (issue #333):
+
+- On `ubuntu-latest`, each Bash call failed, because the runner has no `socat`
+  (runs 51626723123 and 51626725265).
+- With `bubblewrap` and `socat` installed, `gh pr diff` and `git-add.sh` failed
+  (run 51626963497).
+- The scrub does not remove `GH_TOKEN` or `GITHUB_TOKEN`. With the scrub off, Bash already had no
+  `CLAUDE_CODE_OAUTH_TOKEN`.
 
 `tests/workflows/test-claude-file-reach.sh` checks the workflow text. It fails
 on a change of the `settings:` value, of `allowed_bots`, of the two folders, of
@@ -1114,20 +1211,33 @@ Each `claude-code-action` step sets `--permission-mode` in its
 | Step | Mode |
 | --- | --- |
 | The 3 review jobs in `claude-review.yml` | `default` |
-| The `@claude` step in `claude.yml` | `acceptEdits` |
+| The `@claude` step in `claude.yml` | `default` |
 
 From v1.0.273, `claude-code-action` starts a session in auto mode when no
 mode is set, with some exceptions. A set `allowed_bots` is one exception, so a
 step that loses its mode line does not start in auto mode. In auto mode, a safety review decides each tool call that no
 allow rule covers. A call that `--allowedTools` does not list can then run.
 The tool limits on this page (no git rule, path-scoped `Read`, `Grep`, and
-`Glob`) need a strict list. These modes are the defaults from before
-v1.0.273, so each step keeps its earlier behavior.
+`Glob`) need a strict list.
+
+In `default` mode, Claude Code refuses each call that needs an approval and has
+no allow rule. This includes the Edit and Write tools, unless
+`extra_allowed_tools` adds them. `@claude` ran in
+`acceptEdits` mode before v1.12.0. Its edits ended with the job, because it cannot
+push. In sandbox runs in `default` mode,
+`@claude` read files and answered. It ran `gh pr diff` (run 51626725265) and
+downloaded a CI log (run 51626963497). The Edit tool was refused (runs
+51626723123 and 51626725265). A refused call does not fail the job. The log of
+the action shows the count in `permission_denials_count`.
+Runs 51626723123 and 51626725265 each had one job with the subprocess
+environment scrub on and one with it off. The `gh pr diff` result is from the
+job with it off.
 
 `tests/workflows/test-claude-no-git-prefixes.sh` fails when a step has no
 `--permission-mode default` or `--permission-mode acceptEdits` line.
 `tests/workflows/test-review-comment-trust.sh` fails when a review job
 does not have exactly one `--permission-mode default` line.
+`tests/workflows/test-claude-file-reach.sh` does the same for `claude.yml`.
 
 ## No git read commands for Claude
 
@@ -1158,8 +1268,8 @@ flag. The three review jobs run in agent
 mode, and the action adds no rule there.
 
 Do not add a git rule in `extra_allowed_tools`. It brings the write path
-back. The review jobs of `claude-review.yml` fail on a git rule (see
-"Comment trust"). `claude.yml` does not check this input.
+back. The review jobs of `claude-review.yml` and the `claude` job of
+`claude.yml` fail on a git rule (see "Comment trust").
 `tests/workflows/test-claude-no-git-prefixes.sh` checks only the
 `claude_args` text in the workflow files. It fails on a rule that starts
 with `Bash(git` and then has a space, `-`, `:`, `*`, or `)`. It also fails
@@ -1179,6 +1289,14 @@ GitHub secret scanning and push protection in its settings.
 
 Job: `trufflehog`. No secret.
 
+From the first release after v1.11.0, the workflow sets the trufflehog
+`version` input to `3.100.1`, the version in
+the comment of the action pin. The image tag has no `v`. Without the input,
+the action runs the `latest` image, and the SHA pin does not fix the scanner
+code. `tests/workflows/test-secrets-scan-caller.sh` fails when the two
+versions differ. Thus a Dependabot bump of the action needs a person, who
+moves `version` in the same PR.
+
 ```yaml
 # .github/workflows/secrets-scan.yml
 name: Secrets scan
@@ -1190,7 +1308,7 @@ jobs:
   secrets-scan:
     permissions:
       contents: read
-    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/secrets-scan.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
 
 ### devkit's own caller
@@ -1241,7 +1359,7 @@ jobs:
   site:
     permissions:
       contents: read
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     with:
       pages_functions: true
 ```
@@ -1273,7 +1391,7 @@ jobs:
   site:
     permissions:
       contents: read
-    uses: unibrain1/devkit/.github/workflows/node-site.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/node-site.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     with:
       lint_script: lint
 ```
@@ -1421,7 +1539,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: unibrain1/devkit/.github/workflows/container-image.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/container-image.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
 
 One run goes at a time in each `concurrency` group. Each branch and each PR
@@ -1522,6 +1640,20 @@ has the write token. A caller that sets its own `exclude` replaces the
 default, so it must list these patterns too. The list stops a merge. It
 does not stop the job from running the code of the action.
 
+`actions/checkout` and `actions/upload-artifact` are not in the default
+`exclude` list, on purpose (issue #310):
+
+- GitHub owns these actions.
+- Each pin is a full commit SHA.
+- Dependabot waits 7 days after a release before a version update (the
+  cooldown).
+- The required checks must pass before the merge.
+- A grouped PR stays manual when one member matches, so each PR with a
+  `checkout` update would wait for a person.
+
+A repo that wants a person to merge these updates sets the `exclude` input.
+The input replaces the default, so it must list the default patterns too.
+
 Before you add the caller to a repo, read each release job of that repo. Find
 each action that the default `exclude` list does not name and that gets a
 secret, for example a registry token. Remove that step, or add the action to
@@ -1543,6 +1675,19 @@ seconds:
   green. The red check shows the cause. A run that was cancelled and
   started again does not restart the job. A person merges that PR.
 - A name is missing or pending at the time limit: the job fails.
+
+From the first release after v1.11.0, a failed `gh` call fails the job with
+the `gh` message. The job does not
+report it as a missing check name or as a time limit. It does not try the
+call again, so a person runs the job again.
+
+| Call | Not a failure | Result of any other error |
+| --- | --- | --- |
+| `gh api` for `.claude/project.md` | `HTTP 404`: the job takes the names from the branch protection. | The job fails. |
+| `gh pr checks`, with and without `--required` | Exit 0 or 8. With `--json`, `gh` also gives exit 0 for pending or failed checks. Also the messages `no checks reported on the '<branch>' branch` and `no required checks reported on the '<branch>' branch`: the list is empty. | The job fails at once. |
+
+`gh` exits 1 for the two "no checks" messages. A repo with no branch
+protection depends on this rule.
 
 A Dependabot rebase starts a new run and cancels the old one. A private repo
 on GitHub Free has no branch protection, so the job does the wait itself
@@ -1579,12 +1724,8 @@ jobs:
       checks: read
       statuses: read
       actions: read
-    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@0a8f66d59b3f34449a751dc484d11424227ba411 # v1.6.0
+    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
 ```
-
-The workflow file does not exist in the v1.6.0 commit. The baseline caller
-works only after the Dependabot PR that moves the pin to v1.7.0 merges at the
-release boundary. A repo gets the caller from `/flow:setup` after that.
 
 ### Triage across repos
 

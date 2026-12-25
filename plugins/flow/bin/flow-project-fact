@@ -6,8 +6,11 @@
 # stack command or a path, so one copy of each command works in every repo.
 #
 # Usage: flow-project-fact <key>
+#        flow-project-fact --ref <ref> <key>
 #        flow-project-fact --file
 #   key     The fact name, e.g. test, lint, plans, release_notes.
+#   --ref   Read .claude/project.md as committed at <ref>, not the file in
+#           the working tree.
 #   --file  Print the path of .claude/project.md and exit.
 #
 # project.md lines have the form:  - key: `value`
@@ -18,13 +21,29 @@
 #   0  Key found. Value printed on stdout.
 #   1  Key not in the file. Nothing printed. For an optional key, the caller
 #      skips its step.
-#   2  Usage error, not in a git repo, or .claude/project.md is missing.
+#   2  Usage error, not in a git repo, or .claude/project.md is missing or cannot
+#      be read. With
+#      --ref: also an unknown ref, a ref that starts with "-", or no file at
+#      the ref.
 
 set -euo pipefail
 
-if [ "$#" -ne 1 ] || [ -z "$1" ]; then
-    echo "Usage: $(basename "$0") <key> | --file" >&2
+usage() {
+    echo "Usage: $(basename "$0") <key> | --ref <ref> <key> | --file" >&2
     exit 2
+}
+
+ref=""
+if [ "${1:-}" = "--ref" ]; then
+    if [ "$#" -ne 3 ] || [ -z "$2" ]; then
+        usage
+    fi
+    ref="$2"
+    shift 2
+fi
+
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+    usage
 fi
 
 if ! top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
@@ -34,12 +53,29 @@ fi
 
 file="${top}/.claude/project.md"
 
-if [ "$1" = "--file" ]; then
+if [ -z "$ref" ] && [ "$1" = "--file" ]; then
     printf '%s\n' "$file"
     exit 0
 fi
 
-if [ ! -f "$file" ]; then
+if [ -n "$ref" ]; then
+    # git reads a leading "-" as an option.
+    if [[ "$ref" == -* ]] || ! git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null 2>&1; then
+        echo "$(basename "$0"): '${ref}' is not a known ref." >&2
+        exit 2
+    fi
+    # A replace ref in the clone must not change what the commit holds.
+    if ! content="$(git --no-replace-objects cat-file blob "${ref}:.claude/project.md" 2>/dev/null)"; then
+        echo "$(basename "$0"): .claude/project.md is missing at ${ref}." >&2
+        exit 2
+    fi
+elif [ -f "$file" ]; then
+    # An unreadable file must not look like an absent key.
+    content="$(cat "$file")" || {
+        echo "$(basename "$0"): cannot read ${file}." >&2
+        exit 2
+    }
+else
     echo "$(basename "$0"): ${file} is missing. Create it. See https://github.com/unibrain1/devkit/blob/main/docs/project-md.md" >&2
     exit 2
 fi
@@ -53,7 +89,7 @@ case "$key" in
 esac
 
 # First match wins, so a later duplicate line cannot silently override.
-line="$(grep -m1 -E "^[[:space:]]*-[[:space:]]+${key}:" "$file" || true)"
+line="$(grep -m1 -E "^[[:space:]]*-[[:space:]]+${key}:" <<< "$content" || true)"
 if [ -z "$line" ]; then
     exit 1
 fi

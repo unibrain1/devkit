@@ -74,9 +74,51 @@ other exceptions. Else git does not see the file.
   `test_quick`. The FAIL line shows the real exit code.
 - Exit code 2: a usage error, not in a git repo, no `project.md`, an
   absent key that is needed (`test`, `lint`), an empty value, or a log
-  folder that cannot be made. If the command itself exits 2, the script also
+  folder that cannot be made. A refusal also gives 2 (see below). If the
+  command itself exits 2, the script also
   gives 2. Read the message or the FAIL line to tell the two apart.
 - Exit code 10: `test_quick` is absent. Run `flow-run-key test` instead.
+
+### Refusal of a changed command
+
+The settings template lets `flow-run-key` run with no prompt. So the script
+runs a command only when the key has the same value on the default branch.
+Without this check, a branch that edits `.claude/project.md` could run any
+command.
+
+The script compares the value in the working tree with the value on the first
+of these refs that exists: `origin/HEAD`, `origin/main`, `origin/master`. It
+reads that value with `flow-project-fact --ref <ref> <key>`.
+
+The script refuses, runs nothing, and exits 2 in these cases:
+
+- The value differs, committed or not.
+- No such ref exists.
+- The ref has no `.claude/project.md`, or the file there has no such key.
+
+A refusal is not a test result. Show the user the value on the branch and on
+the base ref. Ask before you run the command directly with the Bash tool. If
+the branch is behind, merge the default branch first.
+
+Limits:
+
+- The check guards the key value only. It does not guard the files that the
+  command calls, for example `tests/run.sh` or `.pre-commit-config.yaml`.
+- The refs are local remote-tracking refs, and a session can move them.
+- On a case-insensitive disk (macOS), a remote branch that differs only in
+  case from `HEAD`, `main`, or `master`, for example `head`, can pass as an
+  absent base ref. Such a branch needs push access to `origin`.
+- After a real change of `test`, `test_quick`, or `lint`, the script refuses
+  until the change is on the default branch.
+- In auto mode, the automated check reviews the direct Bash call first, and a
+  prompt may not show.
+- The script trusts the repo that git finds from the current folder. A
+  branch can hold a folder that looks like a git directory. Do not start the
+  script from such a folder.
+- A submodule has its own `origin`, so it supplies its own base ref. Do not
+  start the script from a submodule.
+- A direct call that matches an allow entry of the project runs with no
+  prompt.
 
 ## Missing keys
 
