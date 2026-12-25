@@ -205,8 +205,8 @@ label in place of a push.
 stay. This occurs when a head passed, a later `deep-review` run on that head is
 cancelled, and then an unrelated label arrives. The label run copies the older
 pass, and the requested review gave no result. A rule that fails on each
-cancelled run brings back the race of issue #331. To get the review, re-run the
-cancelled run, or remove the `deep-review` label and add it again.
+cancelled run can fail a label run when no review failed. To get the review,
+re-run the cancelled run, or remove the `deep-review` label and add it again.
 
 A label run does the review because the `opened` run and the `labeled` run
 of a new PR share a concurrency group, and the label run can get the group
