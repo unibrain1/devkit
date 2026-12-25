@@ -205,7 +205,7 @@ for job in pr-to-milestone-review milestone-review; do
     # A passed run, then a skipped label run: the check passes.
     f="$(runs_file "$job-pass" "claude-review / $job|completed|success|$T1" "claude-review / $job|completed|skipped|$T2")"
     expect_lookup "$job: a passed run, then a skipped run: passes" 0 "passed" "$script" "$job" STUB_CHECK_RUNS="$f"
-    # No completed, non-skipped run: the label run does the review.
+    # No completed run, other than skipped or cancelled: the label run reviews.
     f="$(runs_file "$job-skip" "claude-review / $job|completed|skipped|$T1")"
     WANT_ENV="LOOKUP_ONLY=false" expect_lookup "$job: no completed run: does the review" 0 \
         "does the full review" "$script" "$job" STUB_CHECK_RUNS="$f"

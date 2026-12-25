@@ -89,7 +89,7 @@ jobs:
           # a Bash rule with shell syntax in its first word, or a bare Read,
           # Grep or Glob (issues #40, #29, #47). The reasons
           # are in docs/ci-workflows.md. This step fails the job before the
-          # review runs. The three review jobs have the same copy of it.
+          # review runs. The claude job and the three review jobs have this copy.
           # Claude Code splits --allowedTools at commas and at spaces outside
           # parentheses. This step splits at commas and line breaks only, so
           # it rejects each part that is not one Name or Name(...) rule. A

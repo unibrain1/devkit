@@ -10,9 +10,9 @@
 # from the branch protection. With no name from either source, nothing
 # merges.
 #
-# A failed gh call fails the job. It is not an empty answer. Two answers are
-# not failures: HTTP 404 for project.md, and the gh pr checks message that no
-# checks are reported.
+# A failed gh call fails the job. It is not an empty answer. Three answers
+# are not failures: HTTP 404 for project.md, the gh pr checks message that no
+# checks are reported, and gh pr checks exit 8 (checks pending).
 #
 # A merge with GITHUB_TOKEN starts no other workflow. The push-to-main
 # workflows run at the next push by a person.
