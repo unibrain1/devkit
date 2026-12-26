@@ -76,9 +76,12 @@
 #          goes up in place. A new scope goes on a new line after the last
 #          scope of the block. Each other line stays the same, byte for
 #          byte. No scope goes down or out.
-#       3. Makes the label devkit-pin, then makes branch devkit-pin/<tag>
-#          from the head of the default branch, writes each changed file
-#          there, and opens a PR with the label.
+#       3. Makes sure that each changed file at the head of the default
+#          branch is the file that the script read. Then it makes the label
+#          devkit-pin and branch devkit-pin/<tag> from that head, makes one
+#          commit there with all changed files (the GraphQL mutation
+#          createCommitOnBranch, so GitHub signs it), and opens a PR with
+#          the label.
 #     It prints one line for each repo with a devkit caller:
 #       <repo>: opened <url>      The PR is open now. The line ends with
 #                                 " (write: <scope>, ...)" when the PR adds
@@ -116,11 +119,12 @@
 #         flow map of jobs, and so on). A CRLF caller file always has this
 #         fault: the awk scan does not read "jobs:\r", so it finds no job.
 #         The reason is the "job form that the script cannot read" one.
-#     A failure in one repo does not stop the other repos. After a failed
-#     PUT, a failed build of the write request, or a failed "gh pr create",
-#     the script deletes the branch of the repo again. If that fails, stderr
-#     says so, and the branch can hold a part of the change: delete it, then
-#     run the script again. The script does not delete a branch that an
+#     A failure in one repo does not stop the other repos. A file that
+#     changed after the read fails the repo before a write: run the script
+#     again. After a failed commit or a failed "gh pr create", the script
+#     deletes the branch of the repo again. If that fails, stderr says so,
+#     and the branch can hold the change: delete it, then run the script
+#     again. The script does not delete a branch that an
 #     earlier run left. That case prints "exists <branch> (no open PR, ...)"
 #     and the repo fails (exit 1).
 #
@@ -922,8 +926,34 @@ process_repo() (
         exit 1
     fi
 
-    # Do each step that can fail without a write first (the body, the
-    # PUT files, the label), so a failure leaves no branch.
+    # expectedHeadOid of the commit covers only a change after the head
+    # read. A file that changed between the first read and that read would
+    # be written over, so compare its blob SHA at the head.
+    while IFS= read -r name; do
+        if ! sha="$(gh api "repos/${repo}/contents/.github/workflows/${name}?ref=${head}" --jq .sha)" \
+            || [ "$sha" != "$(cat "${d}/f/${name}.sha")" ]; then
+            echo "${prog}: ${repo}: .github/workflows/${name} changed after the read, or cannot be read again. Run the script again." >&2
+            exit 1
+        fi
+    done < "${d}/change"
+
+    # Do each step that can fail without a write first (the commit request,
+    # the body, the label), so a failure leaves no branch.
+    : > "${d}/additions"
+    while IFS= read -r name; do
+        jq -n --rawfile c "${d}/new/${name}" --arg p ".github/workflows/${name}" \
+            '{path: $p, contents: ($c | @base64)}' >> "${d}/additions"
+    done < "${d}/change"
+    # shellcheck disable=SC2016 # GraphQL and jq variables, not shell text
+    jq -n --slurpfile a "${d}/additions" --arg r "$repo" --arg b "$branch" \
+        --arg h "$head" --arg m "Bump the devkit pin to ${tag}" \
+        '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+          variables: {input: {
+              branch: {repositoryNameWithOwner: $r, branchName: $b},
+              expectedHeadOid: $h,
+              message: {headline: $m},
+              fileChanges: {additions: $a}}}}' > "${d}/commit.json"
+
     moved_files=()
     while IFS= read -r name; do moved_files+=("${d}/f/${name}"); done < "${d}/change"
     old="$(old_label "${moved_files[@]}")"
@@ -962,16 +992,10 @@ process_repo() (
         fi
         exit 1
     }
-    while IFS= read -r name; do
-        if ! jq -n --rawfile c "${d}/new/${name}" --arg m "Bump the devkit pin to ${tag}" \
-            --arg s "$(cat "${d}/f/${name}.sha")" --arg b "$branch" \
-            '{message: $m, content: ($c | @base64), sha: $s, branch: $b}' > "${d}/put.json"; then
-            drop_branch "cannot make the write request for .github/workflows/${name}."
-        fi
-        if ! gh api -X PUT "repos/${repo}/contents/.github/workflows/${name}" --input "${d}/put.json" >/dev/null; then
-            drop_branch "the write of .github/workflows/${name} failed."
-        fi
-    done < "${d}/change"
+    if ! oid="$(gh api graphql --input "${d}/commit.json" --jq .data.createCommitOnBranch.commit.oid)" \
+        || ! [[ "$oid" =~ ^[0-9a-f]{40}$ ]]; then
+        drop_branch "the commit on ${branch} failed."
+    fi
 
     if ! url="$(gh pr create -R "$repo" --base "$base" --head "$branch" --label "$label_name" \
         --title "Bump the devkit pin to ${tag}" --body-file "${d}/body.md")"; then

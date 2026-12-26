@@ -78,49 +78,9 @@ Rules of the bump:
 - After a failed write, the script deletes its partial branch. If it cannot,
   it says so, and you delete the branch by hand. A branch from an earlier run
   with no open PR gives `exists` and exit 1.
-- The bump commits are not signed, because the script writes them through the
-  GitHub API. A repo whose base branch requires signed commits blocks the PR.
-  See [Sign a bump PR](#sign-a-bump-pr).
-
-### Sign a bump PR
-
-Use this for a repo that requires signed commits. The steps replace the
-unsigned commits of the PR branch with one signed commit. Run them in a clone
-of that repo, all in the same shell. Put the PR branch, the base branch, and
-the PR title in place of `<pr-branch>`, `<base>`, and `<title>`.
-
-First, make a temporary worktree and read what you are about to sign:
-
-```bash
-git fetch origin &&
-  old="$(git rev-parse origin/<pr-branch>)" &&
-  dir="$(mktemp -d)" &&
-  git worktree add --detach "$dir" "$old" &&
-  git log origin/<base>.."$old" &&
-  git diff origin/<base>..."$old"
-```
-
-Stop if the log holds a commit that the script did not make, or if the diff
-holds a change other than the pin lines and the permissions that the PR body
-names. Your signature covers all of it.
-
-Then sign and push. Each step runs only when the step before it passed, so
-an unsigned commit is not pushed. The push fails if the branch moved after
-you read it.
-
-```bash
-git -C "${dir:?}" reset --soft "$(git merge-base origin/<base> "$old")" &&
-  git -C "$dir" commit -S -m "<title>" &&
-  git -C "$dir" cat-file commit HEAD | grep -q '^gpgsig' &&
-  git -C "$dir" push --force-with-lease=<pr-branch>:"$old" origin HEAD:<pr-branch>
-```
-
-The PR must then show the commit as Verified. If it does not, add your
-signing key to your GitHub account. Last, remove the worktree:
-
-```bash
-git worktree remove --force "${dir:?}"
-```
+- The script makes one commit for each repo with the GraphQL mutation
+  `createCommitOnBranch`. GitHub signs that commit, so a base branch that
+  requires signed commits accepts it.
 
 These PRs carry the label `devkit-pin`. `/flow:deps` lists them and merges
 them at a milestone boundary, on the answer of the owner. The command does
