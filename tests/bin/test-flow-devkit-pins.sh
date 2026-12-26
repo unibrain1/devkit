@@ -7,7 +7,8 @@
 # HERMETIC: real git against a bare "origin" and a work clone under a temp
 # dir. gh is the shared stub (tests/lib/gh-stub.sh) plus a STUB_EXTRA script
 # that answers the calls of the script: repo list, the contents API, refs,
-# PUT contents, label create, pr list, and pr create. No network calls.
+# createCommitOnBranch, label create, pr list, and pr create. No network
+# calls.
 #
 # Usage: bash tests/bin/test-flow-devkit-pins.sh
 # Exit code: 0 if all scenarios pass, 1 otherwise.
@@ -51,17 +52,19 @@ FOREIGN_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 #   repos/<owner>            the non-archived repos, one for each line
 #   repos/<owner>.archived   archived repos, listed unless --no-archived
 #   r/<owner>/<name>/wf/<file>   a workflow file of a repo (no wf: HTTP 404)
+#   r/<owner>/<name>/wf/<file>.head.sha  the blob SHA at the head commit,
+#                       when it differs from <file>.sha
 #   r/<owner>/<name>/branch  the default branch (default main)
 # Flags, as environment variables:
 #   X_PR_EXISTS=<url>   pr list finds an open PR
 #   X_BRANCH_EXISTS=1   matching-refs finds the branch
 #   X_FAIL_REF=1        git/ref/heads/<b> fails
-#   X_FAIL_PUT=<repo>   a PUT to this repo fails ("all" for each repo)
+#   X_FAIL_COMMIT=<repo>  the commit in this repo fails ("all" for each repo)
 #   X_FAIL_PRCREATE=1   pr create fails
 #   X_LABEL_EXISTS=1    label create says the label exists, exit 1
 #   X_FAIL_LABEL=1      label create fails (not "already exists")
 #   X_FAIL_DELETE=1     a DELETE of a branch ref fails
-# Output, under $OUT: put-<repo with _>-<file>.json, prcreate.args,
+# Output, under $OUT: commit-<repo with _>.json (the request), prcreate.args,
 # prcreate.body, labels.log, refs.log (branch POST), and deletes.log.
 cat > "$TMPROOT/extra" <<'EXTRA'
 #!/usr/bin/env bash
@@ -142,6 +145,16 @@ $(cat "$FX/repos/$owner.archived")" ;;
     api)
         ep="${pos[1]:-}"
         case "$ep" in
+            graphql)
+                r="$(jq -r .variables.input.branch.repositoryNameWithOwner "$input")" || exit 1
+                if [ "${X_FAIL_COMMIT:-}" = all ] || [ "${X_FAIL_COMMIT:-}" = "$r" ]; then
+                    echo "gh: commit failed (extra)" >&2
+                    exit 1
+                fi
+                cp "$input" "$OUT/commit-${r//\//_}.json"
+                emit '{"data":{"createCommitOnBranch":{"commit":{"oid":"dddddddddddddddddddddddddddddddddddddddd"}}}}'
+                exit 0
+                ;;
             repos/*/contents/.github/workflows)
                 r="${ep#repos/}"; r="${r%/contents/*}"
                 if [ ! -d "$FX/r/$r/wf" ]; then
@@ -157,19 +170,17 @@ $(cat "$FX/repos/$owner.archived")" ;;
             repos/*/contents/.github/workflows/*)
                 r="${ep#repos/}"; r="${r%/contents/*}"
                 name="${ep##*/}"
+                ref=""
+                case "$name" in *\?ref=*) ref="${name#*\?ref=}"; name="${name%%\?*}" ;; esac
                 f="$FX/r/$r/wf/$name"
-                if [ "$method" = PUT ]; then
-                    if [ "${X_FAIL_PUT:-}" = all ] || [ "${X_FAIL_PUT:-}" = "$r" ]; then
-                        echo "gh: PUT failed (extra)" >&2
-                        exit 1
-                    fi
-                    cp "$input" "$OUT/put-${r//\//_}-$name.json"
-                    exit 0
-                fi
                 [ -f "$f" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
-                jq -n --rawfile c <(jq -Rsj '@base64' "$f" | fold -w 60) \
-                    --rawfile s "$f.sha" \
-                    '{encoding: "base64", content: $c, sha: ($s | rtrimstr("\n"))}'
+                shaf="$f.sha"
+                if [ "$ref" = cccccccccccccccccccccccccccccccccccccccc ] && [ -f "$f.head.sha" ]; then
+                    shaf="$f.head.sha"
+                fi
+                emit "$(jq -n --rawfile c <(jq -Rsj '@base64' "$f" | fold -w 60) \
+                    --rawfile s "$shaf" \
+                    '{encoding: "base64", content: $c, sha: ($s | rtrimstr("\n"))}')"
                 exit 0
                 ;;
             repos/*/git/matching-refs/heads/*)
@@ -432,7 +443,7 @@ newcase() {
     rm -rf "$FX" "$OUT"
     mkdir -p "$FX/repos" "$FX/r" "$OUT"
     : > "$LOG"
-    unset X_PR_EXISTS X_BRANCH_EXISTS X_FAIL_REF X_FAIL_PUT X_FAIL_PRCREATE X_LABEL_EXISTS X_FAIL_LABEL X_FAIL_DELETE
+    unset X_PR_EXISTS X_BRANCH_EXISTS X_FAIL_REF X_FAIL_COMMIT X_FAIL_PRCREATE X_LABEL_EXISTS X_FAIL_LABEL X_FAIL_DELETE
 }
 
 # addrepo <owner/name> [branch]: a repo with a workflows folder.
@@ -460,11 +471,16 @@ expect_file() {
     sed -e "s/@@OLD@@/$OLD_SHA/g" -e "s/@@NEW@@/$TAG_SHA/g" > "$1"
 }
 
-# put_content <repo> <file>: the decoded content of the PUT body.
+# put_content <repo> <file>: the decoded content of the file in the commit.
 put_content() {
-    jq -j '.content | @base64d' "$OUT/put-${1//\//_}-$2.json"
+    jq -j --arg p ".github/workflows/$2" \
+        '.variables.input.fileChanges.additions[] | select(.path == $p) | .contents | @base64d' \
+        "$OUT/commit-${1//\//_}.json"
 }
-put_count() { find "$OUT" -name 'put-*.json' | wc -l | tr -d ' '; }
+# put_count: the number of files in all the commits.
+put_count() {
+    cat "$OUT"/commit-*.json 2>/dev/null | jq -s '[.[].variables.input.fileChanges.additions[]] | length'
+}
 log_has() { grep -qE -- "$1" "$LOG"; }
 
 assert_status() { # assert_status <label> <want>
@@ -772,7 +788,7 @@ run_pins --bump v1.1.0 acme
 assert_status "bump skip: no reusable file changed" 0
 assert_out "bump skip: no reusable file changed prints the skip message" \
     "No reusable workflow changed since v1.0.0. No caller bump is needed."
-if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create|label create|repo list)'; then
+if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create|label create|repo list)'; then
     pass "bump skip: no reusable file changed means no write call and no repo list"
 else
     fail "bump skip: no reusable file changed means no write call and no repo list" "$(cat "$LOG")"
@@ -794,7 +810,7 @@ run_pins --bump v1.1.0 acme
 assert_status "bump skip: only a file with no workflow_call changed" 0
 assert_out "bump skip: only a file with no workflow_call changed prints the skip message" \
     "No reusable workflow changed since v1.0.0. No caller bump is needed."
-if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
+if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
     pass "bump skip: only a file with no workflow_call changed means no write call"
 else
     fail "bump skip: only a file with no workflow_call changed means no write call"
@@ -867,13 +883,14 @@ assert_out "bump permissions: prints the opened line, after the changed-files li
     "Reusable workflows changed since v1.0.0: claude-review.yml.
 acme/a: opened https://github.com/acme/a/pull/7"
 put_content acme/a review.yml > "$TMPROOT/perm-got.yml"
-assert_same "bump permissions: the PUT adds checks: read and moves the pin, and each other line is the same" \
+assert_same "bump permissions: the commit adds checks: read and moves the pin, and each other line is the same" \
     "$TMPROOT/perm-want.yml" "$TMPROOT/perm-got.yml"
-if [ "$(jq -r '.sha' "$OUT/put-acme_a-review.yml.json")" = "$(cat "$FX/r/acme/a/wf/review.yml.sha")" ] \
-    && [ "$(jq -r '.branch' "$OUT/put-acme_a-review.yml.json")" = "devkit-pin/v1.1.0" ]; then
-    pass "bump permissions: the PUT has the blob SHA of the old file and the PR branch"
+got="$(jq -r '.variables.input | [.branch.repositoryNameWithOwner, .branch.branchName, .expectedHeadOid, .message.headline] | join("|")' "$OUT/commit-acme_a.json")"
+if [ "$got" = "acme/a|devkit-pin/v1.1.0|cccccccccccccccccccccccccccccccccccccccc|Bump the devkit pin to v1.1.0" ] \
+    && jq -r .query "$OUT/commit-acme_a.json" | grep -q 'createCommitOnBranch(input:' && ! log_has '-X PUT'; then
+    pass "bump commit: createCommitOnBranch gets the repo, the PR branch, the head, and the headline, with no contents PUT"
 else
-    fail "bump permissions: the PUT has the blob SHA of the old file and the PR branch"
+    fail "bump commit: createCommitOnBranch gets the repo, the PR branch, the head, and the headline, with no contents PUT" "got: $got" "$(cat "$LOG")"
 fi
 args="$(tr '\n' ' ' < "$OUT/prcreate.args" 2>/dev/null)"
 case "$args" in
@@ -891,14 +908,14 @@ if grep -qE 'label create .*-R acme/a' "$OUT/labels.log"; then
 else
     fail "bump permissions: makes the label in the caller repo"
 fi
-# order: branch, PUT, then PR
+# order: branch, commit, then PR
 n_post="$(grep -n 'git/refs' "$LOG" | head -1 | cut -d: -f1)"
-n_put="$(grep -n 'PUT' "$LOG" | head -1 | cut -d: -f1)"
+n_put="$(grep -n 'api graphql' "$LOG" | head -1 | cut -d: -f1)"
 n_pr="$(grep -n 'pr create' "$LOG" | head -1 | cut -d: -f1)"
 if [ -n "$n_post" ] && [ -n "$n_put" ] && [ -n "$n_pr" ] && [ "$n_post" -lt "$n_put" ] && [ "$n_put" -lt "$n_pr" ]; then
-    pass "bump permissions: the branch comes before the write, and the write before the PR"
+    pass "bump permissions: the branch comes before the commit, and the commit before the PR"
 else
-    fail "bump permissions: the branch comes before the write, and the write before the PR" "$n_post $n_put $n_pr"
+    fail "bump permissions: the branch comes before the commit, and the commit before the PR" "$n_post $n_put $n_pr"
 fi
 # oracle
 PERM_RJ="$(git -C "$WORK" show v1.1.0:.github/workflows/claude-review.yml > "$TMPROOT/perm-rw.yml"; y2j "$TMPROOT/perm-rw.yml")"
@@ -1044,10 +1061,10 @@ manual_case() { # manual_case <label> <permissions lines (one string, may be emp
     run_pins --bump v1.1.0 acme
     assert_status "bump edge: $1 is manual" 0
     if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && [ "$(put_count)" = 0 ] \
-        && ! log_has '(-X (PUT|POST)|pr create)'; then
-        pass "bump edge: $1 prints manual, with no PUT, no branch, and no PR"
+        && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
+        pass "bump edge: $1 prints manual, with no commit, no branch, and no PR"
     else
-        fail "bump edge: $1 prints manual, with no PUT, no branch, and no PR" "$OUT_TXT" "$ERR_TXT"
+        fail "bump edge: $1 prints manual, with no commit, no branch, and no PR" "$OUT_TXT" "$ERR_TXT"
     fi
 }
 manual_case "a caller job with no permissions block" ""
@@ -1069,9 +1086,9 @@ jobs:
 YML
 run_pins --bump v1.1.0 acme
 if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && [ "$(put_count)" = 0 ] && [ ! -f "$OUT/prcreate.args" ]; then
-    pass "bump edge: one manual job makes the whole repo manual, with no PUT"
+    pass "bump edge: one manual job makes the whole repo manual, with no commit"
 else
-    fail "bump edge: one manual job makes the whole repo manual, with no PUT" "$OUT_TXT"
+    fail "bump edge: one manual job makes the whole repo manual, with no commit" "$OUT_TXT"
 fi
 
 # a job that calls a file with no workflow_call at the tag
@@ -1126,7 +1143,7 @@ acme/main: skip main
 acme/tagonly: skip tag
 acme/cur: current"
 assert_out "bump edge: @main is skip main, a tag ref is skip tag, a pin at the tag is current, and a repo with no devkit caller prints nothing" "$want"
-if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
+if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
     pass "bump edge: skip main, skip tag, and current make no write call"
 else
     fail "bump edge: skip main, skip tag, and current make no write call"
@@ -1158,10 +1175,10 @@ printf '%s\n' 'jobs:' '  review:' \
     "    uses: unibrain1/devkit/.github/workflows/claude-review.yml@@@OLD@@ # v1.0.0" | addwf acme/a review.yml
 X_PR_EXISTS="https://github.com/acme/a/pull/50" run_pins --bump v1.1.0 acme
 if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && ! printf '%s\n' "$OUT_TXT" | grep -q 'exists' \
-    && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
-    pass "bump edge: a manual repo with an open PR prints manual, not exists, with no PUT"
+    && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
+    pass "bump edge: a manual repo with an open PR prints manual, not exists, with no commit"
 else
-    fail "bump edge: a manual repo with an open PR prints manual, not exists, with no PUT" "$OUT_TXT" "$ERR_TXT"
+    fail "bump edge: a manual repo with an open PR prints manual, not exists, with no commit" "$OUT_TXT" "$ERR_TXT"
 fi
 
 # a PR or the branch exists
@@ -1176,40 +1193,40 @@ jobs:
 YML
 X_PR_EXISTS="https://github.com/acme/a/pull/50" run_pins --bump v1.1.0 acme
 if printf '%s\n' "$OUT_TXT" | grep -qxF 'acme/a: exists https://github.com/acme/a/pull/50' && [ "$(put_count)" = 0 ] \
-    && ! log_has '(-X (PUT|POST)|pr create)'; then
-    pass "bump edge: an open PR means exists and no PUT"
+    && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
+    pass "bump edge: an open PR means exists and no commit"
 else
-    fail "bump edge: an open PR means exists and no PUT" "$OUT_TXT"
+    fail "bump edge: an open PR means exists and no commit" "$OUT_TXT"
 fi
 X_BRANCH_EXISTS=1 run_pins --bump v1.1.0 acme
 if printf '%s\n' "$OUT_TXT" | grep -qxF 'acme/a: exists devkit-pin/v1.1.0 (no open PR, the branch can be partial: delete it, then run again)' \
-    && [ "$STATUS" = 1 ] && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
-    pass "bump edge: an existing branch with no open PR is reported as partial, exit 1, and no PUT"
+    && [ "$STATUS" = 1 ] && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
+    pass "bump edge: an existing branch with no open PR is reported as partial, exit 1, and no commit"
 else
-    fail "bump edge: an existing branch with no open PR is reported as partial, exit 1, and no PUT" "$OUT_TXT"
+    fail "bump edge: an existing branch with no open PR is reported as partial, exit 1, and no commit" "$OUT_TXT"
 fi
 
 # git/ref fails
 X_FAIL_REF=1 run_pins --bump v1.1.0 acme
 assert_status "bump edge: the head of the default branch cannot be read" 1
-if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
-    pass "bump edge: a git/ref failure means no branch, no PUT, and no PR"
+if [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
+    pass "bump edge: a git/ref failure means no branch, no commit, and no PR"
 else
-    fail "bump edge: a git/ref failure means no branch, no PUT, and no PR"
+    fail "bump edge: a git/ref failure means no branch, no commit, and no PR"
 fi
 
-# a PUT fails
-rm -f "$OUT"/put-*.json "$OUT/prcreate.args"
-X_FAIL_PUT=all run_pins --bump v1.1.0 acme
-assert_status "bump edge: a PUT fails" 1
+# the commit fails
+rm -f "$OUT"/commit-*.json "$OUT/prcreate.args"
+X_FAIL_COMMIT=all run_pins --bump v1.1.0 acme
+assert_status "bump edge: the commit fails" 1
 if [ ! -f "$OUT/prcreate.args" ]; then
-    pass "bump edge: a PUT failure means no PR"
+    pass "bump edge: a commit failure means no PR"
 else
-    fail "bump edge: a PUT failure means no PR"
+    fail "bump edge: a commit failure means no PR"
 fi
 
 # a label that exists is not an error
-rm -f "$OUT"/put-*.json "$OUT/prcreate.args"
+rm -f "$OUT"/commit-*.json "$OUT/prcreate.args"
 X_LABEL_EXISTS=1 run_pins --bump v1.1.0 acme
 assert_status "bump edge: the label exists already" 0
 if [ -f "$OUT/prcreate.args" ]; then pass "bump edge: the label exists already, and the PR opens"; else fail "bump edge: the label exists already, and the PR opens"; fi
@@ -1227,13 +1244,57 @@ jobs:
     uses: unibrain1/devkit/.github/workflows/claude-review.yml@@@OLD@@ # v1.0.0
 YML
 done
-X_FAIL_PUT=acme/a run_pins --bump v1.1.0 acme
+X_FAIL_COMMIT=acme/a run_pins --bump v1.1.0 acme
 assert_status "bump edge: one repo fails" 1
 if printf '%s\n' "$OUT_TXT" | grep -qxF 'acme/b: opened https://github.com/acme/b/pull/7 (write: pull-requests)' \
-    && [ -f "$OUT/put-acme_b-review.yml.json" ] && [ ! -f "$OUT/put-acme_a-review.yml.json" ]; then
+    && [ -f "$OUT/commit-acme_b.json" ] && [ ! -f "$OUT/commit-acme_a.json" ]; then
     pass "bump edge: a failure in one repo does not stop the next repo"
 else
     fail "bump edge: a failure in one repo does not stop the next repo" "$OUT_TXT"
+fi
+
+# two caller files: one commit with both
+newcase edge-twofiles
+addrepo acme/a
+for f in one.yml two.yml; do
+    addwf acme/a "$f" <<'YML'
+jobs:
+  review:
+    permissions:
+      contents: read
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@@@OLD@@ # v1.0.0
+YML
+done
+run_pins --bump v1.1.0 acme
+assert_status "bump commit: two caller files" 0
+paths="$(jq -r '[.variables.input.fileChanges.additions[].path] | join(" ")' "$OUT/commit-acme_a.json")"
+if [ "$(grep -c 'api graphql' "$LOG")" = 1 ] && [ "$paths" = ".github/workflows/one.yml .github/workflows/two.yml" ] \
+    && put_content acme/a two.yml | grep -qF "claude-review.yml@$TAG_SHA # v1.1.0"; then
+    pass "bump commit: two caller files go in one commit"
+else
+    fail "bump commit: two caller files go in one commit" "paths: $paths" "$(cat "$LOG")"
+fi
+
+# a file that changed between the read and the head
+caller_blob() {
+    newcase edge-blob
+    addrepo acme/a
+    addwf acme/a review.yml <<'YML'
+jobs:
+  review:
+    permissions:
+      contents: read
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@@@OLD@@ # v1.0.0
+YML
+    echo "$FOREIGN_SHA" > "$FX/r/acme/a/wf/review.yml.head.sha"
+}
+caller_blob
+run_pins --bump v1.1.0 acme
+assert_status "bump commit: a file that changed after the read" 1
+if printf '%s' "$ERR_TXT" | grep -q 'review.yml changed after the read' && ! log_has '(-X (PUT|POST)|api graphql|pr create|label create)'; then
+    pass "bump commit: a blob SHA that differs at the head makes no branch, no commit, and no PR"
+else
+    fail "bump commit: a blob SHA that differs at the head makes no branch, no commit, and no PR" "stderr: $ERR_TXT" "$(cat "$LOG")"
 fi
 
 # bad arguments
@@ -1265,18 +1326,18 @@ YML
 mkdevkit b1 reusable_v2_checks
 BRANCH_REF="repos/acme/a/git/refs/heads/devkit-pin/v1.1.0"
 
-caller_one b1-put
-X_FAIL_PUT=all run_pins --bump v1.1.0 acme
-assert_status "partial branch: a PUT fails" 1
+caller_one b1-commit
+X_FAIL_COMMIT=all run_pins --bump v1.1.0 acme
+assert_status "partial branch: the commit fails" 1
 if grep -qxF "$BRANCH_REF" "$OUT/deletes.log" 2>/dev/null && printf '%s' "$ERR_TXT" | grep -q 'deleted again'; then
-    pass "partial branch: a PUT failure deletes the branch again and says so"
+    pass "partial branch: a commit failure deletes the branch again and says so"
 else
-    fail "partial branch: a PUT failure deletes the branch again and says so" "stderr: $ERR_TXT"
+    fail "partial branch: a commit failure deletes the branch again and says so" "stderr: $ERR_TXT"
 fi
 
-caller_one b1-putdel
-X_FAIL_PUT=all X_FAIL_DELETE=1 run_pins --bump v1.1.0 acme
-assert_status "partial branch: a PUT and the delete fail" 1
+caller_one b1-commitdel
+X_FAIL_COMMIT=all X_FAIL_DELETE=1 run_pins --bump v1.1.0 acme
+assert_status "partial branch: the commit and the delete fail" 1
 if printf '%s' "$ERR_TXT" | grep -q 'is still there, AND it can hold a part of the change. Delete it by hand' \
     && [ ! -f "$OUT/deletes.log" ]; then
     pass "partial branch: a failed delete is reported loudly, with the delete-it advice"
@@ -1296,7 +1357,7 @@ fi
 caller_one b1-label
 X_FAIL_LABEL=1 run_pins --bump v1.1.0 acme
 assert_status "partial branch: the label cannot be made" 1
-if ! log_has '-X (PUT|POST)' && [ "$(put_count)" = 0 ]; then
+if ! log_has '-X (PUT|POST)|api graphql' && [ "$(put_count)" = 0 ]; then
     pass "partial branch: the label is made before the branch, so a label failure makes no branch"
 else
     fail "partial branch: the label is made before the branch, so a label failure makes no branch" "$(cat "$LOG")"
@@ -1411,7 +1472,7 @@ addrepo acme/a
 printf 'jobs:\r\n  review:\r\n    permissions:\r\n      contents: read\r\n    uses: unibrain1/devkit/.github/workflows/claude-review.yml@%s # v1.0.0\r\n' "$OLD_SHA" > "$FX/r/acme/a/wf/review.yml"
 git hash-object "$FX/r/acme/a/wf/review.yml" > "$FX/r/acme/a/wf/review.yml.sha"
 run_pins --bump v1.1.0 acme
-if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
+if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
     pass "trailing bytes: a CRLF caller file is manual (the permission reader cannot read it), with no write"
 else
     fail "trailing bytes: a CRLF caller file is manual (the permission reader cannot read it), with no write" "$OUT_TXT"
@@ -1625,7 +1686,7 @@ edge_case() { # edge_case <label> <manual|file> <want-file or "">; the caller fi
     addwf acme/a review.yml
     run_pins --bump v1.1.0 acme
     if [ "$2" = manual ]; then
-        if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|pr create)'; then
+        if printf '%s\n' "$OUT_TXT" | grep -q '^acme/a: manual ' && [ "$(put_count)" = 0 ] && ! log_has '(-X (PUT|POST)|api graphql|pr create)'; then
             pass "permission reader: $1 is manual, with no write"
         else
             fail "permission reader: $1 is manual, with no write" "$OUT_TXT" "$ERR_TXT"
@@ -1811,17 +1872,7 @@ rule_check "the pin rule names the devkit-pin label" 'devkit-pin'
 rule_check "the pin rule says that @stable is rejected" '`@stable`.* is rejected'
 rule_check "the pin rule says that the template pin lags one release" 'template pin lags one release'
 rule_check "the pin rule says that /flow:deps merges the PRs at a milestone boundary (AC 6)" '/flow:deps. lists them and merges'
-rule_check "the pin rule says that the bump commits are not signed (#330)" 'bump commits are not signed'
-# shellcheck disable=SC2016 # a regex, not shell text
-rule_check "the pin rule gives the signed commit step (#330)" 'git -C "\$dir" commit -S '
-# shellcheck disable=SC2016 # a regex, not shell text
-rule_check "a commit with no signature is not pushed (#330)" "grep -q '\^gpgsig' &&\$"
-# shellcheck disable=SC2016 # a regex, not shell text
-rule_check "the signed commit step resets the unsigned commits (#330)" '^git -C "\$\{dir:\?\}" reset --soft '
-# shellcheck disable=SC2016 # a regex, not shell text
-rule_check "the signed commit step pushes with a lease on the read commit (#330)" 'push --force-with-lease=<pr-branch>:"\$old" '
-# shellcheck disable=SC2016 # a regex, not shell text
-rule_check "the signed commit step shows the diff before the signature (#330)" 'git diff origin/<base>\.\.\."\$old"'
+rule_check "the pin rule says that GitHub signs the bump commit (#352)" 'GitHub signs that commit'
 # The permissions rule is above the pin rule section, so these two read the
 # whole file, with the line breaks removed.
 flat="$(tr '\n' ' ' < "$DOC")"
